@@ -18,6 +18,7 @@ public sealed partial class NotchForm : Form
     private readonly bool _smoke;
     private readonly bool _performance = Environment.GetCommandLineArgs().Contains("--performance-test");
     private readonly Store _store;
+    private readonly FilePocket _pocket;
     private readonly DarchService _darch;
     private bool _darchPolling;
     private long _darchPollAt;
@@ -68,6 +69,7 @@ public sealed partial class NotchForm : Form
     {
         _smoke = smoke;
         _store = new Store(smoke ? Path.Combine(Path.GetTempPath(), "Yuta-smoke-" + Environment.ProcessId) : null);
+        _pocket = new FilePocket(_store.Root);
         _darch = new DarchService(_store.Root, smoke || _performance);
         _darch.Changed += DarchChanged;
         _visibility = new(_store);
@@ -97,6 +99,7 @@ public sealed partial class NotchForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         _tray = new NotifyIcon { Text = "Yuta · " + Hotkey.Parse(Setting("hotkey", Hotkey.Default)).Label, Icon = Icon ?? SystemIcons.Application, Visible = !smoke };
         InitializeVisibilityMenu();
+        InitializePocketDrop();
         _tray.DoubleClick += (_, _) => OpenFirst();
         _animation.Tick += (_, _) => Animate();
         _foreground.Tick += (_, _) => ForegroundTick();
@@ -426,7 +429,7 @@ public sealed partial class NotchForm : Form
             if (e.WebMessageAsJson.Length > 1_100_000) throw new ArgumentException("Message too large.");
             var message = JsonNode.Parse(e.WebMessageAsJson)!; id = message["id"]?.GetValue<string>();
             var method = message["method"]!.GetValue<string>(); var args = message["args"] ?? new JsonObject();
-            var result = await Dispatch(method, args);
+            var result = method == "pocketDrop" ? ReceivePocketFiles(e) : await Dispatch(method, args);
             if (id != null) Reply(new { id, result });
         }
         catch (Exception error)
@@ -440,6 +443,22 @@ public sealed partial class NotchForm : Form
         string Text(string key) => args[key]?.GetValue<string>() ?? "";
         switch (method)
         {
+            case "pocket": return _pocket.Read();
+            case "pocketRemove": return _pocket.Remove(Text("id"));
+            case "pocketOpen": if (!_smoke) _launcher.Open(_pocket.Resolve(Text("id"))); return true;
+            case "pocketReveal":
+                if (!_smoke) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + _pocket.Resolve(Text("id")) + "\"") { UseShellExecute = true });
+                return true;
+            case "pocketPaste": return await PastePocketFileAsync(Text("id"));
+            case "pocketPick":
+                if (_smoke) return _pocket.Read();
+                _dialogOpen = true;
+                try
+                {
+                    using var file = new OpenFileDialog { Title = "Add files to Yuta", Filter = "All files|*.*", Multiselect = true, CheckFileExists = true };
+                    return file.ShowDialog(this) == DialogResult.OK ? _pocket.Add(file.FileNames) : null;
+                }
+                finally { _dialogOpen = false; }
             case "bootstrap": return new { notifications = _notifications.Status, darch = _darch.Status, state = _store.Data, apps = _launcher.Apps, clips = await _clipboard.ReadUiItemsAsync(), hotkey = _hotkey, monitors = Screen.AllScreens.Select((s, i) => new { id = i, name = $"Display {i + 1}{(s.Primary ? " · primary" : "")}" }) };
             case "notificationsEnable": return await EnableNotificationsAsync();
             case "notificationsStatus": return _notifications.Status;
@@ -584,11 +603,11 @@ public sealed partial class NotchForm : Form
             await _wallpapers.ScanAsync();
             var music = await _system.MediaAsync();
             File.WriteAllText(Path.Combine(dir, "integrations.json"), JsonSerializer.Serialize(new { hardware, controls = controlState, wallpapers = _wallpapers.Items.Count, apps = _launcher.Apps.Count, media = music }, Store.JsonOptions));
-            foreach (var section in new[] { "Home", "Today", "Stats", "Wallpaper", "Routines", "Settings" })
+            foreach (var section in new[] { "Home", "Today", "Stats", "Wallpaper", "Routines", "Settings", "Pocket" })
             {
                 Emit("navigate", section); await Task.Delay(section == "Stats" ? 2000 : 600);
                 await using var capture = File.Create(Path.Combine(dir, section.ToLowerInvariant() + ".png")); await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, capture);
-                var layout = await _web.CoreWebView2.ExecuteScriptAsync("JSON.stringify({panel:document.querySelector('.panel')?.getAttribute('aria-label'),overflow:document.documentElement.scrollWidth>innerWidth,scrollNeeded:document.querySelector('.panel').scrollHeight>document.querySelector('.panel').clientHeight+1,errors:window.__yutaErrors||[]})");
+                var layout = await _web.CoreWebView2.ExecuteScriptAsync("JSON.stringify({panel:document.querySelector('#panel')?.getAttribute('aria-label'),overflow:document.documentElement.scrollWidth>innerWidth,scrollNeeded:document.querySelector('#panel').scrollHeight>document.querySelector('#panel').clientHeight+1,errors:window.__yutaErrors||[]})");
                 File.WriteAllText(Path.Combine(dir, section.ToLowerInvariant() + ".json"), layout);
             }
             Expand(false); await Task.Delay(500);
@@ -600,7 +619,7 @@ public sealed partial class NotchForm : Form
             var suspended = _web.CoreWebView2.IsSuspended;
             File.WriteAllText(Path.Combine(dir, "idle.json"), JsonSerializer.Serialize(new { suspended, pillVisible = _pill.Visible, webVisible = _web.Visible }, Store.JsonOptions));
             Expand(true); await Task.Delay(700);
-            File.WriteAllText(Path.Combine(dir, "cold-resume.json"), JsonSerializer.Serialize(new { suspended = _web.CoreWebView2.IsSuspended, expanded = _expanded, webVisible = _web.Visible, state = await _web.CoreWebView2.ExecuteScriptAsync("JSON.stringify({panel:document.querySelector('.panel')?.getAttribute('aria-label'),expanded:document.querySelector('#yuta').dataset.expanded,errors:window.__yutaErrors||[]})") }, Store.JsonOptions));
+            File.WriteAllText(Path.Combine(dir, "cold-resume.json"), JsonSerializer.Serialize(new { suspended = _web.CoreWebView2.IsSuspended, expanded = _expanded, webVisible = _web.Visible, state = await _web.CoreWebView2.ExecuteScriptAsync("JSON.stringify({panel:document.querySelector('#panel')?.getAttribute('aria-label'),expanded:document.querySelector('#yuta').dataset.expanded,errors:window.__yutaErrors||[]})") }, Store.JsonOptions));
             if (!suspended || _web.CoreWebView2.IsSuspended || !_web.Visible || !_expanded) throw new InvalidOperationException("Renderer idle/resume lifecycle failed.");
         }
         catch (Exception e) { Program.Log(e); Environment.ExitCode = 1; }

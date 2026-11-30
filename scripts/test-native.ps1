@@ -27,12 +27,12 @@ switch ($Mode) {
         Write-Output "$($result.checks.Count) native interaction checks passed."
     }
     'smoke-test' {
-        foreach ($section in @('home','today','stats','wallpaper','routines','settings')) {
+        foreach ($section in @('home','today','stats','wallpaper','routines','settings','pocket')) {
             $layout = Get-Content -LiteralPath (Join-Path $directory "smoke\$section.json") -Raw | ConvertFrom-Json | ConvertFrom-Json
-            if ($layout.overflow -or $layout.scrollNeeded -or @($layout.errors).Count) { throw "Layout failed: $section" }
+            if ($layout.panel.ToLowerInvariant() -ne $section -or $layout.overflow -or $layout.scrollNeeded -or @($layout.errors).Count) { throw "Layout failed: $section (observed $($layout.panel))" }
         }
         $cold = Get-Content -LiteralPath (Join-Path $directory 'smoke\cold-resume.json') -Raw | ConvertFrom-Json
         if ($cold.suspended -or -not $cold.expanded -or -not $cold.webVisible) { throw 'Cold resume failed.' }
-        Write-Output 'Six panels and cold resume passed.'
+        Write-Output 'Seven panels and cold resume passed.'
     }
 }

@@ -1,0 +1,55 @@
+/* Studio polish for the real menu (760 x 366 Home, 400 x 144 player).
+   Materials, hairlines, hover and focus only. Box sizes, padding, gaps, fonts
+   and layout stay with home.css, media.css and panels.css. Navigation colors
+   follow the saved accent tokens, and player colors keep following the artwork. */
+
+/* Surface: a faint top lift so the menu reads as one lit object. */
+.yuta.expanded:not(.media-only){background:radial-gradient(120% 150px at 50% 0,#ffffff05,transparent),var(--surface)}
+
+/* Navigation: crisp selected state, quieter resting tabs. */
+.yuta .tabs button:not([aria-selected=true]):hover{color:var(--text)}
+.yuta .tabs button:not([aria-selected=true]):hover>.icon{opacity:.9}
+.yuta .tabs button[aria-selected=true],.yuta .top-actions button[aria-current=page]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+
+/* Connection rail: lit tiles when on, recessed hairline tiles when off. */
+.home-layout .connection-split{transition:background-color .16s,box-shadow .16s}
+.home-layout .connection-split.is-on{background:linear-gradient(180deg,#ffffff1a,#ffffff00 55%),color-mix(in srgb,var(--connection) 82%,#16212d);box-shadow:inset 0 1px 0 #ffffff47,inset 0 -1px 0 #0a121c24,0 7px 16px -11px color-mix(in srgb,var(--connection) 80%,transparent)}
+.home-layout .connection-split:not(.is-on){background:linear-gradient(180deg,#ffffff0c,#ffffff07);box-shadow:inset 0 0 0 1px #ffffff0b,inset 0 1px 0 #ffffff0a}
+.home-layout .connection-split:not(.is-on) .icon-button{border-left-color:#ffffff0e}
+.home-layout .connection-split:not(.is-on) button:hover:not(:disabled){background:#ffffff0d}
+/* The split clips overflow, so focus is drawn inside each half (ring + ink band). */
+.home-layout .connection-split button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:9px;box-shadow:inset 0 0 0 4px #0d0f16}
+
+/* Clipboard: visible hover, framed thumbnails, focus that the scroller cannot clip. */
+.home-layout .home-section-heading h2 small{box-shadow:inset 0 0 0 1px #ffffff08}
+.home-layout .home-clip{transition:background-color .14s}
+.home-layout .home-clip:hover,.home-layout .home-clip:focus-within{background:#ffffff07}
+.home-layout .clip-type{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent)}
+.home-layout .clip-thumbnail{outline:1px solid #ffffff14;outline-offset:-1px}
+.home-layout .home-clips button:focus-visible{outline-offset:-2px}
+.home-layout .clip-tools .icon-button:hover:not(:disabled){background:#ffffff0c}
+.home-layout .clip-tools [data-action=homeDelete]:hover:not(:disabled){background:color-mix(in srgb,var(--rose) 13%,transparent)}
+.home-layout .home-empty>.icon{color:var(--accent);opacity:.7}
+.home-clips::-webkit-scrollbar-thumb:hover{background:#ffffff36}
+
+/* Pinned apps stay icon-only; focus sits inside the scrolling row. */
+.home-layout .home-app:focus-visible{outline-offset:-2px}
+.home-layout .home-app:active{transform:scale(.96)}
+.home-layout .app-initial{box-shadow:inset 0 0 0 1px #ffffff0c}
+
+/* Player (Home card and the compact 400 x 144 view). */
+.home-layout .media-card{box-shadow:inset 0 1px 0 #ffffff12,0 14px 30px -20px #000}
+.yuta .media-card .album-art{outline:1px solid #ffffff17;outline-offset:-1px}
+.yuta .media-card .media-buttons .icon-button:not(:nth-child(2)){border-radius:50%}
+.yuta .media-card .media-buttons .icon-button:not(:nth-child(2)):hover:not(:disabled){color:#fff;background:color-mix(in srgb,var(--media-accent) 16%,transparent)}
+.yuta .media-card .media-transport .media-buttons .icon-button:nth-child(2){box-shadow:inset 0 1px 0 #ffffff4d,0 6px 16px -8px color-mix(in srgb,var(--media-accent) 60%,#000)}
+.yuta .media-card .media-transport .media-buttons .icon-button:nth-child(2):focus-visible{outline-color:#f6f6f2}
+.yuta .panel-media .media-expand{border-radius:8px}
+.yuta .panel-media .media-expand:focus-visible{outline-color:var(--media-accent)}
+.yuta.media-only.expanded{box-shadow:inset 0 -1px 0 #ffffff0a}
+
+/* Forced colors: keep system outlines; drop decorative shadows. */
+@media(forced-colors:active){
+ .home-layout .connection-split button:focus-visible{outline:2px solid Highlight;box-shadow:none}
+ .home-layout .clip-thumbnail,.yuta .media-card .album-art{outline-color:CanvasText}
+}

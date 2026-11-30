@@ -52,3 +52,7 @@ The Quick note interface was removed in 0.2.0. Existing notes in older profiles 
 ## Removing local data
 
 Quit Yuta before changing its profile directory. Removing `%LOCALAPPDATA%\Perch` removes the local profile and clipboard history and may also affect an older Perch installation that uses the same compatibility directory. Back up anything you want to keep first.
+
+## File pocket
+
+Files added by picker or drag are stored as references in `pocket.bin` in the existing local profile, encrypted with Windows DPAPI for the current user. The app reads file names, sizes, types and availability. It does not copy file contents, upload, move or delete the originals. Removing an item removes its reference only. File paste places that selected file reference on the Windows clipboard and attempts Ctrl+V in the previously focused app. Companion selection is a local appearance setting.

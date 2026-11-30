@@ -42,3 +42,11 @@ Right-click the notch, expanded menu, or tray icon to hide it in the current app
 ## Keep your data
 
 The profile remains in `%LOCALAPPDATA%\Perch` for compatibility with early versions. This path is intentional. Read [Privacy and storage](PRIVACY.md) before sharing logs, profiles, or screenshots.
+
+## File pocket and companions
+
+Use the folder button in the header to open File pocket. Choose **Add files**, or drag local files onto the open menu (up to 16 at once, 40 references total). Dropping over the idle notch opens the pocket. A companion takes a small bite when the files have been saved. Original files stay in place.
+
+Each item can be opened, pasted into the previously focused app, shown in File Explorer, or removed from the pocket. Paste works where the destination accepts Windows file attachments; if focus cannot be restored, the file stays on the clipboard for Ctrl+V. Moved or offline files appear unavailable and can be removed/re-added. Network share paths are not accepted.
+
+Choose **Settings ? Your companion** for Yuta (default), Panda, or Rika. Your choice persists; reduced-motion preferences keep the expression still. Home still contains Music and Clipboard; these have not been replaced by the file pocket.

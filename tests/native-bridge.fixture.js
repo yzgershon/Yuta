@@ -9,6 +9,10 @@ export async function useNativeBridge(page,{delays={},wallpaperCount=30,hotkey=t
   const emit=(event,data)=>handlers.forEach(fn=>fn({data:{event,data}}));
   const resultFor=({method,args})=>{
    switch(method){
+    case 'pocket':return window.__nativeFixture.pocket||[];
+    case 'pocketPick':case 'pocketDrop':if(window.__nativeFixture.pocketFailure)throw new Error('The file is unavailable.');return window.__nativeFixture.pocket=[{id:'file-1',name:'Project brief.pdf',extension:'PDF',size:1258291,added:new Date().toISOString(),available:true},...(window.__nativeFixture.pocket||[]).filter(x=>x.id!=='file-1')];
+    case 'pocketRemove':return window.__nativeFixture.pocket=(window.__nativeFixture.pocket||[]).filter(x=>x.id!==args.id);
+    case 'pocketOpen':case 'pocketPaste':case 'pocketReveal':return true;
     case 'bootstrap':return {state,apps,clips:window.__nativeFixture.clips,monitors:[{id:0,name:'Test display'}],hotkey,darch};
     case 'darchState':return darch;
     case 'darchFrame':return {url:'https://darch-sepia.vercel.app/yuta#fixture'};
@@ -49,6 +53,7 @@ export async function useNativeBridge(page,{delays={},wallpaperCount=30,hotkey=t
    let response;try{response={id:message.id,result:structuredClone(resultFor(message))};}catch(error){response={id:message.id,error:error.message};}
    setTimeout(()=>handlers.forEach(fn=>fn({data:response})),delays[message.method]||0);
   }};
+  window.chrome.webview.postMessageWithAdditionalObjects=(message,files)=>{window.__nativeFixture.droppedNames=files.map(f=>f.name);window.chrome.webview.postMessage(message);};
  },{delays,wallpaperCount,hotkey,initialState,darch});
  await page.goto('/');
  await page.waitForFunction(()=>window.__nativeFixture?.calls.some(x=>x.method==='bootstrap')&&document.querySelector('#yuta .tabs'));

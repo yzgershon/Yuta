@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Preserve Home's live music player, artwork-derived colors, compact media opening, and scrollable clipboard with thumbnails, paste, and hover-to-delete.
+- Bring the approved ink surfaces, quieter borders and grouped colors into the native menu without shrinking controls or changing panel dimensions.
+- Add a local File pocket from the header folder button. Add or drop files, then open, paste, reveal, or remove their references. Originals are never moved, uploaded or deleted. References are encrypted for the Windows account and survive restarting.
+- Add Yuta, Panda and Rika companions in Settings, with Yuta as the default and a face-only file-bite animation respecting reduced motion.
+- Dictation, agent connections, conversion, teleprompter and Android mirroring remain separate design studies; this build does not present simulated integrations as live features.
+
 - Keep smart flattening stable across Chrome dialogs, Windows flyouts, and temporary accessibility gaps. Detect GatedSpace's custom top bar and preserve app/site exclusions through temporary focus changes.
 - Add opt-in brief notification previews with app identity, title, and a single message line. Previews respect hidden mode, do not reopen the menu, and keep no inbox or saved message history.
 - Add a Windows notification listener and MSIX packaging path. Live notifications require a signed package and explicit Windows permission; the portable edition offers a sample preview. Signed MSIX downloads are not published yet.

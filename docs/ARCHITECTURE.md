@@ -22,6 +22,7 @@ flowchart LR
 | Settings, clipboard, media, launcher, statistics, wallpapers, and visibility | `Services/` |
 | Navigation, retained DOM, and interaction state | `ui/app.js` |
 | Home composition | `ui/home.js`, `ui/home.css` |
+| File pocket and companions | `Services/FilePocket.cs`, `NotchForm.Pocket.cs`, `ui/pocket.js`, `ui/companion.js` |
 | Media rendering and optimistic transport state | `ui/media.js`, media handlers in `ui/app.js` |
 | Compact media view, artwork palette, and shared panel frame | `ui/media.css`, `ui/media-palette.js`, `ui/panels.css` |
 | Local audio-level sampling and amplitude envelope | `Services/AudioLevelService.cs`, `Services/AudioEnvelope.cs` |
