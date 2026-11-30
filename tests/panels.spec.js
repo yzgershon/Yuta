@@ -16,7 +16,7 @@ test('populated views keep their frame and scroll long content without hiding ac
  expect(await page.locator('#panel').evaluate(el=>el.scrollTop)).toBe(0);
  await page.screenshot({path:'artifacts/equal-panels/darch-unlinked.png'});
 
- await page.getByRole('button',{name:'Routines',exact:true}).click();
+ await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Routines]').click();
  await expect(page.locator('.routine-card')).toHaveCount(12);
  await page.locator('.routine-card').last().scrollIntoViewIfNeeded();
  expect(await page.locator('.routine-list').evaluate(el=>el.scrollTop)).toBeGreaterThan(0);

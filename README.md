@@ -24,6 +24,8 @@
 
 Yuta brings music, copied items, app shortcuts, and everyday tools into a small notch at the top of your Windows desktop. Rest your pointer over it, click it, or press **Alt + Space**. Move away and it tucks back into the screen edge.
 
+This branch contains the 0.4.0 workspace redesign. Public downloads below remain 0.3.0 until a new release is published.
+
 Yuta is available as a portable Windows 11 app for **x64 and ARM64**. The source is public for review with **all rights reserved**. See [LICENSE](LICENSE).
 
 **Yuta 0.3.0** adds a shorter, 400 × 144 music player and the connected [Darch workspace](docs/darch.md), adapted to the notch with Darch's original interface and configurable sections. Connect your Darch account from Yuta Settings. See the [changelog](CHANGELOG.md) for details.
@@ -43,14 +45,14 @@ Yuta is available as a portable Windows 11 app for **x64 and ARM64**. The source
 
 <img src="docs/images/home.png" alt="Actual Yuta Home interface: blue connection switches, scrollable clipboard previews, artwork-tinted music player, and pinned app icons" width="100%">
 
-Home fits the essentials into a compact 760 × 366 logical-pixel frame. Blue Wi-Fi, Bluetooth, and audio switches sit beside a scrollable clipboard; the artwork-tinted player and pinned app icons share the right column. Power actions stay in the header, with centered navigation and no footer taking up space.
+Home fits the essentials into a compact 760 × 366 logical-pixel frame. Clipboard and Music have separate framed widgets, with an icon-only app dock and blue connection controls below. Home, Darch, Files, and Tools stay centered in the header. Tools opens compact views for local dictation, teleprompter, image/PDF conversion, controls, Stats, Wallpaper, and Routines. The detach arrow turns the current view into a movable window; docking returns it to the screen edge.
 
 | Tool | What it does |
 | --- | --- |
 | **Music and video** | Artwork, track and artist, immediate playback feedback, and a curved seek line. The first opening shows a small player while media is playing; a second opens Home. Compatible Windows media sessions work without a Spotify login. |
 | **Clipboard** | Opt-in text, link, and image history with real thumbnails, scrolling, direct paste, and hover-to-delete. History is encrypted for your Windows account. |
 | **Pinned apps** | Launch from app icons. Use the pencil to choose your pins; **Ctrl + K** opens the pin editor. |
-| **Quick controls** | Split Wi-Fi, Bluetooth, and audio buttons: toggle on the left, Windows settings on the right. Direct lock, sleep, restart, and shutdown sit in the header. |
+| **Quick controls** | Split Wi-Fi, Bluetooth, and audio buttons: toggle on the left, Windows settings on the right. Direct lock, sleep, restart, and shutdown are in Tools → Controls. |
 
 <p align="center"><img src="docs/images/media.png" alt="Actual compact Yuta music player with artwork-derived colors, transport controls, and a curved progress line" width="520"></p>
 
@@ -98,7 +100,7 @@ For prerequisites, test commands, browser preview, and troubleshooting, see [Bui
 
 ## Local data, explicit integrations
 
-Yuta preferences and routines stay in a local profile. Connecting Darch is optional; its workspace reads and writes your Darch account through that service. Credentials are protected by Windows DPAPI and the connection can be revoked. Clipboard recording starts off. Audio activity reads Windows level meters without opening a recording stream or storing audio. Weather requests go to Open-Meteo only when a city is configured; the optional speed test contacts Cloudflare. Yuta has no separate account service or analytics backend.
+Yuta preferences and routines stay in a local profile. Connecting Darch is optional; its workspace reads and writes your Darch account through that service. Credentials are protected by Windows DPAPI and the connection can be revoked. Clipboard recording starts off. The idle audio animation reads Windows level meters. Optional teleprompter voice following measures microphone samples without retaining them. Dictation uses the installed GatedSpace local Flow engine, keeps a temporary in-memory audio buffer for transcription, and does not upload audio. Weather requests go to Open-Meteo only when a city is configured; the optional speed test contacts Cloudflare. Yuta has no separate account service or analytics backend.
 
 Read the [privacy and storage guide](docs/PRIVACY.md) for exact paths, encryption boundaries, browser-host detection, and network behavior.
 

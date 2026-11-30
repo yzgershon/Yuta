@@ -10,10 +10,15 @@ import {notchPath} from './notch-path.js';
 import {HoverIntent} from './hover-intent.js';
 import {createIdlePreview} from './idle-preview.js';
 import {homeDashboard,homeShortcuts,appArtwork,powerToolbar} from './home.js';
+import {createPocket} from './pocket.js';
+import {createStudio,studioViews} from './studio.js';
+import {createVoice} from './studio-voice.js';
 
 const root=document.querySelector('#yuta'), dialog=document.querySelector('#dialog');
-const tabs=['Home','Today','Stats','Wallpaper'];
-const tabIcons=['house','calendar-blank','chart-line','image'];
+const tabs=['Home','Today','Pocket','Studio'];
+const tabIcons=['house','calendar-blank','folder','squares-four'];
+const tabLabels={Today:'Darch',Pocket:'Files',Studio:'Tools'};
+let detached=false;
 let state,apps=[],clips=[],walls=[],monitors=[],expanded=!native,tab='Home',media=null,stats=null,weather=null,speed=null;
 let notificationAccess={state:'package-required'};
 let query='',wallIndex=0,sort='memory',selectedDate=dateKey(new Date()),speedBusy=false,hotkey=true;
@@ -22,9 +27,9 @@ let panelTimer,toastTimer,hoverTimer,weatherKey='',statsInFlight=false;
 let activePanel,previewPill,wallRevision=0,wallpapersLoaded=false,lastHeight=0,wallRequest=0;
 let updateIdlePreview,mediaOnly=false,presentationEpoch=0,paletteArtwork,pendingPresentation;
 const mediaWidth=400,mediaHeight=144;
-const isPlayerVisible=()=>expanded&&(mediaOnly||tab==='Home');
-const viewWidth=()=>mediaOnly?mediaWidth:panelWidth;
-const viewHeight=()=>mediaOnly?mediaHeight:panelHeight;
+const isPlayerVisible=()=>expanded&&(mediaOnly||tab==='Home'||tab==='Music');
+const viewWidth=()=>mediaOnly?mediaWidth:(studioViews[tab]?.[0]||panelWidth);
+const viewHeight=()=>mediaOnly?mediaHeight:(studioViews[tab]?.[1]||panelHeight);
 let leaveTimer,pointerInside=false,pointerHeld=false,pointerX=0,pointerY=0,hoverRequiresExit=false;
 const hoverIntent=new HoverIntent();
 let accentRevision=0,powerPending=false,clipsRevision=0;
@@ -45,6 +50,9 @@ const empty=(ico,title,detail='',action='')=>`<div class="empty">${icon(ico)}<st
 const header=(title,right='')=>`<div class="section-heading"><h2>${title}</h2>${right}</div>`;
 const subtitle=(text)=>`<p class="muted">${text}</p>`;
 const safeError=e=>toast(e?.message||'Something went wrong. Please try again.',true);
+const pocket=createPocket({call,native,getSettings:()=>state?.settings||{},saveSettings:async patch=>{const previous=state.settings;state.settings={...previous,...patch};try{await save('settings');}catch(error){state.settings=previous;throw error;}},render,navigate,icon,ib,button,toast});
+const studio=createStudio({call,on,render,navigate,icon,button,ib,getSettings:()=>state?.settings||{},saveSettings:async patch=>{const previous=state.settings;state.settings={...previous,...patch};try{await save('settings');}catch(error){state.settings=previous;throw error;}},toast});
+const voice=createVoice({call,on,render,icon,button,ib,toast});
 function toast(text,error=false){const t=document.querySelector('#toast');t.textContent=text;t.className=error?'visible error':'visible';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className='',4500);}
 async function save(key){const value=state[key];await call('save',{key,value});}
 function timer(){state.timer ||= {duration:1500,remaining:1500,running:false};return state.timer;}
@@ -80,22 +88,26 @@ function animateOpen(){
   openingAnimations.push(root.animate([{clipPath:`path("${notchPath(176,28,(width-176)/2)}")`},{clipPath:`path("${notchPath(width,height)}")`}],{duration:480,easing:'cubic-bezier(.22,.7,.2,1)'}));
  }
 }
-const parentTab=name=>name;
-async function navigate(next){if(['Controls','Power','Clipboard','Apps'].includes(next))next='Home';if(![...tabs,'Routines','Settings'].includes(next))return;if(mediaOnly){await requestOpen(true);}if(tab===next)return;if(hotkeyPhase!=='idle')cancelShortcutRecording().catch(safeError);tab=next;query='';render();resize();startPanelUpdates();loadPanel().catch(safeError);}
-function shell(content){return `<header class="topbar"><nav class="tabs" role="tablist" aria-label="Sections">${tabs.map((name,i)=>`<button type="button" id="tab-${name}" role="tab" aria-selected="${name===parentTab(tab)}" aria-controls="panel" data-action="navigate" data-tab="${name}">${icon(tabIcons[i])}<span>${name==='Today'?'Darch':name}</span></button>`).join('')}</nav>${powerToolbar(ib)}<div class="top-actions">${ib('navigate','Routines','lightning','data-tab="Routines"')}${ib('navigate','Settings','gear-six','data-tab="Settings"')}${ib('collapse','Collapse menu','caret-up')}</div></header><section class="panel panel-${tab.toLowerCase()}" id="panel" role="tabpanel" aria-label="${tab}">${content}</section>`;}
+const parentTab=name=>tabs.includes(name)?name:['Music','Clipboard'].includes(name)?'Home':name==='Settings'?'Settings':'Studio';
+async function navigate(next){if(['Power','Apps'].includes(next))next=next==='Power'?'Controls':'Home';if(!Object.hasOwn(studioViews,next))return;if(mediaOnly){await requestOpen(true);}if(tab===next)return;if(hotkeyPhase!=='idle')cancelShortcutRecording().catch(safeError);tab=next;query='';render();resize();startPanelUpdates();loadPanel().catch(safeError);}
+function shell(content){return `<header class="topbar studio-navigation"><button class="studio-workspace-mark" data-action="navigate" data-tab="Home" aria-label="Yuta Home"><strong>yuta</strong><span>✳</span></button><nav class="tabs" role="tablist" aria-label="Sections">${tabs.map((name,i)=>`<button type="button" id="tab-${name}" role="tab" aria-label="${tabLabels[name]||name}" aria-selected="${name===parentTab(tab)}" aria-controls="panel" data-action="navigate" data-tab="${name}">${icon(tabIcons[i])}<span>${tabLabels[name]||name}</span></button>`).join('')}</nav><div class="top-actions">${ib('widgetDetach','Detach widget','arrow-up-right')}${ib('navigate','Settings','gear-six','data-tab="Settings"')}${ib('collapse','Collapse menu','caret-up')}</div></header><section class="panel panel-${tab.toLowerCase()}" id="panel" role="tabpanel" aria-label="${tab}">${content}</section>`;}
+
 function render(){
   if(!state)return;
   // The native window clips the already laid-out menu into a pill. Keeping its
   // backing view mounted avoids a new layout and image decode on every open.
-  root.className=`yuta ${expanded||native?'expanded':'collapsed'} ${state.settings.shape==='notch'?'notch':''} ${mediaOnly?'media-only':''}`;
+  root.className=`yuta ${expanded||native?'expanded':'collapsed'} ${state.settings.shape==='notch'&&!detached?'notch':''} ${mediaOnly?'media-only':''} ${detached?'widget-detached':''} studio-native`;
   root.dataset.view=mediaOnly?'media':'full';
   const palette=mediaPalette(media?.artwork);for(const [key,value] of Object.entries(palette))root.style.setProperty('--media-'+key,value);
   root.dataset.expanded=String(expanded);
   root.style.setProperty('--panel-width',`${viewWidth()}px`);
   root.style.setProperty('--panel-height',`${viewHeight()}px`);
   scalePreview();
-  const views={Home:homeView,Today:darch.view,Stats:statsView,Wallpaper:wallpaperView,Routines:routinesView,Settings:settingsView,Media:mediaView};
+  const views={Home:homeView,Today:darch.view,Stats:statsView,Wallpaper:wallpaperView,Routines:routinesView,Settings:settingsView,Media:mediaView,Pocket:pocket.view,Music:()=>`<div class="studio-music">${mediaCard(media,mediaPending,icon,ib)}</div>`,Clipboard:clipboardWidget,Studio:studio.launcher,Teleprompter:studio.teleView,Convert:studio.convertView,Controls:studio.controlsView,Voice:voice.view};
   const view=mediaOnly?'Media':tab;
+  root.dataset.section=view;
+  studio.setVisible(expanded?view:'');
+  voice.setVisible(expanded&&view==='Voice');
   if(!activePanel){
     root.innerHTML=shell('');activePanel=root.querySelector('.panel');
     panels.set(tab,{element:activePanel,html:null});
@@ -108,6 +120,9 @@ function render(){
   }
   if(previewPill){previewPill.hidden=expanded;root.querySelector('.topbar').hidden=!expanded;activePanel.hidden=!expanded;previewPill.classList.toggle('running',timer().running);}
   root.querySelector('.topbar').hidden=mediaOnly||(!native&&!expanded);
+  const detachButton=root.querySelector('[data-action=widgetDetach]');detachButton?.setAttribute('aria-label',detached?'Dock widget':'Detach widget');detachButton?.setAttribute('title',detached?'Dock widget':'Detach widget');
+  root.querySelector('.studio-workspace-mark')?.setAttribute('title',detached?'Drag to move · use Dock widget to attach':'Yuta Home');
+  root.querySelector('.studio-workspace-mark strong').textContent=['Music','Clipboard','Pocket','Teleprompter','Convert','Controls','Voice'].includes(tab)?tab==='Pocket'?'File pocket':tab:'yuta';
   const entry=panels.get(view)||{element:document.createElement('section'),html:null};
   if(entry.element!==activePanel){
     // The Darch frame stays mounted across Yuta tab switches, preserving drafts.
@@ -120,7 +135,7 @@ function render(){
     panels.set(view,entry);
     if(view==='Today')activePanel.dataset.darchMounted='true';
   }
-  root.querySelectorAll('.top-power button').forEach(el=>el.disabled=powerPending);
+  root.querySelectorAll('[data-action=power]').forEach(el=>el.disabled=powerPending);
   root.querySelectorAll('.tabs [role="tab"]').forEach(el=>el.setAttribute('aria-selected',String(el.dataset.tab===parentTab(tab))));
   root.querySelectorAll('.top-actions [data-tab]').forEach(el=>{if(el.dataset.tab===tab)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');});
   if(view==='Wallpaper'){
@@ -135,7 +150,8 @@ function render(){
   updateClock();
   updateIdlePreview?.({media});
   darch.setVisible(expanded&&view==='Today');
-  if(!native)root.style.clipPath=expanded&&state.settings.shape==='notch'?`path("${notchPath(root.clientWidth,root.clientHeight)}")`:'';
+  pocket.setVisible(expanded&&view==='Pocket');
+  if(!native)root.style.clipPath=expanded&&state.settings.shape==='notch'&&!detached?`path("${notchPath(root.clientWidth,root.clientHeight)}")`:'';
 }
 // Patch existing elements, preserving focus, selection, scroll positions and
 // decoded images. Keys keep list items attached to their data during filtering.
@@ -197,6 +213,7 @@ function mediaView(){
  const value=mediaScrubbing&&focused?.id==='media-progress'?{...media,position:Number(focused.value),updatedAt:Date.now()}:media;
  return `${button('fullMenu','','arrows-out-simple','icon-button media-expand','aria-label="Open full menu" title="Open full menu"')}${mediaCard(value,mediaPending,icon,ib,true)}`;
 }
+function clipboardWidget(){const template=document.createElement("template");template.innerHTML=homeView();return `<div class="studio-clipboard">${template.content.querySelector(".home-clipboard").outerHTML}</div>`;}
 function homeView(){
  const focused=document.activeElement;
  const player=mediaCard(mediaScrubbing&&focused?.id==='media-progress'?{...media,position:Number(focused.value),updatedAt:Date.now()}:media,mediaPending,icon,ib);
@@ -297,10 +314,10 @@ function recordShortcutKey(event){
  try{const shortcut=shortcutFromEvent(event);if(shortcut)captureShortcut(shortcut).catch(safeError);}
  catch(error){hotkeyMessage=error.message;hotkeyError=true;render();}
 }
-function settingsView(){const s=state.settings;return `${header('Settings','<div class="wordmark" aria-label="Yuta">Yuta<span class="brand-dot"></span></div>')}<div class="settings-list">${shortcutRecorder()}<div class="accent-setting"><span><strong>Accent</strong><small>Menu and notch color</small></span><div class="accent-choices" role="group" aria-label="Accent color">${palettes.map(p=>resolvePalette(p.id,s.customAccent)).map(p=>`<button type="button" data-action="accent" data-accent="${p.id}" aria-pressed="${s.accent===p.id}" style="--swatch:${p.color};--swatch-ink:${p.ink}"><span class="accent-swatch" aria-hidden="true">${icon('check')}</span><span>${p.name}</span></button>`).join('')}</div></div>${darch.settings()}${notificationSettings(notificationAccess,s.notificationPreviews===true)}<div><span><strong>Shape</strong><small>Floating pill or attached notch</small></span><div class="segmented"><button data-action="shape" data-shape="pill" class="${s.shape==='pill'?'selected':''}">Pill</button><button data-action="shape" data-shape="notch" class="${s.shape==='notch'?'selected':''}">Notch</button></div></div><div><label for="monitor"><strong>Display</strong><small>Display for the notch</small></label><select id="monitor">${monitors.map(m=>`<option value="${m.id}" ${m.id===s.monitor?'selected':''}>${m.name}</option>`).join('')}</select></div><div><span><strong>Deliberate hover</strong><small>Hover for 0.45 seconds, click, or use your shortcut.</small></span><button role="switch" aria-checked="${s.openOnHover}" class="switch" aria-label="Open with deliberate hover" data-action="hoverToggle"><i></i></button></div><div><span><strong>Smart flattening</strong><small>Make room when the idle notch covers a tab or button.</small></span><button role="switch" aria-checked="${s.smartFlatten!==false}" class="switch" aria-label="Flatten over covered controls" data-action="flattenToggle"><i></i></button></div><div><span><strong>Clipboard history</strong><small>Stores up to 200 items, encrypted on this PC</small></span><button role="switch" aria-checked="${s.clipboardEnabled}" class="switch" data-action="capture"><i></i></button></div><div><span><strong>Weather</strong><small>${esc(s.city||'Choose your city')}</small></span>${button('weatherLocation','Edit city','arrow-up-right','subtle')}</div><div><span><strong>Temperature</strong></span><div class="segmented"><button data-action="unit" data-fahrenheit="true" class="${s.fahrenheit?'selected':''}">°F</button><button data-action="unit" data-fahrenheit="false" class="${!s.fahrenheit?'selected':''}">°C</button></div></div></div><div class="settings-bottom"><p>Yuta stays in your system tray.<br>To run at sign-in, add a shortcut to your Windows Startup folder.${hotkey?'':'<br>The shortcut is busy. Use the notch or system tray.'}</p>${button('quit','Quit Yuta','power','subtle')}</div>`;}
+function settingsView(){const s=state.settings;return `${header('Settings','<div class="wordmark" aria-label="Yuta">Yuta<span class="brand-dot"></span></div>')}<div class="settings-list">${pocket.settings()}${shortcutRecorder()}<div class="accent-setting"><span><strong>Accent</strong><small>Menu and notch color</small></span><div class="accent-choices" role="group" aria-label="Accent color">${palettes.map(p=>resolvePalette(p.id,s.customAccent)).map(p=>`<button type="button" data-action="accent" data-accent="${p.id}" aria-pressed="${s.accent===p.id}" style="--swatch:${p.color};--swatch-ink:${p.ink}"><span class="accent-swatch" aria-hidden="true">${icon('check')}</span><span>${p.name}</span></button>`).join('')}</div></div>${darch.settings()}${notificationSettings(notificationAccess,s.notificationPreviews===true)}<div><span><strong>Shape</strong><small>Floating pill or attached notch</small></span><div class="segmented"><button data-action="shape" data-shape="pill" class="${s.shape==='pill'?'selected':''}">Pill</button><button data-action="shape" data-shape="notch" class="${s.shape==='notch'?'selected':''}">Notch</button></div></div><div><label for="monitor"><strong>Display</strong><small>Display for the notch</small></label><select id="monitor">${monitors.map(m=>`<option value="${m.id}" ${m.id===s.monitor?'selected':''}>${m.name}</option>`).join('')}</select></div><div><span><strong>Deliberate hover</strong><small>Hover for 0.45 seconds, click, or use your shortcut.</small></span><button role="switch" aria-checked="${s.openOnHover}" class="switch" aria-label="Open with deliberate hover" data-action="hoverToggle"><i></i></button></div><div><span><strong>Smart flattening</strong><small>Make room when the idle notch covers a tab or button.</small></span><button role="switch" aria-checked="${s.smartFlatten!==false}" class="switch" aria-label="Flatten over covered controls" data-action="flattenToggle"><i></i></button></div><div><span><strong>Clipboard history</strong><small>Stores up to 200 items, encrypted on this PC</small></span><button role="switch" aria-checked="${s.clipboardEnabled}" class="switch" data-action="capture"><i></i></button></div><div><span><strong>Weather</strong><small>${esc(s.city||'Choose your city')}</small></span>${button('weatherLocation','Edit city','arrow-up-right','subtle')}</div><div><span><strong>Temperature</strong></span><div class="segmented"><button data-action="unit" data-fahrenheit="true" class="${s.fahrenheit?'selected':''}">°F</button><button data-action="unit" data-fahrenheit="false" class="${!s.fahrenheit?'selected':''}">°C</button></div></div></div><div class="settings-bottom"><p>Yuta stays in your system tray.<br>To run at sign-in, add a shortcut to your Windows Startup folder.${hotkey?'':'<br>The shortcut is busy. Use the notch or system tray.'}</p>${button('quit','Quit Yuta','power','subtle')}</div>`;}
 
 function updateClock(){const el=document.querySelector('#clock');if(el){const parts=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:true}).split(' ');el.innerHTML=`${parts[0]}<span>${parts[1]}</span>`;}const remaining=timerRemaining(timer());const time=document.querySelector('#timer-value');if(time)time.textContent=timeText(remaining);const ring=document.querySelector('#timer-ring');if(ring)ring.style.setProperty('--progress',`${timer().duration?remaining/timer().duration*100:0}`);if(previewPill){previewPill.classList.toggle('running',timer().running);const clock=new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(' ');previewPill.querySelector('#pill-time').textContent=timer().running?timeText(remaining):clock[0];previewPill.querySelector('#pill-label').textContent=timer().running?'FOCUS':clock[1];previewPill.title=timer().running?`Focus: ${timeText(remaining)} remaining — Open Yuta`:`Open Yuta · ${shortcutLabel(state.settings.hotkey)}`;}if(!native&&timer().running&&remaining===0){state.timer.running=false;state.timer.remaining=0;save('timer').catch(safeError);toast('Focus complete. Time for a breather.');render();}}
-function startPanelUpdates(){clearInterval(panelTimer);if(!expanded)return;if(!mediaOnly&&tab==='Stats')panelTimer=setInterval(()=>loadStats().catch(safeError),3000);if(mediaOnly||tab==='Home')panelTimer=setInterval(()=>{updateMediaProgress();if(!mediaOnly&&Date.now()-connectionsChecked>3000)refreshConnections().catch(()=>{});},250);}
+function startPanelUpdates(){clearInterval(panelTimer);if(!expanded)return;if(!mediaOnly&&tab==='Stats')panelTimer=setInterval(()=>loadStats().catch(safeError),3000);if(mediaOnly||tab==='Home'||tab==='Music')panelTimer=setInterval(()=>{updateMediaProgress();if(!mediaOnly&&Date.now()-connectionsChecked>3000)refreshConnections().catch(()=>{});},250);}
 async function loadStats(){if(statsInFlight||!expanded||tab!=='Stats')return;statsInFlight=true;try{const next=await call('stats');if(next)stats=next;if(tab==='Stats'&&expanded)render();}finally{statsInFlight=false;}}
 async function refreshMedia(){acceptMedia(await call('media'));}
 async function loadWeather(){if(!state.settings.city)return;const key=state.settings.city+state.settings.fahrenheit;if(weatherKey===key&&weather)return;const next=await cachedLoad('weather:'+key,()=>call('weather',{city:state.settings.city,fahrenheit:state.settings.fahrenheit}));if(key!==state.settings.city+state.settings.fahrenheit)return;weather=next;weatherKey=key;if(tab==='Today'&&expanded)render();}
@@ -314,6 +331,11 @@ async function loadPanel(){
  if(mediaOnly){await refreshMedia();return;}
  const requested=tab;
  switch(requested){
+ case 'Voice':await voice.load();return;
+ case 'Pocket':await pocket.load();return;
+ case 'Teleprompter':case 'Convert':case 'Controls':await studio.load(requested);return;
+ case 'Music':await refreshMedia();break;
+ case 'Clipboard':await loadClipboard();break;
  case 'Home':await Promise.all([refreshMedia(),loadClipboard(),refreshConnections(),loadAppIcons(homeShortcuts(apps,state))]);break;
  case 'Stats':await loadStats();return;
 
@@ -334,10 +356,11 @@ function showDialog(title,body,submit,onSubmit,{remove}={}){
 const field=(name,label,value='',type='text',extra='')=>`<label class="field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 function routineEditor(id,name){const r=state.routines.find(x=>x.id===id);showDialog(r?'Edit routine':'A routine of your own',`${field('name','Name',r?.name||name||'','text','required maxlength="60"')}<label class="field">Websites, apps, or folders<textarea name="targets" rows="5" required placeholder="https://github.com&#10;C:\\Dev">${esc(r?.targets.join('\n')||'')}</textarea></label><p class="form-hint">One destination per line, up to 12. Use full Windows paths for apps and folders.</p>`,r?'Save routine':'Create routine',async f=>{const item={id:r?.id||uid(),name:String(f.get('name')).trim(),targets:parseTargets(String(f.get('targets')))};if(!item.name)throw new Error('Give your routine a name.');if(r)state.routines=state.routines.map(x=>x.id===r.id?item:x);else state.routines.push(item);await save('routines');},{remove:r?async()=>{state.routines=state.routines.filter(x=>x.id!==r.id);await save('routines');}:undefined});}
 function eventEditor(id){const e=state.events.find(x=>x.id===id);showDialog(e?'Edit event':'Make a little plan',`${field('title','Event',e?.title||'','text','required maxlength="160"')}${field('date','Date',e?.date||selectedDate,'date','required')}${field('time','Time',e?.time||'09:00','time','required')}`,'Save event',async f=>{const item={id:e?.id||uid(),title:String(f.get('title')).trim(),date:String(f.get('date')),time:String(f.get('time'))};if(!item.title)throw new Error('Enter an event title.');state.events=e?state.events.map(x=>x.id===e.id?item:x):[...state.events,item];await save('events');},{remove:e?async()=>{state.events=state.events.filter(x=>x.id!==e.id);await save('events');}:undefined});}
-async function action(a,b,event){if(await darch.action(a,b))return;const id=b.dataset?.id;
+async function action(a,b,event){if(await voice.action(a,b))return;if(await studio.action(a,b))return;if(await pocket.action(a,b))return;if(await darch.action(a,b))return;const id=b.dataset?.id;
  switch(a){
  case 'expand':return requestOpen();case 'fullMenu':return requestOpen(true);case 'collapse':return call('expand',{value:false});
  case 'navigate':return navigate(b.dataset.tab);
+ case 'widgetDetach':detached=!!(await call('widgetDetach',{detached:!detached})).detached;render();return;
  case 'todoToggle':state.todos=state.todos.map(x=>x.id===id?{...x,done:!x.done}:x);await save('todos');break;
  case 'todoRemove':state.todos=state.todos.filter(x=>x.id!==id);await save('todos');break;
  case 'date':selectedDate=b.dataset.date;break;
@@ -394,7 +417,7 @@ document.addEventListener('input',e=>{
  if(e.target.id==='media-progress'){if(!mediaScrubbing)mediaScrubTrack={source:media?.source,title:media?.title};mediaScrubbing=true;const value=Number(e.target.value);e.target.closest('.media-seek').style.setProperty('--media-progress',`${value/(media?.duration||1)*100}%`);document.querySelector('#media-elapsed').textContent=mediaTime(value);}
 });
 document.addEventListener('change',async e=>{try{if(e.target.id==='media-progress'){mediaScrubbing=false;const track=mediaScrubTrack;mediaScrubTrack=null;await controlMedia('seek',Number(e.target.value),track||media);return;}if(e.target.id==='monitor'){state.settings.monitor=Number(e.target.value);await save('settings');}}catch(err){safeError(err);}});
-function schedulePreviewRetraction(){clearTimeout(leaveTimer);if(native||!expanded||pointerInside||pointerHeld||dialog.open||hotkeyPhase!=='idle')return;leaveTimer=setTimeout(()=>{if(expanded&&!pointerInside&&!pointerHeld&&!dialog.open&&hotkeyPhase==='idle')call('expand',{value:false}).catch(safeError);},180);}
+function schedulePreviewRetraction(){if(detached)return;clearTimeout(leaveTimer);if(native||!expanded||pointerInside||pointerHeld||dialog.open||hotkeyPhase!=='idle')return;leaveTimer=setTimeout(()=>{if(expanded&&!pointerInside&&!pointerHeld&&!dialog.open&&hotkeyPhase==='idle')call('expand',{value:false}).catch(safeError);},180);}
 function stopHoverIntent(){clearInterval(hoverTimer);hoverIntent.reset();}
 root.addEventListener('pointermove',e=>{pointerX=e.clientX;pointerY=e.clientY;});
 root.addEventListener('pointerenter',e=>{
@@ -419,11 +442,18 @@ document.addEventListener('keydown',e=>{
  if(e.target.getAttribute('role')==='tab'&&['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){e.preventDefault();const i=tabs.indexOf(parentTab(tab)),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length;navigate(tabs[next]).then(()=>document.querySelector('#tab-'+tabs[next])?.focus()).catch(safeError);}
 });
 on('darch',value=>{darch.accept(value);if(tab==='Today'&&expanded)darch.open().catch(safeError);});
+on('widgetDocked',()=>{detached=false;render();});
 on('media',acceptMedia);window.addEventListener('blur',()=>{if(hotkeyPhase==='recording'||hotkeyPhase==='arming')cancelShortcutRecording().catch(safeError);});
 on('hotkeyCaptured',shortcut=>captureShortcut(shortcut).catch(safeError));
 on('hotkeyCancel',()=>cancelShortcutRecording().catch(safeError));
 on('hotkeyError',message=>{if(hotkeyPhase==='recording'){hotkeyError=true;hotkeyMessage=message;render();}});
 on('presentationShown',epoch=>{if(epoch!==presentationEpoch||!expanded)return;root.dataset.preparing='false';animateOpen();});
-on('expanded',setExpanded);on('navigate',next=>navigate(next).catch(safeError));on('apps',value=>{apps=value;if(dialog.open&&dialog.querySelector('#pin-search'))renderPinEditor();if(tab==='Home'&&expanded){render();loadAppIcons(homeShortcuts(apps,state)).catch(safeError);}});on('clipboard',value=>{clipsRevision++;clips=value;if(tab==='Home'&&expanded)render();});on('timerDone',()=>{state.timer.running=false;state.timer.remaining=0;render();toast('Your focus timer is complete.');});
+on('pocketAdded',items=>{pocket.accepted(items);navigate('Pocket').catch(safeError);});on('pocketError',message=>toast(message,true));on('expanded',setExpanded);on('navigate',next=>navigate(next).catch(safeError));on('apps',value=>{apps=value;if(dialog.open&&dialog.querySelector('#pin-search'))renderPinEditor();if(tab==='Home'&&expanded){render();loadAppIcons(homeShortcuts(apps,state)).catch(safeError);}});on('clipboard',value=>{clipsRevision++;clips=value;if(['Home','Clipboard'].includes(tab)&&expanded)render();});on('timerDone',()=>{state.timer.running=false;state.timer.remaining=0;render();toast('Your focus timer is complete.');});
 if(!native){document.body.classList.add('preview');document.querySelector('#preview-caption').hidden=false;document.querySelector('#preview-footer').hidden=false;}else document.body.classList.add('native');
 try{const data=await call('bootstrap');state=data.state;notificationAccess=data.notifications||notificationAccess;darch.accept(data.darch);state.settings.hotkey ||= defaultHotkey;state.settings.accent=applyPalette(state.settings.accent,document.documentElement,state.settings.customAccent).id;apps=data.apps;clips=data.clips;monitors=data.monitors;hotkey=data.hotkey;render();if(pendingPresentation!==undefined){const message=pendingPresentation;pendingPresentation=undefined;setExpanded(message);}if(expanded){startPanelUpdates();loadPanel().catch(safeError);}setInterval(()=>{if(expanded||!native)updateClock();},1000);}catch(e){root.innerHTML=empty('arrows-clockwise','Yuta couldn’t load.',esc(e.message));safeError(e);}
+
+let dragOrigin,dragged=false;
+root.addEventListener('pointerdown',e=>{dragged=false;if(e.button===0&&(e.target.closest('.studio-workspace-mark')||e.target.classList.contains('studio-navigation')))dragOrigin={x:e.screenX,y:e.screenY};});
+root.addEventListener('pointermove',e=>{if(!dragOrigin||!(e.buttons&1)||Math.hypot(e.screenX-dragOrigin.x,e.screenY-dragOrigin.y)<7)return;dragOrigin=null;dragged=true;call('widgetDrag').then(result=>{detached=!!result?.detached;render();}).catch(safeError);});
+root.addEventListener('click',e=>{if(dragged){dragged=false;e.preventDefault();e.stopImmediatePropagation();}},true);
+window.addEventListener('pointerup',()=>dragOrigin=null);

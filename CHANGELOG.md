@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — source and local signed build
+
+- Replace the former dashboard with the approved compact workspace: framed Music/Clipboard widgets, recessed pins/connections, and Home, Darch, Files, Tools navigation.
+- Preserve Darch account connection, embedded drafts, Focus state, and tab preferences.
+- Add detachable, draggable compact widgets with docking and microphone cleanup.
+- Add local Flow dictation using an installed GatedSpace engine, including Ctrl + Space when available, cancellation, and direct insertion into the previous app.
+- Add a locally saved teleprompter with adjustable speed and speech-gated scrolling.
+- Add actual local image/PDF-page conversion with original-file protection and explicit save destinations.
+- Keep Music, Clipboard, companion choices, file pocket, notification previews, and existing Windows integrations.
+- Agent status and Android control remain unconnected design concepts. Published downloadable ZIPs remain 0.3.0.
+
+## 0.3.2 — source and local signed build
+
+- Preserve Home's live music player, artwork-derived colors, compact media opening, and scrollable clipboard with thumbnails, paste, and hover-to-delete.
+- Bring the approved ink surfaces, quieter borders and grouped colors into the native menu without shrinking controls or changing panel dimensions.
+- Add a local File pocket from the header folder button. Add or drop files, then open, paste, reveal, or remove their references. Originals are never moved, uploaded or deleted. References are encrypted for the Windows account and survive restarting.
+- Add Yuta, Panda and Rika companions in Settings, with Yuta as the default and a face-only file-bite animation respecting reduced motion.
+- Dictation, agent connections, conversion, teleprompter and Android mirroring remain separate design studies; this build does not present simulated integrations as live features.
 
 - Keep smart flattening stable across Chrome dialogs, Windows flyouts, and temporary accessibility gaps. Detect GatedSpace's custom top bar and preserve app/site exclusions through temporary focus changes.
 - Add opt-in brief notification previews with app identity, title, and a single message line. Previews respect hidden mode, do not reopen the menu, and keep no inbox or saved message history.

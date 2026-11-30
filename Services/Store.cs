@@ -78,6 +78,8 @@ public sealed class Store
             next!["hotkey"] = Hotkey.Parse(next["hotkey"]?.GetValue<string>() ?? Data["settings"]?["hotkey"]?.GetValue<string>() ?? Hotkey.Default).Shortcut;
             next["accent"] = AccentPalette.Normalize(next["accent"]?.GetValue<string>());
             next["customAccent"] = AccentPalette.NormalizeCustom(next["customAccent"]?.GetValue<string>());
+            var companion = next["companion"]?.GetValue<string>() ?? "yuta";
+            next["companion"] = companion is "yuta" or "panda" or "rika" ? companion : "yuta";
         }
         var previous = Data[key]?.DeepClone();
         Data[key] = next;

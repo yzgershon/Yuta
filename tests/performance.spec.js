@@ -5,7 +5,7 @@ test('rapid navigation stays on the last requested section when native reads fin
  await useNativeBridge(page,{delays:{controls:600,media:400,stats:500,wallpapers:700,clipboard:300}});
  await page.evaluate(()=>{
   window.__initialNavigation=document.querySelector('.tabs');
-  for(const name of ['Home','Stats','Wallpaper','Today'])document.querySelector(`[role=tab][data-tab="${name}"]`).click();
+  for(const name of ['Home','Stats','Wallpaper','Today'])window.__nativeFixture.emit('navigate',name);
  });
  await expect(page.getByRole('tabpanel',{name:'Today',exact:true})).toBeVisible();
  await page.waitForTimeout(850);
@@ -16,21 +16,21 @@ test('rapid navigation stays on the last requested section when native reads fin
 });
 
 test('keyboard tab focus moves immediately while a native read is pending',async({page})=>{
- await useNativeBridge(page,{delays:{stats:5000,clipboard:5000}});
+ await useNativeBridge(page,{delays:{pocket:5000,clipboard:5000}});
  await page.getByRole('tab',{name:'Darch',exact:true}).focus();
  await page.keyboard.press('ArrowRight');
- await expect(page.getByRole('tab',{name:'Stats',exact:true})).toBeFocused({timeout:1000});
+ await expect(page.getByRole('tab',{name:'Files',exact:true})).toBeFocused({timeout:1000});
  await page.keyboard.press('ArrowRight');
- await expect(page.getByRole('tab',{name:'Wallpaper',exact:true})).toBeFocused({timeout:1000});
+ await expect(page.getByRole('tab',{name:'Tools',exact:true})).toBeFocused({timeout:1000});
  await page.keyboard.press('ArrowLeft');
- await expect(page.getByRole('tab',{name:'Stats',exact:true})).toBeFocused({timeout:1000});
- await expect(page.getByRole('tabpanel',{name:'Stats',exact:true})).toBeVisible();
- expect(await page.evaluate(()=>window.__nativeFixture.calls.filter(x=>x.method==='stats').length)).toBe(1);
+ await expect(page.getByRole('tab',{name:'Files',exact:true})).toBeFocused({timeout:1000});
+ await expect(page.getByRole('tabpanel',{name:'Pocket',exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>window.__nativeFixture.calls.filter(x=>x.method==='pocket').length)).toBe(1);
 });
 
 test('picture browsing retains decoded images and selection through quick reopens',async({page})=>{
  await useNativeBridge(page,{wallpaperCount:50});
- await page.getByRole('tab',{name:'Wallpaper',exact:true}).click();
+ await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Wallpaper]').click();
  await expect(page.locator('.wallpaper.selected')).toHaveAttribute('data-index','0');
  await page.evaluate(async()=>{
   window.__firstPicture=document.querySelector('.wallpaper.selected img');
