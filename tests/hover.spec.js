@@ -63,7 +63,7 @@ test('closing under the pointer stays closed until it leaves and deliberately re
 test('an open dialog and held pointer protect the expanded menu from retraction',async({page})=>{
  await page.goto('/');await page.getByRole('tab',{name:'Darch',exact:true}).click();
  const root=page.locator('#yuta');
- await page.getByRole('button',{name:'Routines',exact:true}).click();
+ await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Routines]').click();
  await page.getByRole('button',{name:'New routine',exact:true}).click();
  await page.mouse.move(5,850);await page.waitForTimeout(300);
  await expect(page.getByRole('dialog')).toBeVisible();
@@ -85,7 +85,7 @@ test('every section fits the compact 760px layout with internal scrolling and us
   await page.evaluate(name=>window.__nativeFixture.emit('navigate',name),name);
   await expect(page.getByRole('tabpanel',{name,exact:true})).toBeVisible();
   if(['Home','Today','Stats','Wallpaper'].includes(name)){
-   await expect(page.getByRole('tab',{name:name==='Today'?'Darch':name,exact:true})).toHaveAttribute('aria-selected','true');
+   await expect(page.getByRole('tab',{name:name==='Today'?'Darch':['Stats','Wallpaper'].includes(name)?'Tools':name,exact:true})).toHaveAttribute('aria-selected','true');
    await expect(page.locator('[role=tab][aria-selected=true]')).toHaveCount(1);
   }
   if(name==='Home'){
@@ -97,7 +97,7 @@ test('every section fits the compact 760px layout with internal scrolling and us
    const info=await page.locator('.media-info').boundingBox();
    const clipboard=await page.locator('.home-clipboard').boundingBox();
    const apps=await page.locator('.home-apps').boundingBox();
-   await expect(page.locator('.media-card')).toHaveCSS('width','322px');
+   expect(player.width).toBeLessThan(380);expect(player.width).toBeGreaterThan(300);
    expect(player.height).toBeLessThanOrEqual(215);
    expect(player.x).toBeGreaterThan(clipboard.x+clipboard.width);
    expect(transport.y).toBeGreaterThan(info.y+info.height);

@@ -9,6 +9,16 @@ export async function useNativeBridge(page,{delays={},wallpaperCount=30,hotkey=t
   const emit=(event,data)=>handlers.forEach(fn=>fn({data:{event,data}}));
   const resultFor=({method,args})=>{
    switch(method){
+    case 'widgetDetach':return {detached:!!args.detached};
+    case 'widgetDrag':return {detached:true};
+    case 'voiceFollow':window.__nativeFixture.microphoneActive=!!args.active;return true;
+    case 'dictationStatus':return {available:true,shortcut:true};
+    case 'dictationStart':return {state:'listening'};
+    case 'dictationStop':return {state:'done',text:'User dictated fixture text.'};
+    case 'dictationCancel':case 'dictationPaste':return true;
+    case 'conversionPick':return {name:'Fixture.pdf',extension:'PDF',pages:3,formats:['PNG','JPG','BMP']};
+    case 'conversionRun':return {name:'Fixture-converted.'+args.format.toLowerCase()};
+    case 'volume':case 'brightness':case 'mute':return true;
     case 'pocket':return window.__nativeFixture.pocket||[];
     case 'pocketPick':case 'pocketDrop':if(window.__nativeFixture.pocketFailure)throw new Error('The file is unavailable.');return window.__nativeFixture.pocket=[{id:'file-1',name:'Project brief.pdf',extension:'PDF',size:1258291,added:new Date().toISOString(),available:true},...(window.__nativeFixture.pocket||[]).filter(x=>x.id!=='file-1')];
     case 'pocketRemove':return window.__nativeFixture.pocket=(window.__nativeFixture.pocket||[]).filter(x=>x.id!==args.id);

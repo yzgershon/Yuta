@@ -26,7 +26,7 @@ test('personal accents persist while all connections remain blue',async({page})=
   const groups=await page.locator('.connection-split.is-on').evaluateAll(els=>els.map(el=>getComputedStyle(el).backgroundColor));
   expect(new Set(groups).size).toBe(1);expect(groups).toHaveLength(3);
   for(const group of await page.locator('.connection').all())expect(await group.evaluate(el=>getComputedStyle(el).getPropertyValue('--connection').trim())).toBe('#8cc9ed');
-  await page.getByRole('tab',{name:'Wallpaper',exact:true}).click();
+  await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Wallpaper]').click();
   await expect(page.getByRole('button',{name:'Set wallpaper',exact:true})).toHaveCSS('background-color',color);
   await expect(page.getByRole('button',{name:'Set wallpaper',exact:true})).toHaveCSS('color',ink);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('yuta-preview')).settings.accent)).toBe(id);

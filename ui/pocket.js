@@ -46,7 +46,8 @@ export function createPocket({call,native,getSettings,saveSettings,render,naviga
   try{const result=await call(a,{id:b.dataset.id});if(a==='pocketRemove'){items=result;revision++;refresh();}}finally{if(b.isConnected)b.disabled=false;}
   return true;
  }
- async function load(){const version=revision;const next=await call('pocket');if(version===revision){items=next||[];refresh();}}
+ let pendingLoad;
+ function load(){if(pendingLoad)return pendingLoad;const version=revision;pendingLoad=call('pocket').then(next=>{if(version===revision){items=next||[];refresh();}}).finally(()=>pendingLoad=null);return pendingLoad;}
  function setVisible(value){visible=value;if(!value){clearTimeout(timer);phase='idle';}}
  const root=document.querySelector('#yuta');
  root.addEventListener('dragover',event=>{if([...event.dataTransfer.types].includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy';document.querySelector('#pocket-drop')?.classList.add('drag-over');}});

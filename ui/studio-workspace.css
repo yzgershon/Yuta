@@ -1,0 +1,113 @@
+/* Studio workspace: Home as the approved gallery widgets, in the real frame.
+   760 x 366 window = 56 px topbar + 310 px panel (12 + 280 + 18).
+   Top row: Clipboard and Music widgets. Bottom row: two recessed trays for
+   pinned apps and connections. Scoped to .studio-home; Darch, Stats,
+   Wallpaper, Settings, Pocket and the 400 x 144 player are untouched. */
+
+.yuta .panel-home{padding:12px 24px 18px;overflow:hidden}
+.studio-home{display:grid;grid-template-columns:minmax(0,1fr) 356px;grid-template-rows:minmax(0,1fr) 46px;gap:10px 14px;height:280px;min-width:0}
+.studio-home .home-clipboard{grid-area:1/1}
+.studio-home .home-music{grid-area:1/2}
+.studio-home .home-apps{grid-area:2/1}
+.studio-home .connection-tools{grid-area:2/2}
+
+/* Widget frame: raised ink, hairline, quiet header row. */
+.studio-home .studio-widget{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;height:auto;border-radius:20px;background:linear-gradient(180deg,#171a23,#12141b 58%);box-shadow:inset 0 0 0 1px #ffffff0c,inset 0 1px 0 #ffffff10,0 16px 32px -24px #000}
+.studio-home .studio-widget-head{display:flex;align-items:center;justify-content:space-between;gap:8px;height:38px;margin:0;padding:0 10px 0 15px;flex-shrink:0}
+.studio-home .studio-widget-head h2{display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;font-weight:600;letter-spacing:-.1px;color:var(--text)}
+.studio-home .studio-widget-head h2>.icon{width:15px;height:15px;min-width:15px;color:var(--accent)}
+.studio-home .home-music .studio-widget-head h2>.icon{color:var(--media-accent)}
+.studio-home .studio-widget-head h2 small{font-size:10.5px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:7px;background:#ffffff08;box-shadow:inset 0 0 0 1px #ffffff08}
+
+/* Clipboard widget */
+.studio-home .capture-status{height:26px;padding:0 9px;gap:6px;font-size:10.5px;color:var(--muted);border-radius:8px}
+.studio-home .capture-status:hover{color:var(--text);background:#ffffff0a}
+.studio-home .capture-status .icon{width:13px;height:13px;min-width:13px;color:var(--mint)}
+.studio-home .capture-status[aria-label^=Enable] .icon{color:var(--muted)}
+.studio-home .home-clips{flex:1;min-height:0;margin:0 6px 6px;padding:0 4px 16px 2px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff20 transparent;mask-image:linear-gradient(#000 calc(100% - 18px),transparent)}
+.studio-home .home-clips:focus-visible{outline-offset:-2px;border-radius:12px}
+.studio-home .home-clip{position:relative;display:flex;align-items:center;gap:2px;min-height:58px;border-radius:12px;border-bottom:0;transition:background-color .14s}
+.studio-home .home-clip+.home-clip::before{content:'';position:absolute;left:10px;right:10px;top:0;height:1px;background:#ffffff09;pointer-events:none}
+.studio-home .home-clip:hover,.studio-home .home-clip:focus-within{background:#ffffff08}
+.studio-home .home-clip:is(:hover,:focus-within)::before,.studio-home .home-clip:is(:hover,:focus-within)+.home-clip::before{opacity:0}
+.studio-home .home-clip-preview{flex:1;min-width:0;gap:11px;padding:8px 4px 8px 8px;justify-content:flex-start;text-align:left;border-radius:12px}
+.studio-home .clip-type{width:38px;height:38px;border-radius:11px;background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent)}
+.studio-home .clip-type>.icon{width:17px;height:17px;min-width:17px}
+.studio-home .clip-thumbnail{width:54px;height:40px;border-radius:9px;object-fit:contain;background:#0b0d12;outline:1px solid #ffffff14;outline-offset:-1px}
+.studio-home .clip-content strong{font-size:11.5px;line-height:1.4;font-weight:500;color:#e8e9ee}
+.studio-home .clip-content small{font-size:10px;color:var(--muted);margin-top:3px}
+.studio-home .clip-tools{display:flex;gap:0;padding-right:4px}
+.studio-home .clip-tools .icon-button{width:28px;height:28px;border-radius:8px;color:var(--accent)}
+.studio-home .clip-tools .icon{width:15px;height:15px;min-width:15px}
+.studio-home .clip-tools .icon-button:hover:not(:disabled){background:#ffffff0c}
+.studio-home .clip-tools [data-action=homeDelete]{color:var(--rose)}
+.studio-home .clip-tools [data-action=homeDelete]:hover:not(:disabled){background:color-mix(in srgb,var(--rose) 13%,transparent)}
+.studio-home .home-clips button:focus-visible{outline-offset:-2px}
+.studio-home .home-empty{height:100%;min-height:0;gap:10px;font-size:11.5px;line-height:1.5;text-align:center;padding:0 24px 20px;color:var(--muted)}
+.studio-home .home-empty>.icon{width:24px;height:24px;color:var(--accent);opacity:.75}
+
+/* Music widget: the live mediaCard sits in an artwork-tinted well. */
+.yuta .studio-home .media-card{--accent:var(--media-accent);flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;gap:0;margin:0 8px 8px;padding:12px 14px 9px;border:0;border-radius:15px;background:radial-gradient(ellipse at 0 0,var(--media-wash),transparent 100%),var(--media-deep);box-shadow:inset 0 0 0 1px #ffffff0e,inset 0 1px 0 #ffffff14;transition:background-color .4s ease}
+.yuta .studio-home .media-body{display:flex;align-items:center;gap:13px;min-width:0}
+.yuta .studio-home .media-body .album-art{width:58px;height:58px;min-width:58px;border-radius:11px;background:#ffffff09;box-shadow:0 4px 14px #0004}
+.yuta .studio-home .media-body .album-art>.icon{width:24px;height:24px}
+.yuta .studio-home .media-heading{position:static;display:flex;margin:0 0 3px;gap:6px}
+.yuta .studio-home .media-source{font-size:10px;font-weight:550;color:var(--media-accent);gap:0}
+.yuta .studio-home .media-source>.icon{display:none}
+.yuta .studio-home .media-body .media-info strong{font-size:15px;font-weight:600;letter-spacing:-.15px;line-height:1.3}
+.yuta .studio-home .media-body .media-info>.media-artist{font-size:11px;margin-top:2px;color:#dcdfe8b8}
+.yuta .studio-home .media-timeline{margin:6px 0 0;padding:0}
+.yuta .studio-home .media-times{margin-top:0;font-size:10px;line-height:12px;color:#dcdfe8a6}
+.yuta .studio-home .media-transport{margin-top:1px}
+.yuta .studio-home .media-transport .media-buttons{gap:20px}
+.yuta .studio-home .media-transport .icon-button{width:32px;height:32px;color:#d4d7df}
+.yuta .studio-home .media-transport .icon-button>.icon{width:17px;height:17px;min-width:17px}
+.yuta .studio-home .media-card .media-transport .media-buttons .icon-button:nth-child(2){width:38px;height:38px;min-width:38px}
+
+/* Trays: recessed wells without headers. */
+.studio-home .studio-tray{display:flex;align-items:center;gap:6px;min-width:0;padding:5px;margin:0;border-radius:15px;background:#0b0d12;box-shadow:inset 0 0 0 1px #ffffff09,inset 0 1px 3px #0008}
+
+/* Pinned apps: icon-only, one scrolling row, edit at the end. */
+.studio-home .home-apps{padding-left:6px}
+.yuta .studio-home .home-app-grid{flex:1;min-width:0;display:flex;align-items:center;gap:4px;height:36px;padding:0;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}
+.studio-home .home-app-grid::-webkit-scrollbar{display:none}
+.studio-home .home-app{flex:0 0 36px;width:36px;height:36px;padding:0;border-radius:10px}
+.studio-home .home-app:hover{background:#ffffff0d;transform:none}
+.studio-home .home-app:active{transform:scale(.94)}
+.studio-home .home-app:focus-visible{outline-offset:-2px}
+.studio-home .home-app img,.studio-home .app-initial{width:26px;height:26px}
+.studio-home .app-initial{font-size:13px;border-radius:8px;box-shadow:inset 0 0 0 1px #ffffff0c}
+.studio-home .home-apps>.icon-button{width:30px;height:30px;color:var(--muted);border-radius:9px}
+.studio-home .home-apps>.icon-button .icon{width:15px;height:15px;min-width:15px}
+.studio-home .home-apps .subtle{font-size:11px;padding:7px 11px;background:#ffffff08}
+
+/* Connections: three labelled blue split toggles in one row. */
+.yuta .studio-home .connection-tools{flex-direction:row;align-items:stretch;gap:5px;padding:5px}
+.studio-home .connection{flex:1 1 0;min-width:0}
+.yuta .studio-home .connection-split{display:grid;grid-template-columns:minmax(0,1fr) 22px;height:36px;border-radius:11px;overflow:hidden;color:var(--text);background:linear-gradient(180deg,#ffffff0d,#ffffff07);box-shadow:inset 0 0 0 1px #ffffff0b,inset 0 1px 0 #ffffff0a;transition:background-color .16s,box-shadow .16s}
+.yuta .studio-home .connection-split.is-on{color:#121a23;background:linear-gradient(180deg,#ffffff1c,#ffffff00 60%),color-mix(in srgb,var(--connection) 84%,#16212d);box-shadow:inset 0 1px 0 #ffffff47,inset 0 -1px 0 #0a121c24}
+.yuta .studio-home .connection-split button{height:36px;color:inherit;border-radius:0}
+.yuta .studio-home .connection-split>button:first-child{display:flex;justify-content:flex-start;gap:7px;min-width:0;padding:0 2px 0 9px;text-align:left}
+.yuta .studio-home .connection-split>button:first-child>.icon{width:16px;height:16px;min-width:16px}
+.studio-home .connection-text{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.studio-home .connection-text strong{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-home .connection-text small{font-size:10px;color:inherit;opacity:.72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-home .connection-text small:empty{display:none}
+/* On the lit tile the status keeps 5.6:1 (at .72 it would drop to 4.3:1). */
+.studio-home .connection-split.is-on .connection-text small{opacity:.85}
+.yuta .studio-home .connection-split .icon-button{width:22px;height:36px;background:transparent;color:inherit;border-radius:0;border-left:1px solid #ffffff0e}
+.yuta .studio-home .connection-split.is-on .icon-button{border-left-color:#121a2324}
+.yuta .studio-home .connection-split .icon-button>.icon{width:12px;height:12px;min-width:12px}
+.yuta .studio-home .connection-split button:hover:not(:disabled){background:#ffffff14}
+.yuta .studio-home .connection-split:not(.is-on) button:hover:not(:disabled){background:#ffffff0c}
+.yuta .studio-home .connection-split button:disabled{opacity:.55}
+/* While busy, home.css already dims the whole split; do not dim the toggle twice. */
+.yuta .studio-home .connection-split[aria-busy=true] button:disabled{opacity:1}
+/* The split clips overflow, so focus is drawn inside each half (ring + ink band). */
+.yuta .studio-home .connection-split button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:11px;box-shadow:inset 0 0 0 4px #0d0f16}
+
+@media(forced-colors:active){
+ .studio-home .studio-widget,.studio-home .studio-tray{border:1px solid CanvasText}
+ .yuta .studio-home .connection-split button:focus-visible{outline:2px solid Highlight;box-shadow:none}
+ .studio-home .clip-thumbnail{outline-color:CanvasText}
+}

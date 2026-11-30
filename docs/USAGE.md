@@ -12,15 +12,15 @@ Moving the pointer away retracts the menu. Esc and the collapse button close it;
 
 Home scrolls through captured clipboard history, prioritizing existing pins and recency. Images appear as thumbnails; text has readable previews. Click an item or its paste icon to paste into the previously focused app. Hover over an item for its trash button, which removes it immediately. There is no separate history/detail screen or search field.
 
-The right column combines the music player and pinned app icons. Use the pencil or **Ctrl + K** to edit pins. Up to twelve can be selected; each icon shows its app name on hover. The player samples cover colors locally and uses a curved played-progress line. This decorative progress line is separate from the idle audio meter.
+The upper widgets contain Clipboard and Music; pinned app icons sit in a recessed dock below Clipboard. Use the pencil or **Ctrl + K** to edit pins. Up to twelve can be selected; each icon shows its app name on hover. The player samples cover colors locally and uses a curved played-progress line. This decorative progress line is separate from the idle audio meter.
 
-Blue connection buttons run vertically on the left: the main button toggles Wi-Fi, Bluetooth, or audio mute; the arrow opens its Windows Settings page. Device/permission support can limit radio control. Power icons in the header send lock, sleep, restart, or shutdown directly without a Yuta confirmation dialog. Restart and shutdown do not force-close applications, and Windows or an application may still present its own save or policy prompts.
+Blue connection buttons sit in a compact tray below Music: the main button toggles Wi-Fi, Bluetooth, or audio mute; the arrow opens its Windows Settings page. Device/permission support can limit radio control. Power icons in Tools → Controls send lock, sleep, restart, or shutdown directly without a Yuta confirmation dialog. Restart and shutdown do not force-close applications, and Windows or an application may still present its own save or policy prompts.
 
 ## Idle activity
 
 The notch shows local time by default. Music adds artwork, a shortened title, and thin purple-to-blue bars driven by Windows audio meters. These show an amplitude history, not separate frequency bands. Audio must play on this computer: a remote Spotify Connect device supplies no local sound level. A running focus timer retains its place while music is playing. Reduced-motion preferences are respected.
 
-An active microphone session can show voice activity for apps such as WhatsApp, Zoom, or Discord. Browser calls use microphone levels only and show the browser name, so another tab's music does not drive the voice display. This is microphone activity detection, not universal call detection: other microphone use can appear, muting can hide it, and exclusive audio drivers may not expose meters. Yuta does not record audio.
+An active microphone session can show voice activity for apps such as WhatsApp, Zoom, or Discord. Browser calls use microphone levels only and show the browser name, so another tab's music does not drive the voice display. This is microphone activity detection, not universal call detection: other microphone use can appear, muting can hide it, and exclusive audio drivers may not expose meters. This idle meter does not record audio. Explicit Voice dictation is described below.
 
 Connecting power or changing the default audio output produces a brief status notice. Headphones appear when they become the audio output. General Bluetooth pairing, accessory battery levels, and hotspot activity are not integrated.
 
@@ -45,8 +45,22 @@ The profile remains in `%LOCALAPPDATA%\Perch` for compatibility with early versi
 
 ## File pocket and companions
 
-Use the folder button in the header to open File pocket. Choose **Add files**, or drag local files onto the open menu (up to 16 at once, 40 references total). Dropping over the idle notch opens the pocket. A companion takes a small bite when the files have been saved. Original files stay in place.
+Use the Files tab to open File pocket. Choose **Add files**, or drag local files onto the open menu (up to 16 at once, 40 references total). Dropping over the idle notch opens the pocket. A companion takes a small bite when the files have been saved. Original files stay in place.
 
 Each item can be opened, pasted into the previously focused app, shown in File Explorer, or removed from the pocket. Paste works where the destination accepts Windows file attachments; if focus cannot be restored, the file stays on the clipboard for Ctrl+V. Moved or offline files appear unavailable and can be removed/re-added. Network share paths are not accepted.
 
-Choose **Settings ? Your companion** for Yuta (default), Panda, or Rika. Your choice persists; reduced-motion preferences keep the expression still. Home still contains Music and Clipboard; these have not been replaced by the file pocket.
+Choose **Settings → Your companion** for Yuta (default), Panda, or Rika. Your choice persists; reduced-motion preferences keep the expression still. Home still contains Music and Clipboard; these have not been replaced by the file pocket.
+
+## Compact tools and detachable windows
+
+Tools opens Music, Clipboard, File pocket, Darch, Voice, Teleprompter, Convert, Controls, Stats, Wallpaper, and Routines. Darch keeps its existing account session and unsaved workspace across these views. Compact widgets retain icon tabs for quick navigation.
+
+Use the header's detach arrow to float the current widget. Drag its title to move it; use Dock widget to attach it again. A detached widget remains open when the pointer leaves. Collapse or Esc returns it to the idle notch.
+
+**Voice:** Start dictation or press Ctrl + Space when that shortcut is available. Finish & insert transcribes locally and pastes into the previously focused app. Cancel or leave Voice to discard an unfinished recording; a late result will not paste. The engine requires the standard Windows GatedSpace installation with its bundled Flow helper/model. It currently recognizes English. Another app owning Ctrl + Space leaves the button available. Yuta does not stop the standalone GatedVoice app.
+
+**Teleprompter:** paste a script, adjust 60–240 words per minute, and press Read. Follow my voice explicitly starts microphone level detection: scrolling pauses during silence and resumes with speech. It follows speaking activity, not the exact spoken word. Leaving or closing the widget stops microphone use. Scripts are saved locally.
+
+**Convert:** choose an image or PDF. Images can be saved as PNG, JPG, BMP, or a single-page PDF. A selected PDF page can be rendered to PNG, JPG, or BMP. A Windows Save dialog selects the destination; originals are preserved. This does not convert PDF text into editable Word documents. Processing is local, with a 100 MB input and 40-megapixel image limit.
+
+The agent-status and Android-control concepts are not connected features in this build. Their design studies remain separate from the installed tools.

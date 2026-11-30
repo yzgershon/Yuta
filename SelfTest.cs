@@ -21,6 +21,7 @@ internal static class SelfTest
         var root = Path.Combine(Path.GetTempPath(), "Yuta-test-" + Guid.NewGuid().ToString("N"));
         DarchTests.Run(Check, root);
         PocketTests.Run(Check, root);
+        StudioTests.Run(Check, root);
         HotkeyTests.Run(Check, root);
         VisibilityTests.Run(Check, root);
         ActivityTests.Run(Check);

@@ -1,6 +1,6 @@
 # Privacy and storage
 
-Yuta does not require a Yuta account and has no analytics backend or built-in AI service. The main UI is bundled locally through a WebView2 virtual host. The optional Darch integration embeds Darch's remote workspace after explicit account approval and syncs that workspace with Darch. Yuta's own preferences and routines remain local.
+Yuta does not require a Yuta account and has no analytics backend or cloud AI service. The main UI is bundled locally through a WebView2 virtual host. The optional Darch integration embeds Darch's remote workspace after explicit account approval and syncs that workspace with Darch. Yuta's own preferences and routines remain local.
 
 ## What is stored
 
@@ -56,3 +56,11 @@ Quit Yuta before changing its profile directory. Removing `%LOCALAPPDATA%\Perch`
 ## File pocket
 
 Files added by picker or drag are stored as references in `pocket.bin` in the existing local profile, encrypted with Windows DPAPI for the current user. The app reads file names, sizes, types and availability. It does not copy file contents, upload, move or delete the originals. Removing an item removes its reference only. File paste places that selected file reference on the Windows clipboard and attempts Ctrl+V in the previously focused app. Companion selection is a local appearance setting.
+
+## Optional voice tools and conversion
+
+Follow my voice opens the default microphone only after an explicit click. It calculates short-lived amplitude values and discards samples; it does not record or transmit them. Leaving the teleprompter stops capture. The script and reading speed are stored unencrypted in local settings.
+
+Voice dictation starts a private child of the local Flow engine included with GatedSpace, communicating over a local named pipe. Audio is buffered in memory for local English transcription, then discarded. No Yuta request uploads audio or transcripts. Canceling, closing, or leaving Voice cancels pending insertion. Finish & insert writes the transcript to the Windows clipboard and pastes into the previously focused app. The transcript remains editable in the current UI session and is not saved by Yuta; normal clipboard capture rules still apply. The selected destination app controls what it does with pasted text.
+
+Conversion reads the file explicitly chosen in the picker and writes to the destination selected in Save as. Image and PDF page processing happens on this PC. No original is moved or deleted, and no file is uploaded. Temporary output files are removed on conversion failure.

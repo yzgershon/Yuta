@@ -5,7 +5,7 @@ test('Music and Clipboard remain on Home alongside the working pocket entry poin
  await page.setViewportSize({width:760,height:366});
  await useNativeBridge(page,{startSection:'Home'});
  await expect(page.locator('.media-card')).toBeVisible();await expect(page.locator('.home-clipboard')).toBeVisible();
- await page.getByRole('button',{name:'File pocket',exact:true}).click();
+ await page.getByRole('tab',{name:'Files',exact:true}).click();
  await expect(page.getByRole('tabpanel',{name:'Pocket',exact:true})).toBeVisible();
  await expect(page.locator('.pocket-character .sprite')).toHaveAttribute('data-character','yuta');
  await page.getByRole('button',{name:'Add files',exact:true}).click();
@@ -26,7 +26,7 @@ test('companion settings persist and file errors restore the pocket without a fa
  await page.setViewportSize({width:760,height:366});await useNativeBridge(page,{startSection:'Settings'});
  await page.getByRole('button',{name:'Panda',exact:true}).click();await expect(page.getByRole('button',{name:'Panda',exact:true})).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>window.__nativeFixture.state.settings.companion)).toBe('panda');
- await page.getByRole('button',{name:'File pocket',exact:true}).click();await expect(page.locator('.pocket-character .sprite')).toHaveAttribute('data-character','panda');
+ await page.getByRole('tab',{name:'Files',exact:true}).click();await expect(page.locator('.pocket-character .sprite')).toHaveAttribute('data-character','panda');
  await page.evaluate(()=>window.__nativeFixture.pocketFailure=true);await page.getByRole('button',{name:'Add files',exact:true}).click();
  await expect(page.locator('#toast')).toHaveText('The file is unavailable.');await expect(page.locator('.pocket-character .sprite')).toHaveAttribute('data-mood','idle');await expect(page.getByRole('button',{name:'Add files',exact:true})).toBeEnabled();
 });

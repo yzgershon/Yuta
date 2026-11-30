@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — source and local signed build
+
+- Replace the former dashboard with the approved compact workspace: framed Music/Clipboard widgets, recessed pins/connections, and Home, Darch, Files, Tools navigation.
+- Preserve Darch account connection, embedded drafts, Focus state, and tab preferences.
+- Add detachable, draggable compact widgets with docking and microphone cleanup.
+- Add local Flow dictation using an installed GatedSpace engine, including Ctrl + Space when available, cancellation, and direct insertion into the previous app.
+- Add a locally saved teleprompter with adjustable speed and speech-gated scrolling.
+- Add actual local image/PDF-page conversion with original-file protection and explicit save destinations.
+- Keep Music, Clipboard, companion choices, file pocket, notification previews, and existing Windows integrations.
+- Agent status and Android control remain unconnected design concepts. Published downloadable ZIPs remain 0.3.0.
+
+## 0.3.2 — source and local signed build
 
 - Preserve Home's live music player, artwork-derived colors, compact media opening, and scrollable clipboard with thumbnails, paste, and hover-to-delete.
 - Bring the approved ink surfaces, quieter borders and grouped colors into the native menu without shrinking controls or changing panel dimensions.

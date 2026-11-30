@@ -26,9 +26,16 @@ let demoClips=[{id:'sample-text',type:'text',text:'A little less switching. A li
 const demoWalls=['Dune','Alpine','Afterglow','Shore','Midnight'].map((name,i)=>({id:name,name,path:name,image:null,art:i}));
 const demoConnections={wifi:{available:true,enabled:true,label:'Wi-Fi on',detail:'Demo network'},bluetooth:{available:true,enabled:true,label:'Bluetooth on',detail:'Demo Bluetooth adapter'},audio:{available:true,enabled:true,label:'Audio on',detail:'Demo speakers'}};
 export async function call(method,args={},files){
-  if(native)return new Promise((resolve,reject)=>{const id=uid();const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('This action took too long. Try again.'));},60000);pending.set(id,{resolve,reject,timeout});try{if(files){if(!window.chrome.webview.postMessageWithAdditionalObjects)throw new Error('Use Add files, or update Microsoft Edge WebView2 to enable dropping files.');window.chrome.webview.postMessageWithAdditionalObjects({id,method,args},files);}else window.chrome.webview.postMessage({id,method,args});}catch(error){clearTimeout(timeout);pending.delete(id);reject(error);}});
+  if(native)return new Promise((resolve,reject)=>{const id=uid();const timeout=setTimeout(()=>{pending.delete(id);reject(new Error('This action took too long. Try again.'));},method==='dictationStop'?120000:60000);pending.set(id,{resolve,reject,timeout});try{if(files){if(!window.chrome.webview.postMessageWithAdditionalObjects)throw new Error('Use Add files, or update Microsoft Edge WebView2 to enable dropping files.');window.chrome.webview.postMessageWithAdditionalObjects({id,method,args},files);}else window.chrome.webview.postMessage({id,method,args});}catch(error){clearTimeout(timeout);pending.delete(id);reject(error);}});
   demo ||= demoState();
   switch(method){
+    case 'dictationStatus':return {available:false,shortcut:false};
+    case 'dictationCancel':return true;
+    case 'dictationStart':case 'dictationStop':case 'dictationPaste':throw new Error('Local dictation works in the installed Windows app.');
+    case 'widgetDetach':return {detached:!!args.detached};
+    case 'widgetDrag':return {detached:true};
+    case 'voiceFollow':if(!args.active)return true;throw new Error('Microphone following is available in the installed app.');
+    case 'conversionPick':case 'conversionRun':throw new Error('Choose and convert local files in the installed app.');
     case 'pocket':return [];
     case 'pocketPick':case 'pocketDrop':throw new Error('File pocket works with local files in the installed Windows app.');
     case 'pocketRemove':return [];

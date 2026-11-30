@@ -58,7 +58,7 @@ public sealed partial class NotchForm : Form
     private bool _mediaOnly, _presentationWaiting;
     private int _presentationEpoch;
     private MediaSnapshot _currentMedia = new();
-    private int ExpandedWidth => _mediaOnly ? MediaWidth : PanelWidth;
+    private int ExpandedWidth => _mediaOnly ? MediaWidth : _panelWidth;
     private int ExpandedHeight => _mediaOnly ? MediaHeight : _panelHeight;
     private bool _reducedMotion;
     private long _animationStarted;
@@ -93,7 +93,7 @@ public sealed partial class NotchForm : Form
         _pointerWatch.Tick += (_, _) =>
         {
             if (!_expanded) { _pointerWatch.Stop(); return; }
-            if (_retraction.Observe(CursorInsideMenu(), _dialogOpen || _webDialogOpen || _contextMenuOpen || _hotkeyRecording || _presentationWaiting || _animation.Enabled || Control.MouseButtons != MouseButtons.None, Environment.TickCount64)) Expand(false);
+            if (!_detached && !_dictationActive && !_dictationBusy && _retraction.Observe(CursorInsideMenu(), _dialogOpen || _webDialogOpen || _contextMenuOpen || _hotkeyRecording || _presentationWaiting || _animation.Enabled || Control.MouseButtons != MouseButtons.None, Environment.TickCount64)) Expand(false);
         };
         _idleSuspend.Tick += async (_, _) => { _idleSuspend.Stop(); await SuspendWebAsync(); };
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -111,7 +111,7 @@ public sealed partial class NotchForm : Form
         _notifications.Preview += ShowNotification;
         UpdatePill();
         Load += async (_, _) => await InitializeAsync();
-        Deactivate += (_, _) => { if (_expanded && !_dialogOpen && !_webDialogOpen && !_contextMenuOpen && !_hotkeyRecording && !_smoke) Expand(false); };
+        Deactivate += (_, _) => { if (_expanded && !_detached && !_dictationActive && !_dictationBusy && !_dialogOpen && !_webDialogOpen && !_contextMenuOpen && !_hotkeyRecording && !_smoke) Expand(false); };
         DpiChanged += (_, _) => RepositionPanel();
         _pill.DpiChanged += (_, _) => { if (IsHandleCreated && !IsDisposed && !Disposing) BeginInvoke(RepositionPanel); };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += DisplayChanged;
@@ -140,6 +140,9 @@ public sealed partial class NotchForm : Form
             if (!_smoke)
             {
                 _hotkeyBinding = new HotkeyBinding(Handle);
+                var voiceProcesses = Process.GetProcessesByName("GatedVoice");
+                _dictationShortcut = FlowDictation.Available && voiceProcesses.Length == 0 && Native.RegisterHotKey(Handle, 0x51F2, 0x4002, 0x20);
+                foreach (var voiceProcess in voiceProcesses) voiceProcess.Dispose();
                 _hotkey = _hotkeyBinding.TrySet(Setting("hotkey", Hotkey.Default));
                 UpdateShortcutLabel();
                 Native.AddClipboardFormatListener(Handle); _foreground.Start(); _timerAlarm.Start();
@@ -162,6 +165,11 @@ public sealed partial class NotchForm : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x802A) OpenFirst();
+        if (m.Msg == 0x0312 && m.WParam.ToInt32() == 0x51F2 && _dictationShortcut)
+        {
+            if (!_dictationBusy) { Expand(true); Emit("navigate", "Voice"); Emit("voiceShortcut", true); }
+            return;
+        }
         if (m.Msg == 0x0312 && _hotkeyBinding is { Registered: true } binding && m.WParam.ToInt32() == binding.Id)
         {
             if (_hotkeyRecording) Emit("hotkeyCaptured", binding.Current.Shortcut);
@@ -210,7 +218,7 @@ public sealed partial class NotchForm : Form
         return new { shortcut = next.Shortcut, label = next.Label, registered = _hotkey };
     }
     private int IdleHeight => _pill.Flattened ? NotchGeometry.FlatHeight : _pill.HeightFor();
-    private int IdleWidth => _pill.Flattened ? (Setting("shape", "notch") == "notch" ? NotchGeometry.NotchWidth : NotchGeometry.PillWidth) : _pill.WidthFor(Setting("shape", "notch") == "notch");
+    private int IdleWidth => _pill.Flattened ? (Setting("shape", "notch") == "notch" ? NotchGeometry.NotchWidth : NotchGeometry.PillWidth) : _pill.WidthFor(Setting("shape", "notch") == "notch" && !_detached);
     private void ObserveHoverIntent()
     {
         var point = _pill.PointToClient(Cursor.Position);
@@ -229,7 +237,7 @@ public sealed partial class NotchForm : Form
         var point = PointToClient(Cursor.Position);
         if (!ClientRectangle.Contains(point)) return false;
         var visible = _visualSize.IsEmpty ? Size : _visualSize;
-        using var path = NotchGeometry.Create(new RectangleF((Width - visible.Width) / 2, 0, visible.Width, visible.Height), DeviceDpi / 96f, Setting("shape", "notch") == "notch");
+        using var path = NotchGeometry.Create(new RectangleF((Width - visible.Width) / 2, 0, visible.Width, visible.Height), DeviceDpi / 96f, Setting("shape", "notch") == "notch" && !_detached);
         return path.IsVisible(point);
     }
     private void SetMenuHidden(bool hidden)
@@ -244,7 +252,12 @@ public sealed partial class NotchForm : Form
         var screens = Screen.AllScreens; var screen = screens[Math.Clamp(Setting("monitor", 0), 0, screens.Length - 1)];
         var attached = Setting("shape", "notch") == "notch";
         var top = screen.Bounds.Top + (attached ? 0 : (int)Math.Round(2 * DeviceDpi / 96d));
-        Location = _smoke ? new(-12000, -12000) : new(screen.Bounds.Left + (screen.Bounds.Width - Width) / 2, top);
+        if (!_detached) Location = _smoke ? new(-12000, -12000) : new(screen.Bounds.Left + (screen.Bounds.Width - Width) / 2, top);
+        else if (!_smoke)
+        {
+            var area = Screen.FromControl(this).WorkingArea;
+            Location = new(Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)), Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)));
+        }
         _web.Location = new((Width - _web.Width) / 2, 0);
         var pillSize = IdleSize();
         _pill.Configure(new Rectangle(_smoke ? -12000 : screen.Bounds.Left + (screen.Bounds.Width - pillSize.Width) / 2, _smoke ? -12000 : top, pillSize.Width, pillSize.Height),
@@ -256,7 +269,7 @@ public sealed partial class NotchForm : Form
         if (IsHandleCreated)
         {
             var left = (Width - visible.Width) / 2;
-            using var path = NotchGeometry.Create(new RectangleF(left, 0, visible.Width, visible.Height), DeviceDpi / 96f, Setting("shape", "notch") == "notch");
+            using var path = NotchGeometry.Create(new RectangleF(left, 0, visible.Width, visible.Height), DeviceDpi / 96f, Setting("shape", "notch") == "notch" && !_detached);
             using var region = new Region(path);
             using var graphics = CreateGraphics();
             var rgn = region.GetHrgn(graphics);
@@ -318,6 +331,7 @@ public sealed partial class NotchForm : Form
         _idleSuspend.Stop();
         if (value && !_expanded) { var foreground = Native.GetForegroundWindow(); if (foreground != Handle && foreground != _pill.Handle && foreground != IntPtr.Zero) _previousWindow = foreground; }
         if (value && _pill.Visible) { _visualSize = _pill.Size; Size = _pill.Size; }
+        if (!value) { CancelDictation(); _voiceActivity?.Dispose(); _voiceActivity = null; if (_detached) { _detached = false; Emit("widgetDocked", true); } }
         _expanded = value;
         _mediaOnly = value && mediaOnly;
         _explicitOpen = value && _visibilitySuppressed;
@@ -443,6 +457,16 @@ public sealed partial class NotchForm : Form
         string Text(string key) => args[key]?.GetValue<string>() ?? "";
         switch (method)
         {
+            case "dictationStatus": return new { available = FlowDictation.Available, shortcut = _dictationShortcut };
+            case "dictationStart": return await StartDictationAsync();
+            case "dictationStop": return await StopDictationAsync();
+            case "dictationCancel": return CancelDictation();
+            case "dictationPaste": return await PasteDictationAsync(Text("text"));
+            case "widgetDetach": return DetachWidget(args["detached"]?.GetValue<bool>() ?? false);
+            case "widgetDrag": return DragWidget();
+            case "voiceFollow": return FollowVoice(args["active"]?.GetValue<bool>() ?? false);
+            case "conversionPick": return await PickConversionAsync();
+            case "conversionRun": return await RunConversionAsync(Text("format"), args["page"]?.GetValue<int>() ?? 1);
             case "pocket": return _pocket.Read();
             case "pocketRemove": return _pocket.Remove(Text("id"));
             case "pocketOpen": if (!_smoke) _launcher.Open(_pocket.Resolve(Text("id"))); return true;
@@ -501,10 +525,11 @@ public sealed partial class NotchForm : Form
             case "visibilityMenu": if (!_smoke) _visibilityMenu?.Show(Cursor.Position); return true;
             case "resize":
                 var panelHeight = Math.Clamp(args["height"]!.GetValue<int>(), 220, 800);
+                var panelWidth = Math.Clamp(args["width"]?.GetValue<int>() ?? PanelWidth, 360, PanelWidth);
                 _reducedMotion = args["reducedMotion"]?.GetValue<bool>() ?? false;
                 if (_mediaOnly) return true;
-                if (_expanded && !_presentationWaiting && (panelHeight != _panelHeight || _web.Size != PanelSize(PanelWidth, panelHeight))) ResizePanel(PanelWidth, panelHeight, !_reducedMotion);
-                _panelHeight = panelHeight; return true;
+                if (_expanded && !_presentationWaiting && (panelWidth != _panelWidth || panelHeight != _panelHeight || _web.Size != PanelSize(panelWidth, panelHeight))) ResizePanel(panelWidth, panelHeight, !_reducedMotion);
+                _panelHeight = panelHeight; _panelWidth = panelWidth; return true;
             case "connections": return await _connections.ReadAsync();
             case "connectionSet": if (_smoke) throw new InvalidOperationException("Connection changes are disabled in tests."); return await _connections.SetAsync(Text("kind"), args["enabled"]?.GetValue<bool>() ?? false);
             case "appIcons":
@@ -603,7 +628,7 @@ public sealed partial class NotchForm : Form
             await _wallpapers.ScanAsync();
             var music = await _system.MediaAsync();
             File.WriteAllText(Path.Combine(dir, "integrations.json"), JsonSerializer.Serialize(new { hardware, controls = controlState, wallpapers = _wallpapers.Items.Count, apps = _launcher.Apps.Count, media = music }, Store.JsonOptions));
-            foreach (var section in new[] { "Home", "Today", "Stats", "Wallpaper", "Routines", "Settings", "Pocket" })
+            foreach (var section in new[] { "Home", "Today", "Stats", "Wallpaper", "Routines", "Settings", "Pocket", "Studio", "Music", "Clipboard", "Teleprompter", "Convert", "Controls", "Voice" })
             {
                 Emit("navigate", section); await Task.Delay(section == "Stats" ? 2000 : 600);
                 await using var capture = File.Create(Path.Combine(dir, section.ToLowerInvariant() + ".png")); await _web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, capture);
@@ -632,6 +657,7 @@ public sealed partial class NotchForm : Form
         _hotkeyBinding?.Dispose(); Native.RemoveClipboardFormatListener(Handle); _tray.Visible = false; _tray.Dispose();
         _visibilityMenu?.Dispose();
         _pill.Close(); _pill.Dispose();
+        _voiceActivity?.Dispose(); _dictation.Dispose(); if (_dictationShortcut) Native.UnregisterHotKey(Handle, 0x51F2);
         _audioUi.Stop(); _audioUi.Dispose(); _audioLevels.Dispose();
         _darch.Changed -= DarchChanged; _darch.Dispose();
         _system.MediaChanged -= MediaChanged; _system.Dispose();

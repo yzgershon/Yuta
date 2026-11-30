@@ -1,36 +1,19 @@
 import {test,expect} from '@playwright/test';
 import {useNativeBridge} from './native-bridge.fixture.js';
 
-test('Home is centered, compact, icon-only, and keeps direct power actions',async({page})=>{
- await page.setViewportSize({width:760,height:366});
- await useNativeBridge(page,{startSection:'Home'});
- await expect(page.getByRole('tab')).toHaveText(['Home','Darch','Stats','Wallpaper']);
- await expect(page.locator('.topbar button').first()).toHaveAccessibleName('Home');
+test('Home presents the live widgets without clipping or losing quick controls',async({page})=>{
+ await page.setViewportSize({width:760,height:366});await useNativeBridge(page,{startSection:'Home'});
+ await expect(page.getByRole('tab')).toHaveText(['Home','Darch','Files','Tools']);
  await expect(page.locator('.home-app img')).toHaveCount(6);
  await expect(page.getByRole('group',{name:'Connections'}).getByRole('button')).toHaveCount(6);
  await expect(page.getByRole('button',{name:'Quick note',exact:true})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'All apps',exact:true})).toHaveCount(0);
  await expect(page.getByRole('searchbox',{name:'Search clipboard'})).toHaveCount(0);
- await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>Number.isFinite(a.effect?.getComputedTiming().iterations)).map(a=>a.finished.catch(()=>{}))));
- const geometry=await page.evaluate(()=>{
-  const box=s=>document.querySelector(s).getBoundingClientRect(),root=box('#yuta'),tabs=box('.tabs');
-  const clipboard=box('.home-clipboard'),connections=box('.connection-tools'),media=box('.media-card'),dock=box('.home-app-grid');
-  return {center:Math.abs(tabs.x+tabs.width/2-root.x-root.width/2),overflow:document.querySelector('#panel').scrollHeight-document.querySelector('#panel').clientHeight,power:[...document.querySelectorAll('.top-power button')].map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right};}),home:box('[role=tab]').left,media:media.width,root:root.width,leftStack:connections.right<clipboard.left&&clipboard.right<media.left,rightGap:root.right-media.right,bottomGap:root.bottom-dock.bottom,connectionRects:[...document.querySelectorAll('.connection-split')].map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};})};
- });
- expect(geometry.center).toBeLessThan(1);expect(geometry.overflow).toBeLessThan(3);expect(geometry.media).toBeLessThan(geometry.root/2);expect(geometry.power.at(-1).right).toBeLessThan(geometry.home);
- expect(geometry.power.every(p=>p.y===geometry.power[0].y)).toBe(true);
- expect(geometry.leftStack).toBe(true);expect(geometry.rightGap).toBeGreaterThanOrEqual(35);expect(geometry.rightGap).toBeLessThan(40);expect(geometry.bottomGap).toBeGreaterThanOrEqual(12);expect(geometry.bottomGap).toBeLessThan(25);
- const [wifi,bluetooth,audio]=geometry.connectionRects;
- expect(wifi.x).toBe(bluetooth.x);expect(wifi.x).toBe(audio.x);
- expect(bluetooth.y).toBeGreaterThan(wifi.y+wifi.height);expect(audio.y).toBeGreaterThan(bluetooth.y+bluetooth.height);
- expect(wifi.width).toBeLessThan(100);expect(wifi.height).toBeLessThanOrEqual(40);
- for(const [label,action] of [['Lock','lock'],['Sleep','sleep'],['Restart','restart'],['Shut down','shutdown']]){
-  await page.getByRole('button',{name:label,exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>window.__nativeFixture.calls.filter(c=>c.method==='power').at(-1)?.args.action)).toBe(action);
-  await expect(page.getByRole('dialog')).not.toBeVisible();
- }
+ const geometry=await page.evaluate(()=>{const box=s=>document.querySelector(s).getBoundingClientRect(),root=box('#yuta'),tabs=box('.tabs'),media=box('.media-card'),clips=box('.home-clipboard'),connections=box('.connection-tools'),apps=box('.home-apps');return {center:Math.abs(tabs.x+tabs.width/2-root.x-root.width/2),overflow:document.querySelector('#panel').scrollHeight-document.querySelector('#panel').clientHeight,media:media.width,root:root.width,separate:clips.right<media.left,connectionsBelow:connections.top>=media.bottom,rightGap:root.right-media.right,appsBelow:apps.top>=clips.bottom};});
+ expect(geometry.center).toBeLessThan(1);expect(geometry.overflow).toBeLessThan(2);expect(geometry.media).toBeLessThan(geometry.root/2);expect(geometry.separate).toBe(true);expect(geometry.connectionsBelow).toBe(true);expect(geometry.appsBelow).toBe(true);expect(geometry.rightGap).toBeGreaterThanOrEqual(24);
+ await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Controls]').click();
+ for(const [label,action] of [['Lock','lock'],['Sleep','sleep'],['Restart','restart'],['Shut down','shutdown']]){await page.getByRole('button',{name:label,exact:true}).click();await expect.poll(()=>page.evaluate(()=>window.__nativeFixture.calls.filter(c=>c.method==='power').at(-1)?.args.action)).toBe(action);await expect(page.getByRole('dialog')).not.toBeVisible();}
  expect(await page.evaluate(()=>window.__yutaErrors)).toEqual([]);
- await page.screenshot({path:'artifacts/yuta-home-refined.png'});
 });
 
 test('the pencil edits pins, saves their order and launches the chosen icon',async({page})=>{
@@ -96,6 +79,7 @@ test('split controls keep settings separate, reject duplicate toggles and recove
 
 test('a pending power request blocks duplicate clicks without a confirmation',async({page})=>{
  await useNativeBridge(page,{startSection:'Home',delays:{power:600}});
+ await page.getByRole('tab',{name:'Tools',exact:true}).click();await page.locator('.studio-tool[data-tab=Controls]').click();
  await page.getByRole('button',{name:'Shut down',exact:true}).click();
  await expect(page.getByRole('button',{name:'Restart',exact:true})).toBeDisabled();
  await expect(page.getByRole('dialog')).not.toBeVisible();
