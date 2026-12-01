@@ -4,6 +4,7 @@
 
 - Stop reading and encoding unchanged clipboard images; preserve spreadsheet text when a bitmap is also present.
 - Change Flow window focus only when entering or leaving its transient UI, keeping it out of the taskbar.
+- Reserve Alt + Space for opening Yuta. Hosted Flow no longer registers standalone Polish or Scratch shortcuts; Ctrl + Space dictation remains available.
 - Fit the retained Darch frame to the actual content area in notch, pill, side and bar layouts. Reset stale dialog holds on retry and errors without discarding drafts on tab switches.
 - File drags open Home without replacing the remembered tab. Reject unsupported folders and virtual attachments before showing success; preserve original files.
 - Fix side-bar alignment, shortcut icon selection and the empty pinned-app editor. Reassert mouse hit testing on pointer entry.

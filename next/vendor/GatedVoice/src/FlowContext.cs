@@ -107,6 +107,11 @@ public sealed class FlowContext : ApplicationContext
         _dictateKey.Deactivated += StopCapture;
         _dictateKey.Start();
 
+        // The hosted notch owns its own global shortcuts (Alt+Space opens Yuta).
+        // Keep standalone Polish/Scratch shortcuts out of that input surface.
+        // Do not rewrite the user's independent GatedVoice preferences.
+        if (_notchHost) return;
+
         _polishKey = new HotKeyListener(_settings.TransformModifier, _settings.TransformKey);
         _polishKey.Activated += () => StartCapture(CaptureMode.Polish);
         _polishKey.Deactivated += StopCapture;
