@@ -13,7 +13,7 @@
     <Version>0.3.0</Version>
     <ApplicationIcon>ui\assets\yuta.ico</ApplicationIcon>
     <RootNamespace>Yuta</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules\**;artifacts\**;release\**;tests\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);node_modules\**;artifacts\**;release\**;tests\**;next\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />

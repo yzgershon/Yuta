@@ -42,7 +42,7 @@ app.on('child-process-gone',(_e,details)=>diagnostic('child-process-gone',detail
 app.on('will-quit',()=>diagnostic('will-quit'));
 diagnostic('startup',{pid:process.pid,version:app.getVersion(),arch:process.arch,verificationMode});
 if(!app.requestSingleInstanceLock()){app.exit(0);}else{app.on('second-instance',()=>{if(app.isReady())void openSettings();});}
-let island,settingsWindow,fullWindow,tray,store,bridge;let bounds={x:352.5,y:0,width:195,height:40};let lastExternal=0n;let inside=false;let collapseJob;let shuttingDown=false;let lastClipboard='';let weatherBusy=false;
+let island,settingsWindow,fullWindow,tray,store,bridge;let bounds={x:352.5,y:0,width:195,height:40,hoverOpen:true};let lastExternal=0n;let inside=false;let collapseJob;let shuttingDown=false;let lastClipboard='';let weatherBusy=false;
 const voiceInterest=new Set();const audioInterest=new Set();let audioMetadata='',lastStatsTick=0,lastClipboardPoll=0,lastPointerPoll=0;
 function performanceProfile(){const selected=store.data.settings.performance;if(selected!=='auto')return selected;const b=store.data.stats;if((b?.battery!=null&&!b.charging&&b.battery<30)||os.cpus().length<=4||os.totalmem()<7.5*1024**3)return 'saver';return os.cpus().length>=8&&os.totalmem()>=15*1024**3?'best':'balanced';}
 function updateNativeMonitor(){if(!bridge)return;const d=selectedDisplay(),point=screen.dipToScreenPoint({x:Math.round(d.bounds.x+d.bounds.width/2),y:Math.round(d.bounds.y+d.bounds.height/2)});void bridge.command('runtime.monitor',point).catch(e=>error('brightness',e));}
@@ -128,7 +128,7 @@ function pollPointer(){
  const suppressed=visibility?.suppressed(appWindow?.path,siteContext.host)||shouldSuppress(settings,appWindow,display,flowActive);
  const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!current&&Date.now()>peekUntil);
  if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);island.setIgnoreMouseEvents(hidden||!current,{forward:true});if(hidden)ui('forceCollapse');}
- if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&!flowActive&&bounds.height<100,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450}))ui('expand');
+ if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&!flowActive&&bounds.hoverOpen===true,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450}))ui('expand','hover');
  overlays?.pointer(point,current&&!hidden);
  if(current!==inside){inside=current;island.setIgnoreMouseEvents(hidden||!inside,{forward:true});clearTimeout(collapseJob);if(!inside||hidden) collapseJob=setTimeout(()=>{if(!settings.keepOpen)ui('collapse');},settings.shape==='bar'?460:220);}
 }

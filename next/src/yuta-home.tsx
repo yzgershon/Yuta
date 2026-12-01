@@ -108,7 +108,7 @@ function PinnedApps({apps,run}:{apps:AppState['quickApps'];run:Run}){
           </span>
           :<button type="button" key={i} ref={el=>{slotEls.current[i]=el;}} className={`yh-app ${app.available===false?'is-missing':''}`} title={app.available===false?`${app.name} (not found)`:app.name} aria-label={`Open ${app.name}`} disabled={app.available===false} onClick={()=>void run('apps.open',{index:i})}>{glyph(app)}</button>)}
     </div>
-    <button type="button" ref={toggle} className="yh-apps-edit" aria-pressed={editing} disabled={!apps}
+    <button type="button" ref={toggle} className="yh-apps-edit" aria-pressed={editing} disabled={!apps||!slots.some(Boolean)}
       aria-label={!apps?'Pinned apps unavailable':editing?'Done editing pinned apps':'Edit pinned apps'} title={editing?'Done':'Edit pinned apps'}
       onClick={()=>editing?finish():setEditing(true)}><I name={editing?'check':'edit'} size={12}/></button>
   </nav>;
