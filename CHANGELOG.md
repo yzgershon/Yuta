@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-preview.9 - 2026-12-01
+
+- Accept Android Wireless debugging addresses on shared-address networks, while retaining explicit pairing and connection controls.
+- Show clearer connection errors and remove stale messages when an address is edited.
+
 ## 0.5.0-preview.8 - 2026-12-01
 
 - Add same-Wi-Fi Android mirroring through Wireless debugging, with explicit pairing-code and connection steps alongside USB.

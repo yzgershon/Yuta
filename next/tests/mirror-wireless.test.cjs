@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test'), assert = require('node:assert/strict'), { EventEmitter } = require('node:events');
 const { AndroidMirror, parseDevices, scrcpyArguments, toolEnvironment } = require('../desktop/mirror.cjs');
-const { wirelessAddress, isWirelessAddress, wirelessCommand } = require('../desktop/mirror-wireless.cjs');
+const { wirelessAddress, isWirelessAddress, wirelessCommand, wirelessFailure, wirelessErrorMessage } = require('../desktop/mirror-wireless.cjs');
 const kit = { adb: 'C:/fixture/adb.exe', scrcpy: 'C:/fixture/scrcpy.exe', server: 'C:/fixture/scrcpy-server' };
 const endpoint = '192.168.1.20:37123', pairing = '192.168.1.20:41001', secret = '654321';
 const rows = `USB1 device model:Pixel_USB\n${endpoint} device model:Pixel_WiFi\n192.168.1.99:41111 device model:Other\n`;
@@ -19,9 +19,9 @@ test('wireless address accepts canonical private IPs with explicit ports and rej
 });
 
 test('endpoint validation covers IPv4, private IPv6, scope and unsafe endpoint shapes', () => {
-  for (const value of [endpoint, '10.0.0.2:1', '172.31.10.2:65535', '[fd00::1234]:33333', '[fe80::1234%12]:33333']) assert.equal(wirelessAddress(value), value);
+  for (const value of [endpoint, '10.0.0.2:1', '172.31.10.2:65535', '100.64.0.1:37125', '100.127.255.254:37125', '169.254.1.1:37125', '169.254.254.254:37125', '[fd00::1234]:33333', '[fe80::1234%12]:33333']) assert.equal(wirelessAddress(value), value);
   assert.equal(wirelessAddress('[FD00:0000::1234]:33333'), '[fd00::1234]:33333');
-  for (const value of ['127.0.0.1:5037', '0.0.0.0:5555', '8.8.8.8:5555', '172.32.0.1:5555', '224.0.0.1:1', '169.254.1.1:5555', '[::1]:5037', '[2001:4860::1]:5555', '[::ffff:192.168.1.1]:5555', 'phone.local:37123', '--tcpip=x', '192.168.1.20', '192.168.1.20:0', '192.168.1.20:65536', '192.168.1.20:5555\n', ' 192.168.1.20:5555', '192.168.1.20:5555;whoami', '192.168.001.020:5555', null]) assert.throws(() => wirelessAddress(value));
+  for (const value of ['127.0.0.1:5037', '0.0.0.0:5555', '8.8.8.8:5555', '172.32.0.1:5555', '224.0.0.1:1', '100.63.255.255:37125', '100.128.0.1:37125', '169.254.0.1:37125', '169.254.255.1:37125', '[::1]:5037', '[2001:4860::1]:5555', '[::ffff:192.168.1.1]:5555', 'phone.local:37123', '--tcpip=x', '192.168.1.20', '192.168.1.20:0', '192.168.1.20:65536', '192.168.1.20:5555\n', ' 192.168.1.20:5555', '192.168.1.20:5555;whoami', '192.168.001.020:5555', null]) assert.throws(() => wirelessAddress(value));
   assert.equal(isWirelessAddress('anything'), false);
 });
 
@@ -187,4 +187,51 @@ test('cancel or dispose during candidate validation cannot admit the endpoint', 
     assert.ok(!f.instance.snapshot().devices.some(device => device.id === endpoint));
     if (!dispose) await f.instance.dispose();
   }
+});
+
+test('synthetic RFC6598 endpoint pairs, validates, mirrors and restores without automatic connection', async () => {
+  // TEST DATA only: never use a personal phone address or pairing credential.
+  const shared = '100.78.23.41:37125', sharedPair = '100.78.23.41:41001';
+  const sharedRows = `USB1 device model:Fixture_USB\n${shared} device model:Fixture_Shared\n`;
+  assert.equal(wirelessAddress('100.78.23.41:03712'), '100.78.23.41:3712');
+  const f = fixture({ run: async () => sharedRows });
+  assert.equal((await f.instance.pairWireless({ address: sharedPair, code: secret })).wireless.phase, 'paired');
+  assert.equal((await f.instance.connectWireless({ address: shared })).wireless.phase, 'connected');
+  assert.equal(f.instance.snapshot().devices.find(d => d.id === shared).transport, 'wifi');
+  assert.equal((await f.instance.start({ id: shared, host: f.host })).phase, 'live');
+  await f.instance.dispose();
+  const restored = fixture({ restoredEndpoint: shared, run: async () => sharedRows });
+  assert.equal((await restored.instance.listDevices()).devices.find(d => d.id === shared).transport, 'wifi');
+  assert.equal((await restored.instance.start({ id: shared, host: restored.host })).phase, 'live');
+  assert.ok(!restored.calls.some(call => call[1][0] === 'pair' || call[1][0] === 'connect')); await restored.instance.dispose();
+});
+
+test('network failures retain actionable categories while hiding native details and pairing secrets', async () => {
+  const cases = [
+    ['cannot connect: actively refused it. (10061)', 'refused', /not accepting connections/],
+    ['cannot connect: No route to host (10065)', 'unreachable', /unreachable from this PC/],
+    ['cannot connect: connection timed out (10060)', 'timeout', /did not respond in time/],
+    ['failed to authenticate to phone', 'authentication', /did not authorize/],
+    ['Wrong password', 'code', /rejected the pairing code/],
+    ['protocol fault: connection reset (10054)', 'interrupted', /closed before it completed/]
+  ];
+  for (const [native, reason, pattern] of cases) {
+    const error = wirelessFailure(`${native}\n${secret} private-guid`, 'connect');
+    assert.equal(error.wirelessReason, reason); assert.match(error.message, pattern); assert.ok(!error.message.includes(secret)); assert.ok(!error.message.includes('private-guid'));
+    const f = fixture({ wirelessRun: async () => { throw error; } });
+    const state = await f.instance.connectWireless({ address: endpoint }); assert.match(state.wireless.error, pattern); await f.instance.dispose();
+  }
+  assert.match(wirelessErrorMessage({ code: 'ETIMEDOUT' }, 'connect'), /did not respond in time/);
+  assert.doesNotMatch(wirelessErrorMessage({ wirelessReason: 'unreachable' }, 'pair'), /pairing code|six-digit/);
+});
+
+test('ADB exit-zero connection refusal is classified rather than blamed on pairing', async () => {
+  const f = fixture({ wirelessRun: async () => `cannot connect to ${endpoint}: target actively refused it (10061)` });
+  const state = await f.instance.connectWireless({ address: endpoint }); assert.match(state.wireless.error, /not accepting connections at that port/);
+  assert.equal(f.instance.allowedWireless.has(endpoint), false); await f.instance.dispose();
+});
+
+test('stdin runner classifies bounded stderr without returning raw secrets', async () => {
+  const launch = () => { const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = new EventEmitter(); child.stdin.end = () => queueMicrotask(() => { child.stderr.emit('data', Buffer.from(`Connection refused (10061) ${secret}`)); child.emit('close', 1); }); child.kill = () => {}; return child; };
+  await assert.rejects(wirelessCommand(kit.adb, ['pair', pairing], { timeout: 1000 }, secret, launch), error => error.wirelessReason === 'refused' && !error.message.includes(secret));
 });

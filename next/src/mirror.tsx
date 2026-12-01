@@ -115,38 +115,53 @@ function NativeScreen({label,starting,detached}:{label:string;starting:boolean;d
  </div>;
 }
 
-// Pairing and connection use different ports on Android. Keep their fields separate; never save the code or address.
-function addressProblem(value:string){
+// Pairing and connection use different ports. Normalize only copied typography here;
+// the native command remains responsible for permitted network destinations.
+function normalizeAddress(value:string){
+ return value.normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g,'').replace(/[\u2236\ua789]/g,':').replace(/\s*([.:\[\]])\s*/g,'$1').trim();
+}
+function addressProblem(value:string,mode:'pair'|'connect'){
  const match=value.trim().match(/^(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]+(?:%[0-9a-z_.-]+)?\]):(\d{1,5})$/i);
- if(!match||!match[1].startsWith('[')&&match[1].split('.').some(n=>Number(n)>255)||Number(match[2])<1||Number(match[2])>65535)return 'Enter the IP address and port shown on your phone, such as 192.168.1.24:37125.';
+ if(!match||!match[1].startsWith('[')&&match[1].split('.').some(n=>Number(n)>255)||Number(match[2])<1||Number(match[2])>65535)return `Enter the IP address and port from ${mode==='pair'?'the pairing popup':'the main Wireless debugging screen'}, such as 192.168.1.24:37125.`;
  return '';
 }
 const wirelessError=(error:unknown)=>String(error instanceof Error?error.message:error).replace(/\b\d{6}\b/g,'[code hidden]');
+function wirelessHint(error:string,mode:'pair'|'connect'){
+ const source=mode==='pair'?'pairing popup':'main Wireless debugging screen';
+ if(/timed? ?out|timeout|unreachable|refused|network|connection tools/i.test(error))return `Keep the phone and PC on the same network with Wireless debugging on. Check the address and port on the ${source}.`;
+ if(/address|port|\bIP\b|local|private|shared/i.test(error))return `Use the address on the ${source}, including the port after a colon.`;
+ if(mode==='pair'&&/code|pairing failed|authentication/i.test(error))return 'Keep the pairing popup open and enter its current address and a fresh code.';
+ if(mode==='connect'&&/pair|authoriz|authenticat/i.test(error))return 'If this computer is not paired, choose New phone. Otherwise use the current connection port.';
+ return mode==='pair'?'Keep the pairing popup open, check its details, and try again.':'Keep Wireless debugging on, check the main screen’s port, and try again.';
+}
 
 function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wireless:MirrorState['wireless'];lastAddress?:string;run:Run;onClose:()=>void;onBusy:(busy:boolean)=>void;onConnected:()=>void}){
  const [mode,setMode]=useState<'pair'|'connect'>(wireless?.phase==='paired'||lastAddress?'connect':'pair');
  const [pairAddress,setPairAddress]=useState(''),[connectAddress,setConnectAddress]=useState(lastAddress||''),[code,setCode]=useState('');
  const [pending,setPending]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const [dismissedError,setDismissedError]=useState('');
  const epoch=useRef(0),pendingRef=useRef(''),mounted=useRef(true);
  const nativeBusy=wireless?.phase==='pairing'||wireless?.phase==='connecting';
  const busy=!!pending||nativeBusy;
  useEffect(()=>{onBusy(busy);return()=>onBusy(false);},[busy,onBusy]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;if(pendingRef.current)void bridge.command('mirror.cancel').catch(()=>{});};},[]);
- const select=(value:'pair'|'connect')=>{setMode(value);setCode('');setError('');setMessage('');};
+ const clearError=()=>{setError('');setDismissedError(wireless?.error||'');};
+ const select=(value:'pair'|'connect')=>{setMode(value);setCode('');clearError();setMessage('');};
  const cancel=async()=>{
-  setCode('');epoch.current++;pendingRef.current='cancel';setPending('cancel');setError('');
+  setCode('');epoch.current++;pendingRef.current='cancel';setPending('cancel');clearError();
   try{await run('mirror.cancel');if(mounted.current){setMessage('Stopped waiting. Pairing may already have completed on your phone. Use Already paired to connect, or remove this computer in Wireless debugging to forget it.');}}
   catch(e){if(mounted.current)setError(wirelessError(e));}
   finally{pendingRef.current='';if(mounted.current)setPending('');}
  };
  const submit=async(event:React.FormEvent)=>{
   event.preventDefault();if(busy)return;
-  const address=(mode==='pair'?pairAddress:connectAddress).trim(),problem=addressProblem(address);
+  const address=normalizeAddress(mode==='pair'?pairAddress:connectAddress),problem=addressProblem(address,mode);
   if(problem){setError(problem);return;}
   if(mode==='pair'&&!/^\d{6}$/.test(code)){setError('Enter the six-digit code from the pairing popup.');return;}
   const request=++epoch.current,action=mode==='pair'?'mirror.pair':'mirror.connect';
   const args=mode==='pair'?{address,code}:{address};
-  setCode('');setError('');setMessage('');pendingRef.current=action;setPending(action);
+  if(mode==='pair')setPairAddress(address);else setConnectAddress(address);
+  setCode('');setError('');setDismissedError('');setMessage('');pendingRef.current=action;setPending(action);
   try{
    await run(action,args);
    if(!mounted.current||request!==epoch.current)return;
@@ -155,7 +170,7 @@ function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wi
   }catch(e){if(mounted.current&&request===epoch.current)setError(wirelessError(e));}
   finally{if(request===epoch.current){pendingRef.current='';if(mounted.current)setPending('');}}
  };
- const alert=error||wireless?.error&&wirelessError(wireless.error)||'';
+ const alert=error||wireless?.error!==dismissedError&&wireless?.error&&wirelessError(wireless.error)||'';
  return <div className="mirror-wireless" data-step={mode}>
   <div className="mirror-wireless-overview">
   <div className="mirror-heading"><span className="mirror-glyph" aria-hidden="true"><I name="network" size={17}/></span><div><strong>Mirror over Wi-Fi</strong><small>Pair once. Connect when you need it.</small></div></div>
@@ -170,9 +185,9 @@ function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wi
   <form onSubmit={submit} autoComplete="off" className="mirror-wireless-form" aria-label={mode==='pair'?'Pair a phone over Wi-Fi':'Connect a paired phone'}>
    <p className="mirror-wireless-guide">{mode==='pair'?<>On your phone, tap <b>Pair device with pairing code</b>. Keep that popup open.</>:<>Use <b>IP address &amp; port</b> on the main Wireless debugging screen. This is a different port from the pairing popup.</>}</p>
    <label htmlFor="mirror-wireless-address">{mode==='pair'?'Pairing address':'Connection address'}</label>
-   <input id="mirror-wireless-address" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="192.168.1.24:37125" value={mode==='pair'?pairAddress:connectAddress} onChange={e=>mode==='pair'?setPairAddress(e.target.value):setConnectAddress(e.target.value)} disabled={busy}/>
-   {mode==='pair'&&<><label htmlFor="mirror-pair-code">Six-digit pairing code</label><input id="mirror-pair-code" type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} disabled={busy} placeholder="••••••" aria-describedby="mirror-code-hint"/><small id="mirror-code-hint">Used once for pairing. Cleared when you submit.</small></>}
-   {alert&&<div className="mirror-error" role="alert"><p>{alert}</p><p>{mode==='pair'?'Keep the pairing popup open and enter its current address and a fresh code.':'Keep Wireless debugging on, check the main screen’s port, and try again.'}</p></div>}
+   <input id="mirror-wireless-address" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="192.168.1.24:37125" value={mode==='pair'?pairAddress:connectAddress} onChange={e=>{clearError();mode==='pair'?setPairAddress(e.target.value):setConnectAddress(e.target.value);}} disabled={busy}/>
+   {mode==='pair'&&<><label htmlFor="mirror-pair-code">Six-digit pairing code</label><input id="mirror-pair-code" type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>{clearError();setCode(e.target.value.replace(/\D/g,''));}} disabled={busy} placeholder="••••••" aria-describedby="mirror-code-hint"/><small id="mirror-code-hint">Used once for pairing. Cleared when you submit.</small></>}
+   {alert&&<div className="mirror-error" role="alert"><p>{alert}</p><p>{wirelessHint(alert,mode)}</p></div>}
    <div className="mirror-actions mirror-wireless-submit">
     <button type="submit" className="mirror-primary" disabled={busy} aria-busy={busy}>{busy&&<i className="mirror-spinner" aria-hidden="true"/>}{pending==='cancel'?'Stopping…':busy?(mode==='pair'?'Pairing…':'Connecting…'):mode==='pair'?'Pair phone':'Connect phone'}</button>
     {busy?<button type="button" className="small-button" disabled={pending==='cancel'} onClick={()=>void cancel()}>Cancel</button>:<button type="button" className="small-button" onClick={()=>{setCode('');onClose();}}>Back to phones</button>}
