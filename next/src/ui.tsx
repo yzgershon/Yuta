@@ -9,7 +9,7 @@ import {AgentBadge,AgentPreview,AgentCompletion} from './agents';
 import {QuickLaunch} from './quick-apps';
 import {MorphSurface,DownloadButton,ClosedIndicator,PrivacyDots} from './activity';
 import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion,useReducedMotion,type Transition} from 'framer-motion';
 import type {AppState,Command,Tab} from './contract';
 import {bridge,emptyState,isPreview,act} from './bridge';
 import {I,IconButton,ClockTime,WeatherIcon,BatteryRing} from './components';
@@ -67,6 +67,19 @@ export function App(){
  const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
  const height=Math.min(side?(sideHeights[tab]||480):dimensions[tab][1],viewportHeight/scale-16);
  const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?'rgba(28,28,32,.82)':'rgba(9,9,11,.985)';
+ // Keep user-triggered movement brief in Saver. A settled tween does no idle work.
+ let shellTransition: Transition = {type:'spring', stiffness:300, damping:28, mass:.75, restDelta:.001};
+ const easeOut: [number, number, number, number] = [.22, 1, .36, 1];
+ if (reduced || (morphActive && s.morphAnimation === 'off')) {
+   shellTransition = {duration:0};
+ } else if (morphActive) {
+   const duration = s.morphSpeed === 'fast' ? .18 : s.morphSpeed === 'slow' ? .42 : .28;
+   shellTransition = {type:'tween', duration, ease:easeOut};
+ } else if ((state.performanceProfile || s.performance) === 'saver') {
+   shellTransition = {type:'tween', duration:displayOpen ? .32 : .24, ease:easeOut};
+ } else if (flattened) {
+   shellTransition = {type:'tween', duration:.2, ease:easeOut};
+ }
  const radius=flattened?14:s.shape==='pill'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?28:100):s.corner==='rounded'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?38:20):(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?18:8);
  const baseWidth=compactMedia?Math.max(280,s.notchLength||0):Math.max(s.notchLength||0,timerSeconds!==null?200:s.clockFormat==='12'?195:170)+(s.clockDate==='both'?44:s.clockDate==='date'?16:0)+(s.clockSize==='large'?8:0)+(s.closedIndicator==='task'?110:s.closedIndicator==='cpu'||s.closedIndicator==='memory'?25:0)+(s.shelfCount!==false&&state.shelf.length?32:0)+(state.downloads?.items.some(d=>d.status==='active')?28:0)+(s.batteryPercent?64:0)+(state.recording?.status==='recording'?62:0)+(state.media?.playing&&s.musicVisualizer?30:0);
  const canShrink=idle&&!s.notchLength&&s.notchThickness===40;
@@ -93,7 +106,7 @@ export function App(){
  return <div className={`stage ${isPreview?'preview':''}`} style={style}>
  {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
  <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
- <motion.div ref={islandRef} className={`island ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={reduced||(state.performanceProfile||s.performance)==='saver'?{duration:0}:flattened?{duration:.2,ease:[.22,1,.36,1]}:morphActive?{duration:s.morphAnimation==='off'?0:s.morphSpeed==='fast'?.18:s.morphSpeed==='slow'?.42:.28,ease:[.22,1,.36,1]}:{type:'spring',stiffness:300,damping:28,mass:.75,restDelta:.001}} style={{pointerEvents:visible||flowActive?'auto':'none'}}
+ <motion.div ref={islandRef} className={`island ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={shellTransition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
  onDragEnterCapture={e=>{if(flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
  onDragOver={e=>{if(!flowActive&&Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';clearTimeout(closeTimer.current);}}}
  onWheel={e=>{if(displayOpen||flowActive||agentActive||notificationActive||morphActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}

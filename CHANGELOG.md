@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.6 - 2026-12-01
+
+- Restore smooth opening and closing in Saver mode, including Auto when it chooses Saver on battery. User-triggered transitions finish without adding an idle animation loop.
+- Keep brief charging, device and notification previews animated above the browser-avoidance strip; return smoothly to the strip afterward.
+- Respect Windows reduced-motion preferences and disabled morph animations. Add frame-by-frame regression checks for clock and browser-strip entry points.
+
 ## 0.5.0-preview.5 - 2026-12-01
 
 - Add temporary 45-minute, 2-hour and custom keep-awake sessions, with automatic release and no sleep-plan edits.

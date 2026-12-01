@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.5**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.6**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/Yuta-0.5.0-preview.5-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/Yuta-0.5.0-preview.5-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.5) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.6) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -33,7 +33,8 @@ requests and system feedback appear temporarily in the notch.
 Yuta is the default companion; Panda and Rika are alternatives in Settings.
 Grouped blue connection controls, purple-blue audio bars and restrained feedback
 light give related functions a consistent visual identity. Reduced motion is
-respected.
+respected. Saver mode retains brief opening and closing transitions without a
+continuous idle animation loop.
 
 ## Desktop behavior
 
