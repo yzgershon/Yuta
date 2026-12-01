@@ -34,6 +34,7 @@ function restore(saved,data){
  if(!saved||typeof saved!=='object'||Array.isArray(saved))throw new Error('Invalid saved state');
  const settings={...data.settings,...validSettings(saved.settings||{})};
  const next={settings};
+ if(require('./mirror-wireless.cjs').isWirelessAddress(saved.mirrorEndpoint))next.mirrorEndpoint=saved.mirrorEndpoint;
  if(saved.timer){const t=saved.timer;if(!['focus','break'].includes(t.mode)||typeof t.running!=='boolean'||!Number.isFinite(t.remaining)||t.remaining<0||t.remaining>10800||!['focusMinutes','breakMinutes'].every(k=>Number.isFinite(t[k])&&t[k]>=1&&t[k]<=180)||!(t.deadline===null||Number.isFinite(t.deadline))||!Array.isArray(t.tasks)||t.tasks.length>500||t.tasks.some(x=>typeof x.id!=='string'||typeof x.text!=='string'||x.text.length>1000||typeof x.done!=='boolean'||!Number.isFinite(x.createdAt)))throw new Error('Invalid saved timer');next.timer=t;}
  if(saved.shelf){if(!Array.isArray(saved.shelf)||saved.shelf.length>500||saved.shelf.some(x=>typeof x.id!=='string'||typeof x.path!=='string'||!path.isAbsolute(x.path)||typeof x.name!=='string'||typeof x.kind!=='string'||!Number.isFinite(x.size)))throw new Error('Invalid saved shelf');next.shelf=saved.shelf;}
  if(saved.stopwatch){const s=saved.stopwatch;if(typeof s.running!=='boolean'||!Number.isFinite(s.elapsed)||s.elapsed<0||!(s.startedAt===null||Number.isFinite(s.startedAt)))throw new Error('Invalid saved stopwatch');next.stopwatch=s;}
@@ -47,7 +48,7 @@ class StateStore{
   this.data={settings:{...defaults,tabOrder:[...TABS]},media:null,stats:null,mixer:[],audio:null,brightness:null,bluetooth:null,clipboard:[],timer:{mode:'focus',focusMinutes:25,breakMinutes:5,remaining:1500,running:false,deadline:null,tasks:[]},weather:null,shelf:[],stopwatch:{running:false,elapsed:0,startedAt:null},teleprompter:{script:'Hi everyone, and thanks for joining.\n\nToday I want to show you what we have been working on.\n\nTake a breath, speak naturally, and keep your eyes near the camera.',wpm:150},capabilities:{},errors:{}};
   try{const saved=JSON.parse(fs.readFileSync(this.file,'utf8'));restore(saved,this.data);this.data.timer.remaining=remaining(this.data.timer);if(!this.data.timer.remaining){this.data.timer.running=false;this.data.timer.deadline=null;} }catch(e){if(e.code!=='ENOENT')this.data.errors.storage='Saved settings could not be loaded';}
  }
- save(){fs.mkdirSync(path.dirname(this.file),{recursive:true});const {settings,timer,shelf,stopwatch,teleprompter}=this.data;const temp=this.file+'.tmp';fs.writeFileSync(temp,JSON.stringify({settings,timer,shelf,stopwatch,teleprompter}));fs.renameSync(temp,this.file);}
+ save(){fs.mkdirSync(path.dirname(this.file),{recursive:true});const {settings,timer,shelf,stopwatch,teleprompter,mirrorEndpoint}=this.data;const temp=this.file+'.tmp';fs.writeFileSync(temp,JSON.stringify({settings,timer,shelf,stopwatch,teleprompter,mirrorEndpoint}));fs.renameSync(temp,this.file);}
  updateSettings(changes){Object.assign(this.data.settings,validSettings(changes));this.save();}
  tick(now=Date.now()){const t=this.data.timer;t.remaining=remaining(t,now);if(t.running&&t.remaining===0){t.running=false;t.deadline=null;this.save();return true;}return false;}
  timer(command,args={},now=Date.now()){

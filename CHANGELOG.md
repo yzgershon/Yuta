@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.8 - 2026-12-01
+
+- Add same-Wi-Fi Android mirroring through Wireless debugging, with explicit pairing-code and connection steps alongside USB.
+- Keep the temporary pairing address separate from the connection address and explain how to reconnect when Android changes its port.
+- Preserve the detachable phone window, capture-protection rules and direct Android mouse/keyboard controls.
+
 ## 0.5.0-preview.7 - 2026-12-01
 
 - Add optional USB Android screen control in the notch and a detachable phone widget, using the official scrcpy client. Setup downloads pinned Windows ARM64 or x64 tools only when requested; no phone is selected or authorized automatically.

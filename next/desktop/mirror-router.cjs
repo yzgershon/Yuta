@@ -4,12 +4,16 @@ const path = require('node:path');
 const {MirrorTools} = require('./mirror-tools.cjs');
 const {AndroidMirror} = require('./mirror.cjs');
 const {MirrorHost} = require('./mirror-host.cjs');
+const {isWirelessAddress} = require('./mirror-wireless.cjs');
 
-const commands = ['mirror.open','mirror.present','mirror.viewport','mirror.scan','mirror.install','mirror.start','mirror.stop'];
+const wirelessCommands = ['mirror.pair','mirror.connect','mirror.cancel','mirror.disconnect'];
+const commands = ['mirror.open','mirror.present','mirror.viewport','mirror.scan','mirror.install','mirror.start','mirror.stop', ...wirelessCommands];
 
 class MirrorRouter {
-  constructor({directory, publish, getIsland, widgets, reveal, ui, captureRestriction = () => null}) {
-    Object.assign(this, {publish, getIsland, widgets, reveal, ui, captureRestriction});
+  constructor({directory, publish, getIsland, widgets, reveal, ui, captureRestriction = () => null,
+    restoredEndpoint, rememberEndpoint = () => {}}) {
+    Object.assign(this, {publish, getIsland, widgets, reveal, ui, captureRestriction, rememberEndpoint});
+    this.lastWirelessAddress = isWirelessAddress(restoredEndpoint) ? restoredEndpoint : undefined;
     this.tools = new MirrorTools({
       directory:path.join(directory,'mirror-tools'),
       onUpdate:({status,progress}) => {
@@ -19,15 +23,22 @@ class MirrorRouter {
         this.update({...this.state,tools:{status,progress:percent}});
       }
     });
-    this.mirror = new AndroidMirror({tools:this.tools,onUpdate:state => this.update(state)});
-    this.host = new MirrorHost(this.mirror);
+    this.mirror = new AndroidMirror({tools:this.tools,restoredEndpoint:this.lastWirelessAddress,onUpdate:state => this.update(state)});
+    this.host = new MirrorHost(this.mirror, window => {
+      if (window === this.wirelessOwner) this.mirror.cancelWireless();
+    });
     this.update({phase:'idle',devices:[],activeDevice:null,error:''});
   }
 
   update(state) {
     if (this.disposed) return;
-    this.state = state;
-    this.publish(state);
+    const connection = state.wireless;
+    if (connection?.phase === 'connected' && isWirelessAddress(connection.address) && connection.address !== this.lastWirelessAddress) {
+      this.lastWirelessAddress = connection.address;
+      this.rememberEndpoint(connection.address);
+    }
+    this.state = {...state,lastWirelessAddress:this.lastWirelessAddress};
+    this.publish(this.state);
   }
 
   install() {
@@ -56,6 +67,25 @@ class MirrorRouter {
       case 'mirror.viewport': return this.host.viewport(source,args);
     }
     if (widget && widget !== source) throw new Error('Use the detached phone window.');
+    if (wirelessCommands.includes(name)) {
+      if (!this.host.views.get(source)?.present) throw new Error('Open Phone mirror before setting up Wi-Fi.');
+      if (name === 'mirror.cancel') { await this.mirror.cancelWireless(); return; }
+      if (this.wirelessOwner) throw new Error('Finish or cancel the current Wi-Fi step first.');
+      this.wirelessOwner = source;
+      try {
+        let result;
+        if (name === 'mirror.pair') result = await this.mirror.pairWireless({address:args.address,code:args.code});
+        else if (name === 'mirror.connect') result = await this.mirror.connectWireless({address:args.address});
+        else result = await this.mirror.disconnectWireless({address:args.address});
+        const wireless = result.wireless;
+        if (wireless.phase === 'error') throw new Error(wireless.error);
+        const expected = {'mirror.pair':'paired','mirror.connect':'connected','mirror.disconnect':'disconnected'};
+        if (wireless.phase !== expected[name]) throw new Error('Wi-Fi setup was canceled.');
+      } finally {
+        this.wirelessOwner = null;
+      }
+      return;
+    }
     switch (name) {
       case 'mirror.install': await this.install(); return;
       case 'mirror.scan': if (!this.installing) await this.mirror.listDevices(); return;

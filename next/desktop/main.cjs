@@ -311,7 +311,11 @@ app.whenReady().then(async()=>{
  visibility=new (require('./visibility.cjs').Visibility)(app.getPath('userData'));store=new StateStore(app.getPath('userData'));if(!verificationMode&&packageFamily.startsWith('Yuta.Notch_'))require('./legacy.cjs').importLegacyPreferences(path.join(process.env.LOCALAPPDATA||app.getPath('appData'),'Perch'),app.getPath('userData'),store);visibility=new (require('./visibility.cjs').Visibility)(app.getPath('userData'));hotkey=new Hotkey(globalShortcut,reveal);if(!verificationMode)try{hotkey.set(store.data.settings.hotkey);}catch(e){error('hotkey',e);}fs.mkdirSync(app.getPath('userData'),{recursive:true});
  overlays=new ScreenOverlays({options,secure,route,display:selectedDisplay,native:(name,args)=>bridge.command(name,args),settings:()=>store.data.settings,brightness:()=>store.data.brightness,directory:app.getPath('userData'),onUpdate:data=>{store.data.overlays=data;broadcast();},onError:e=>error('overlays',e)});overlays.configure();
  widgets=new Widgets({diagnostic,directory:app.getPath('userData'),options,secure,route,settings:()=>store.data.settings,onDock:view=>{if(view==='mirror'){mirrorRouter.dock();return;}const tab={now:'home',checklist:'focus',lyrics:'media',network:'stats'}[view]||view;store.updateSettings({activeTab:tab});reveal();ui('selectTab',tab);broadcast();}});
- mirrorRouter=new MirrorRouter({directory:app.getPath('userData'),getIsland:()=>island,widgets,reveal,ui,captureRestriction:source=>{
+ mirrorRouter=new MirrorRouter({directory:app.getPath('userData'),getIsland:()=>island,widgets,reveal,ui,
+ restoredEndpoint:store.data.mirrorEndpoint,rememberEndpoint:address=>{
+   store.data.mirrorEndpoint=address;
+   try{store.save();}catch(e){error('storage',e);}
+ },captureRestriction:source=>{
    if(store.data.settings.hideFromCapture)return 'Turn off Hide Notch in screen captures to mirror your phone.';
    if(source===island&&['starting','recording','stopping'].includes(store.data.recording?.status))return 'Finish the Yuta recording or detach Phone mirror before starting it.';
    return null;

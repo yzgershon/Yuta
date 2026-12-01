@@ -3,8 +3,9 @@
 const hidden = Object.freeze({x:0,y:0,width:0,height:0,visible:false});
 
 class MirrorHost {
-  constructor(mirror) {
+  constructor(mirror, onLeave = () => {}) {
     this.mirror = mirror;
+    this.onLeave = onLeave;
     this.owner = null;
     this.views = new WeakMap();
   }
@@ -17,6 +18,7 @@ class MirrorHost {
     const release = () => {
       view.present = false;
       view.bounds = null;
+      this.onLeave(window);
       if (this.owner === window) this.stop();
     };
     window.once('closed', release);
@@ -37,6 +39,7 @@ class MirrorHost {
     if (value) this.apply(window);
     if (!value) {
       view.bounds = null;
+      this.onLeave(window);
       if (window === this.owner) return this.stop();
     }
   }

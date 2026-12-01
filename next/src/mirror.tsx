@@ -26,11 +26,15 @@ const occluders='[role="dialog"],[role="menu"],[role="alert"],[role="listbox"],.
 export function deviceLabel(device:Device|null|undefined){
  if(!device)return 'Android phone';
  const name=String(device.name||'').replace(/[_\s]+/g,' ').trim();
+ if(device.transport==='wifi'&&(!name||name===device.id))return 'Android phone';
  if(!name||name===device.id)return device.id.length>6?`Android phone ··${device.id.slice(-4)}`:'Android phone';
  return name.length>40?name.slice(0,39)+'…':name;
 }
 const statusText:Record<string,string>={device:'Ready',unauthorized:'Tap Allow on your phone',offline:'Offline. Reconnect the cable','no permissions':'Windows blocked USB access',recovery:'In recovery mode',bootloader:'In bootloader mode',sideload:'In sideload mode',rescue:'In rescue mode'};
-export function deviceStatus(status:string){return statusText[status]||status.replace(/[^a-z ]/gi,' ').trim()||'Unavailable';}
+export function deviceStatus(status:string,transport?:'wifi'|'usb'){
+ if(transport==='wifi')return status==='device'?'Ready · Wi-Fi':status==='offline'?'Offline. Check Wireless debugging':status==='unauthorized'?'Pair this phone over Wi-Fi':statusText[status]||'Unavailable';
+ return statusText[status]||status.replace(/[^a-z ]/gi,' ').trim()||'Unavailable';
+}
 function errorTitle(message:string){
  const m=message.toLowerCase();
  if(m.includes('disconnected'))return 'Phone disconnected';
@@ -111,10 +115,78 @@ function NativeScreen({label,starting,detached}:{label:string;starting:boolean;d
  </div>;
 }
 
-export function MirrorPanel({state,run,detached=false}:{state:AppState;run:Run;detached?:boolean}){
+// Pairing and connection use different ports on Android. Keep their fields separate; never save the code or address.
+function addressProblem(value:string){
+ const match=value.trim().match(/^(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]+(?:%[0-9a-z_.-]+)?\]):(\d{1,5})$/i);
+ if(!match||!match[1].startsWith('[')&&match[1].split('.').some(n=>Number(n)>255)||Number(match[2])<1||Number(match[2])>65535)return 'Enter the IP address and port shown on your phone, such as 192.168.1.24:37125.';
+ return '';
+}
+const wirelessError=(error:unknown)=>String(error instanceof Error?error.message:error).replace(/\b\d{6}\b/g,'[code hidden]');
+
+function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wireless:MirrorState['wireless'];lastAddress?:string;run:Run;onClose:()=>void;onBusy:(busy:boolean)=>void;onConnected:()=>void}){
+ const [mode,setMode]=useState<'pair'|'connect'>(wireless?.phase==='paired'||lastAddress?'connect':'pair');
+ const [pairAddress,setPairAddress]=useState(''),[connectAddress,setConnectAddress]=useState(lastAddress||''),[code,setCode]=useState('');
+ const [pending,setPending]=useState(''),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const epoch=useRef(0),pendingRef=useRef(''),mounted=useRef(true);
+ const nativeBusy=wireless?.phase==='pairing'||wireless?.phase==='connecting';
+ const busy=!!pending||nativeBusy;
+ useEffect(()=>{onBusy(busy);return()=>onBusy(false);},[busy,onBusy]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;epoch.current++;if(pendingRef.current)void bridge.command('mirror.cancel').catch(()=>{});};},[]);
+ const select=(value:'pair'|'connect')=>{setMode(value);setCode('');setError('');setMessage('');};
+ const cancel=async()=>{
+  setCode('');epoch.current++;pendingRef.current='cancel';setPending('cancel');setError('');
+  try{await run('mirror.cancel');if(mounted.current){setMessage('Stopped waiting. Pairing may already have completed on your phone. Use Already paired to connect, or remove this computer in Wireless debugging to forget it.');}}
+  catch(e){if(mounted.current)setError(wirelessError(e));}
+  finally{pendingRef.current='';if(mounted.current)setPending('');}
+ };
+ const submit=async(event:React.FormEvent)=>{
+  event.preventDefault();if(busy)return;
+  const address=(mode==='pair'?pairAddress:connectAddress).trim(),problem=addressProblem(address);
+  if(problem){setError(problem);return;}
+  if(mode==='pair'&&!/^\d{6}$/.test(code)){setError('Enter the six-digit code from the pairing popup.');return;}
+  const request=++epoch.current,action=mode==='pair'?'mirror.pair':'mirror.connect';
+  const args=mode==='pair'?{address,code}:{address};
+  setCode('');setError('');setMessage('');pendingRef.current=action;setPending(action);
+  try{
+   await run(action,args);
+   if(!mounted.current||request!==epoch.current)return;
+   if(action==='mirror.pair'){setMode('connect');setConnectAddress('');setPairAddress('');setMessage('Paired. Close the pairing popup on your phone, then enter the connection address below.');}
+   else{pendingRef.current='';onConnected();}
+  }catch(e){if(mounted.current&&request===epoch.current)setError(wirelessError(e));}
+  finally{if(request===epoch.current){pendingRef.current='';if(mounted.current)setPending('');}}
+ };
+ const alert=error||wireless?.error&&wirelessError(wireless.error)||'';
+ return <div className="mirror-wireless" data-step={mode}>
+  <div className="mirror-wireless-overview">
+  <div className="mirror-heading"><span className="mirror-glyph" aria-hidden="true"><I name="network" size={17}/></span><div><strong>Mirror over Wi-Fi</strong><small>Pair once. Connect when you need it.</small></div></div>
+  <div className="mirror-wireless-switch" role="group" aria-label="Wi-Fi setup method">
+   <button type="button" aria-pressed={mode==='pair'} disabled={busy} onClick={()=>select('pair')}>New phone</button>
+   <button type="button" aria-pressed={mode==='connect'} disabled={busy} onClick={()=>select('connect')}>Already paired</button>
+  </div>
+  <p className="mirror-wireless-intro">Android 11 or later · Phone and PC on the same Wi-Fi.</p>
+  <details className="mirror-wireless-help"><summary>Find Wireless debugging on Samsung</summary><p>Settings → Developer options → Wireless debugging. Turn it on.</p><p>No Developer options? Settings → About phone → Software information → tap Build number seven times. Then return to Settings.</p></details>
+  {message&&<p className="mirror-wireless-message" role="status">{message}</p>}
+  </div>
+  <form onSubmit={submit} autoComplete="off" className="mirror-wireless-form" aria-label={mode==='pair'?'Pair a phone over Wi-Fi':'Connect a paired phone'}>
+   <p className="mirror-wireless-guide">{mode==='pair'?<>On your phone, tap <b>Pair device with pairing code</b>. Keep that popup open.</>:<>Use <b>IP address &amp; port</b> on the main Wireless debugging screen. This is a different port from the pairing popup.</>}</p>
+   <label htmlFor="mirror-wireless-address">{mode==='pair'?'Pairing address':'Connection address'}</label>
+   <input id="mirror-wireless-address" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="192.168.1.24:37125" value={mode==='pair'?pairAddress:connectAddress} onChange={e=>mode==='pair'?setPairAddress(e.target.value):setConnectAddress(e.target.value)} disabled={busy}/>
+   {mode==='pair'&&<><label htmlFor="mirror-pair-code">Six-digit pairing code</label><input id="mirror-pair-code" type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} disabled={busy} placeholder="••••••" aria-describedby="mirror-code-hint"/><small id="mirror-code-hint">Used once for pairing. Cleared when you submit.</small></>}
+   {alert&&<div className="mirror-error" role="alert"><p>{alert}</p><p>{mode==='pair'?'Keep the pairing popup open and enter its current address and a fresh code.':'Keep Wireless debugging on, check the main screen’s port, and try again.'}</p></div>}
+   <div className="mirror-actions mirror-wireless-submit">
+    <button type="submit" className="mirror-primary" disabled={busy} aria-busy={busy}>{busy&&<i className="mirror-spinner" aria-hidden="true"/>}{pending==='cancel'?'Stopping…':busy?(mode==='pair'?'Pairing…':'Connecting…'):mode==='pair'?'Pair phone':'Connect phone'}</button>
+    {busy?<button type="button" className="small-button" disabled={pending==='cancel'} onClick={()=>void cancel()}>Cancel</button>:<button type="button" className="small-button" onClick={()=>{setCode('');onClose();}}>Back to phones</button>}
+   </div>
+  </form>
+ </div>;
+}
+
+export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{state:AppState;run:Run;detached?:boolean;onWirelessSetupChange?:(open:boolean)=>void}){
  const m:MirrorView=state.mirror||idle;
  const [busy,setBusy]=useState('');const [failure,setFailure]=useState('');const [target,setTarget]=useState<string|null>(null);const [ended,setEnded]=useState(false);
- const busyRef=useRef('');busyRef.current=busy;
+ const [wirelessOpen,setWirelessOpen]=useState(false),[wirelessBusy,setWirelessBusy]=useState(false);
+ useEffect(()=>{onWirelessSetupChange?.(wirelessOpen);return()=>onWirelessSetupChange?.(false);},[wirelessOpen,onWirelessSetupChange]);
+ const busyRef=useRef('');busyRef.current=busy||(wirelessOpen?'wireless':'');
  // A refresh briefly publishes 'checking'. Keep showing the settled list while it runs, so the panel does not flash.
  const settled=useRef<MirrorView>(m);if(m.phase!=='checking')settled.current=m;
  const refreshing=m.phase==='checking'&&['ready','missing'].includes(settled.current.phase);
@@ -159,25 +231,25 @@ export function MirrorPanel({state,run,detached=false}:{state:AppState;run:Run;d
  const devices=<ul className="mirror-devices" aria-label="Android phones">{m.devices.map(d=>{const usable=d.status==='device';return <li key={d.id}>
   <button className={`mirror-device ${usable?'':'is-waiting'}`} disabled={!usable||!!busy} aria-describedby={`mirror-status-${d.id}`} onClick={()=>start(d)}>
    <span className="mirror-device-icon"><I name="phone" size={16}/></span>
-   <span className="mirror-device-copy"><b>{deviceLabel(d)}</b><small id={`mirror-status-${d.id}`}><i className={`status-${usable?'ready':'waiting'}`}/>{deviceStatus(d.status)}</small></span>
+   <span className="mirror-device-copy"><b>{deviceLabel(d)}</b><small id={`mirror-status-${d.id}`}><i className={`status-${usable?'ready':'waiting'}`}/>{deviceStatus(d.status,d.transport)}</small></span>
    {usable&&<span className="mirror-device-go">Mirror<I name="arrow" size={12}/></span>}
   </button></li>;})}</ul>;
  const refresh=<button className="small-button" onClick={scan} disabled={!!busy&&busy!=='mirror.scan'} aria-busy={refreshing||busy==='mirror.scan'}>{refreshing||busy==='mirror.scan'?<i className="mirror-spinner" aria-hidden="true"/>:<I name="reset" size={12}/>}Refresh</button>;
 
  if(phase==='live'||phase==='starting'){
-  const starting=phase==='starting';tone=starting?'busy':'live';title=label;detail=starting?'Starting… Unlock your phone if it asks.':'Live over USB';
+  const starting=phase==='starting';tone=starting?'busy':'live';title=label;detail=starting?'Starting… Unlock your phone if it asks.':chosen?.transport==='wifi'?'Live over Wi-Fi':'Live over USB';
   actions=<>{detach}<button className="mirror-stop" onClick={stop}><span aria-hidden="true"/>{starting?'Cancel':'Stop'}</button></>;
   stage=<NativeScreen label={label} starting={starting} detached={detached}/>;
  }else if(phase==='missing'){
   tone='attention';glyph='download';title='Phone tools needed';detail='Mirroring uses scrcpy and the Android platform tools. Yuta sets them up once, in its own folder.';
   actions=<button className="mirror-primary" onClick={()=>void call('mirror.install')} disabled={!!busy}><I name="download" size={13}/>Set up phone tools</button>;
-  stage=<ol className="mirror-steps" aria-label="After setup"><li><b>1</b>Connect your Android phone by USB</li><li><b>2</b>Turn on USB debugging in Developer options</li><li><b>3</b>Tap Allow on your phone</li></ol>;
+  stage=<ol className="mirror-steps" aria-label="After setup"><li><b>1</b>Choose USB or Wi-Fi</li><li><b>2</b>Enable debugging in Developer options</li><li><b>3</b>Allow USB access, or pair over Wi-Fi</li></ol>;
  }else if(phase==='installing'){
   const progress=typeof m.tools?.progress==='number'?Math.max(0,Math.min(1,m.tools.progress)):null;
   tone='busy';glyph='download';title='Setting up phone tools';detail=m.tools?.status?`${m.tools.status[0].toUpperCase()}${m.tools.status.slice(1)}…`:'Downloading and verifying. This happens once.';
   stage=<div className="mirror-progress" role="progressbar" aria-label="Phone tools setup" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress===null?undefined:Math.round(progress*100)}><i className={progress===null?'is-indeterminate':''} style={progress===null?undefined:{width:`${progress*100}%`}}/></div>;
  }else if(phase==='checking'||phase==='idle'&&!alerts.length&&!m.devices.length){
-  tone='busy';title='Looking for your phone';detail='Checking USB connections…';
+  tone='busy';title='Looking for your phone';detail='Checking connected phones…';
   stage=<div className="mirror-wait"><i className="mirror-spinner" aria-hidden="true"/></div>;
  }else if(phase==='error'){
   tone='error';glyph='network';title=errorTitle(errorDetail);detail=errorDetail;
@@ -189,11 +261,11 @@ export function MirrorPanel({state,run,detached=false}:{state:AppState;run:Run;d
   if(!m.devices.length&&phase==='idle'&&alerts.length){
    tone='error';glyph='network';title='Could not check for phones';
   }else if(!m.devices.length){
-   tone='attention';title='No phone found';detail=looking?'Connect your Android phone by USB. Yuta keeps looking for about a minute.':'Connect your Android phone by USB, then press Refresh.';
+   tone='attention';title='No phone found';detail=looking?'Connect by USB or set up Wi-Fi below. Yuta keeps looking for about a minute.':'Connect by USB and press Refresh, or set up Wi-Fi below.';
    stage=<ol className="mirror-steps"><li><b>1</b>Connect a USB cable</li><li><b>2</b>Turn on USB debugging in Developer options</li><li><b>3</b>Tap Allow on your phone</li></ol>;
   }else if(!ready.length){
    tone='attention';glyph='lock';title=m.devices.some(d=>d.status==='unauthorized')?'Allow this computer':'Phone not ready';
-   detail=m.devices.some(d=>d.status==='unauthorized')?(looking?'Unlock your phone and tap Allow on the USB debugging prompt.':'Unlock your phone, tap Allow on the USB debugging prompt, then press Refresh.'):(looking?'Reconnect the cable. Yuta keeps looking for about a minute.':'Reconnect the cable, then press Refresh.');
+   detail=m.devices.some(d=>d.transport==='wifi')?'For Wi-Fi, keep Wireless debugging on or connect again using its current address. For USB, unlock your phone and allow debugging.':m.devices.some(d=>d.status==='unauthorized')?(looking?'Unlock your phone and tap Allow on the USB debugging prompt.':'Unlock your phone, tap Allow on the USB debugging prompt, then press Refresh.'):(looking?'Reconnect the cable. Yuta keeps looking for about a minute.':'Reconnect the cable, then press Refresh.');
    stage=devices;
   }else{
    title=ended?'Mirroring ended':ready.length>1?'Choose a phone':'Phone ready';detail=ended?'Start again whenever you like.':'Choose the phone to mirror.';stage=devices;
@@ -201,17 +273,23 @@ export function MirrorPanel({state,run,detached=false}:{state:AppState;run:Run;d
   actions=refresh;
  }
  const live=phase==='live'||phase==='starting';
- return <section className={`mirror-panel ${detached?'is-detached':''}`} aria-label="Phone mirror" data-phase={phase}>
+ const canWireless=!live&&!['missing','installing'].includes(phase);
+ if(wirelessOpen&&canWireless){
+  tone=wirelessBusy?'busy':'idle';glyph='network';title='Mirror over Wi-Fi';detail='Pair once. Connect when you need it.';actions=null;
+  stage=<WirelessSetup wireless={m.wireless} lastAddress={m.lastWirelessAddress} run={run} onClose={()=>setWirelessOpen(false)} onBusy={setWirelessBusy} onConnected={()=>{setWirelessOpen(false);keepLooking();}}/>;
+ }
+ return <section className={`mirror-panel ${detached?'is-detached':''} ${wirelessOpen&&canWireless?'is-wireless':''}`} aria-label="Phone mirror" data-phase={phase}>
   <div className={`mirror-layout ${live?'is-screen':'is-setup'}`}>
-   <div className="mirror-rail">
+   {!(wirelessOpen&&canWireless)&&<div className="mirror-rail">
     <div className="mirror-heading" role="status" aria-live="polite">
      <span className={`mirror-glyph tone-${tone}`} aria-hidden="true"><I name={glyph} size={17}/>{tone==='live'&&<i/>}</span>
      <div><strong title={title}>{title}</strong>{detail&&<small>{detail}</small>}</div>
     </div>
     {alerts.length>0&&<div className="mirror-error" role="alert">{alerts.map(text=><p key={text}>{text}</p>)}</div>}
-    {(actions||(!live&&detach))&&<div className="mirror-actions">{actions}{!live&&detach}</div>}
-   </div>
-   {stage&&<div className="mirror-stage" key={live?'screen':phase}>{stage}</div>}
+    {(actions||(!live&&!wirelessOpen&&detach))&&<div className="mirror-actions">{actions}{!live&&!wirelessOpen&&detach}</div>}
+    {canWireless&&!wirelessOpen&&<button className="mirror-wireless-entry" onClick={()=>setWirelessOpen(true)} disabled={!!busy}><I name="network" size={14}/><span>Set up Wi-Fi<small>New or previously paired phone</small></span><I name="arrow" size={13}/></button>}
+   </div>}
+   {stage&&<div className="mirror-stage" key={live?'screen':wirelessOpen?'wireless':phase}>{stage}</div>}
   </div>
  </section>;
 }
