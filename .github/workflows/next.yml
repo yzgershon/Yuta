@@ -37,6 +37,13 @@ jobs:
       - run: npm run build
       - name: Verify hidden Windows pointer targeting
         run: node scripts/verify-pointer-native.cjs
+      - name: Retain hidden pointer diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pointer-native-diagnostics
+          path: next/artifacts/verification/pointer-native/*.json
+          retention-days: 7
       - run: node scripts/verify-origin.cjs
       - run: node scripts/verify-lean.cjs
       - run: node scripts/verify-compact-status.cjs

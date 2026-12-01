@@ -12,7 +12,7 @@ function child() {
   const electron = require('electron'), { app, BrowserWindow, screen, ipcMain } = electron;
   process.on('uncaughtException', error => { console.error(error.stack); app.exit(1); });
   process.on('unhandledRejection', error => { console.error(error?.stack || String(error)); app.exit(1); });
-  const fixture = global.__pointerFixture = { point: { x: -30000, y: -30000 }, foreground: null, display: null, bounds: null, mouseCalls: [], uiEvents: [], blockedWindowActions: [] };
+  const fixture = global.__pointerFixture = { point: { x: -30000, y: -30000 }, foreground: null, display: null, bounds: null, mouseCalls: [], uiEvents: [], blockedWindowActions: [], commands: {}, lifecycle: [], boundsHistory: [] };
   const replace = (file, exports) => { const filename = require.resolve(path.join(root, 'desktop', file)); require.cache[filename] = { id: filename, filename, loaded: true, exports }; };
   // Prevent any fixture surface or tray icon from appearing in the user's UI.
   for (const method of ['show', 'showInactive', 'focus', 'moveTop']) BrowserWindow.prototype[method] = function () { fixture.blockedWindowActions.push(method); };
@@ -24,12 +24,14 @@ function child() {
   BrowserWindow.prototype.setIgnoreMouseEvents = function (value, options) { fixture.mouseCalls.push({ at: Date.now(), value, id: this.id }); return ignore.call(this, value, options); };
   app.on('browser-window-created', (_event, window) => {
     fixture.window = window;
+    for (const type of ['dom-ready', 'did-finish-load', 'did-fail-load', 'render-process-gone']) window.webContents.on(type, (_event, ...detail) => { fixture.lifecycle.push({ at: Date.now(), type, detail }); });
     const send = window.webContents.send.bind(window.webContents);
     window.webContents.send = (channel, value) => { if (channel === 'notch:ui') fixture.uiEvents.push({ at: Date.now(), ...value }); return send(channel, value); };
   });
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, callback) => handle(channel, (event, ...args) => {
-    if (channel === 'notch:command' && args[0] === 'ui.bounds') fixture.bounds = structuredClone(args[1]);
+    if (channel === 'notch:command') fixture.commands[args[0]] = (fixture.commands[args[0]] || 0) + 1;
+    if (channel === 'notch:command' && args[0] === 'ui.bounds') { fixture.bounds = structuredClone(args[1]); fixture.boundsHistory.push({ at: Date.now(), ...fixture.bounds }); if (fixture.boundsHistory.length > 20) fixture.boundsHistory.shift(); }
     return callback(event, ...args);
   });
   replace('foreground.cjs', { createForegroundReader: () => ({ read: () => fixture.foreground }) });
@@ -62,7 +64,7 @@ function child() {
     fixture.snapshot = () => {
       const window = fixture.window, handle = window.getNativeWindowHandle(), hwnd = handle.length === 8 ? handle.readBigUInt64LE() : BigInt(handle.readUInt32LE());
       const exStyle = BigInt(getLong(hwnd, -20));
-      return { visible: window.isVisible(), focused: window.isFocused(), bounds: fixture.bounds, window: window.getBounds(), transparent: !!(exStyle & 0x20n), exStyle: '0x' + BigInt.asUintN(64, exStyle).toString(16), ignored: fixture.mouseCalls.at(-1)?.value, point: fixture.point, uiEvents: fixture.uiEvents.slice(-40), profile: app.getPath('userData') };
+      return { visible: window.isVisible(), focused: window.isFocused(), bounds: fixture.bounds, window: window.getBounds(), display: fixture.display, transparent: !!(exStyle & 0x20n), exStyle: '0x' + BigInt.asUintN(64, exStyle).toString(16), ignored: fixture.mouseCalls.at(-1)?.value, point: fixture.point, uiEvents: fixture.uiEvents.slice(-40), eventCount: fixture.uiEvents.length, commands: fixture.commands, boundsHistory: fixture.boundsHistory, lifecycle: fixture.lifecycle.slice(-20), profile: app.getPath('userData') };
     };
   });
   require(path.join(root, 'desktop/main.cjs'));
@@ -73,15 +75,23 @@ async function parent() {
   const { _electron } = require('playwright'), output = path.join(root, 'artifacts/verification/pointer-native');
   fs.mkdirSync(output, { recursive: true });
   const report = { at: new Date().toISOString(), evidence: 'Real source main.cjs, preload IPC, renderer and hidden Windows HWND; synthetic cursor/foreground/display; unrelated OS services disabled', negativeControl: negative ? 'Injected former 28px plus padding reveal-zone behavior; not a historical binary' : false, physicalPointerMoved: false, visibleWindowHitTest: false, screenshots: false, checks: [], errors: [] };
-  let application;
+  let application, page;
+  report.processLog = []; report.console = [];
+  const log = value => { report.processLog.push(String(value).slice(-2000)); if (report.processLog.length > 20) report.processLog.shift(); };
+  // An invisible HWND may have no animation frames on a Windows CI desktop.
+  // Poll the DOM with timers; preserve every real geometry/native assertion.
+  const wait = (predicate, timeout = 10000) => page.waitForFunction(predicate, null, { timeout, polling: 100 });
   const check = (label, condition, detail) => { report.checks.push({ label, passed: !!condition, detail }); assert.ok(condition, label + ': ' + JSON.stringify(detail)); };
   try {
     application = await _electron.launch({ executablePath: require('electron'), args: [__filename, '--pointer-fixture-child', '--verify', ...(negative ? ['--expect-regression'] : [])], timeout: 25000 });
-    const page = await application.firstWindow(); page.on('pageerror', error => report.errors.push(error.message));
+    application.process().stdout?.on('data', log); application.process().stderr?.on('data', log);
+    page = await application.firstWindow(); page.on('pageerror', error => report.errors.push(error.message));
+    page.on('console', message => { report.console.push({ type: message.type(), text: message.text().slice(0, 500) }); if (report.console.length > 20) report.console.shift(); });
     // Hidden-window paint cadence is not an animation-quality measurement. Make
     // transitions deterministic in this renderer only; no Windows setting changes.
     await page.emulateMedia({ reducedMotion: 'reduce' }); report.reducedMotionFixture = true;
-    await page.waitForFunction(() => window.notch && document.querySelector('.island.slim'), null, { timeout: 20000 });
+    report.stage = 'initial renderer avoidance';
+    await wait(() => window.notch && document.querySelector('.island.slim'), 20000);
     const command = async (name, args) => { const result = await page.evaluate(async ({ name, args }) => window.notch.command(name, args), { name, args }); assert.equal(result.ok, true, result.error); return result.data; };
     const snapshot = () => application.evaluate(() => global.__pointerFixture.snapshot());
     const pointer = async point => { await application.evaluate((_electron, value) => { global.__pointerFixture.point = value; }, point); await command('ui.interactive', { value: true }); await page.waitForTimeout(50); return snapshot(); };
@@ -90,6 +100,15 @@ async function parent() {
     await page.waitForTimeout(400);
     const initial = await snapshot(); report.profile = initial.profile;
     check('Fixture HWND stays invisible and unfocused', !initial.visible && !initial.focused, initial);
+    // Unlike first launch, native avoidance is already true here. A change-only
+    // event cannot initialize the next renderer; it must sync after subscribing.
+    report.stage = 'renderer reload with already-active native avoidance';
+    const reloadAt = Date.now(); await page.reload();
+    await wait(() => window.notch && document.querySelector('.island.slim'), 7000);
+    await wait(() => document.querySelector('.island')?.getBoundingClientRect().height <= 4.1, 7000);
+    const reloaded = await snapshot();
+    check('Renderer reload restores already-active avoidance without a foreground change', reloaded.bounds.mode === 'flattened' && reloaded.transparent && reloaded.uiEvents.some(event => event.at >= reloadAt && event.type === 'avoidance' && event.value === true), { mode: reloaded.bounds.mode, exStyle: reloaded.exStyle, commands: reloaded.commands, events: reloaded.uiEvents.filter(event => event.at >= reloadAt) });
+    report.stage = 'native pointer geometry and interaction';
     let edge = await geometry();
     for (const dy of [8, 16, 28, 40, 70]) {
       const before = await snapshot(); await pointer({ x: edge.x, y: edge.y + dy }); await page.waitForTimeout(520); const result = await snapshot();
@@ -99,25 +118,25 @@ async function parent() {
     check('Outside horizontal strip remains click-through', result.transparent && result.ignored, { exStyle: result.exStyle });
     result = await pointer({ x: edge.x, y: edge.y + 1 });
     check('Exact visible edge clears WS_EX_TRANSPARENT', !result.transparent && !result.ignored, { exStyle: result.exStyle });
-    await page.waitForFunction(() => document.querySelector('.island.is-open')?.getBoundingClientRect().height >= 300, null, { timeout: 5000 });
+    await wait(() => document.querySelector('.island.is-open')?.getBoundingClientRect().height >= 300, 5000);
     result = await snapshot(); check('Real main polling sends deliberate-hover expansion', result.uiEvents.some(event => event.type === 'expand' && event.value === 'hover') && result.bounds.mode === 'expanded', { mode: result.bounds.mode });
     await page.waitForTimeout(350); const inside = await pointer({ x: edge.x, y: edge.y + 150 });
     check('Expanded controls retain native input', !inside.transparent && !inside.ignored && inside.bounds.mode === 'expanded', { mode: inside.bounds.mode, exStyle: inside.exStyle, bounds: inside.bounds, point: inside.point });
-    await pointer({ x: edge.left - 50, y: edge.y + 500 }); await page.waitForFunction(() => document.querySelector('.island.slim'), { timeout: 3000 }); await page.waitForTimeout(300);
+    await pointer({ x: edge.left - 50, y: edge.y + 500 }); await wait(() => document.querySelector('.island.slim'), 3000); await page.waitForTimeout(300);
     result = await snapshot(); check('Pointer leave closes and restores native pass-through', result.transparent && result.ignored && result.bounds.mode === 'flattened', { mode: result.bounds.mode, exStyle: result.exStyle });
     // Exercise the normal click handler with DOM input confined to this hidden
     // renderer. No OS mouse or Playwright desktop pointer APIs are used.
     edge = await geometry(); await pointer({ x: edge.x, y: edge.y + 1 });
     await page.evaluate(() => { const r = document.querySelector('.closed-body').getBoundingClientRect(); document.querySelector('.closed-body').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.x + r.width / 2, clientY: r.y + 1 })); });
-    await page.waitForFunction(() => document.querySelector('.island.is-open')); check('Exact-edge DOM click still opens the real renderer', (await snapshot()).bounds.mode === 'expanded');
-    await command('window.collapse'); await pointer({ x: edge.left - 50, y: edge.y + 500 }); await page.waitForFunction(() => document.querySelector('.island.slim')); await page.waitForTimeout(300);
-    await command('window.expand'); await page.waitForFunction(() => document.querySelector('.island.is-open'));
+    await wait(() => document.querySelector('.island.is-open')); check('Exact-edge DOM click still opens the real renderer', (await snapshot()).bounds.mode === 'expanded');
+    await command('window.collapse'); await pointer({ x: edge.left - 50, y: edge.y + 500 }); await wait(() => document.querySelector('.island.slim')); await page.waitForTimeout(300);
+    await command('window.expand'); await wait(() => document.querySelector('.island.is-open'));
     check('Explicit reveal entry used by Alt+Space still expands', (await snapshot()).bounds.mode === 'expanded');
-    await command('window.collapse'); await page.waitForFunction(() => document.querySelector('.island.slim')); await page.waitForTimeout(350);
-    await command('settings.update', { hideUntilHover: true, hover: false }); await page.waitForFunction(() => getComputedStyle(document.querySelector('.island')).opacity === '0', { timeout: 7500 });
+    await command('window.collapse'); await wait(() => document.querySelector('.island.slim')); await page.waitForTimeout(350);
+    await command('settings.update', { hideUntilHover: true, hover: false }); await wait(() => getComputedStyle(document.querySelector('.island')).opacity === '0', 7500);
     edge = await geometry(); result = await pointer({ x: edge.x, y: edge.y + 28 }); await page.waitForTimeout(300);
     check('Hidden-until-hover has no old 28px reveal zone', result.transparent && result.ignored && await page.locator('.island').evaluate(element => getComputedStyle(element).opacity === '0'), { exStyle: result.exStyle });
-    result = await pointer({ x: edge.x, y: edge.y + 1 }); await page.waitForFunction(() => getComputedStyle(document.querySelector('.island')).opacity === '1');
+    result = await pointer({ x: edge.x, y: edge.y + 1 }); await wait(() => getComputedStyle(document.querySelector('.island')).opacity === '1');
     check('Exact edge reveals hidden notch without showing its HWND', !result.transparent && !(await snapshot()).visible, { exStyle: result.exStyle });
     await command('settings.update', { hideUntilHover: false, hover: false });
     for (const scale of [.7, 1.3]) {
@@ -130,6 +149,10 @@ async function parent() {
     assert.equal(negative, false, 'Negative control must fail the below-edge check');
   } catch (error) {
     report.failure = error.stack;
+    // Capture small, fixture-only readiness evidence even before the first
+    // assertion. No screenshot, live profile or personal content is accessed.
+    try { report.nativeFailureState = await application.evaluate(() => { const f = global.__pointerFixture; return f?.snapshot ? f.snapshot() : { ready: false, fixtureExists: !!f }; }); } catch (diagnosticError) { report.nativeDiagnosticError = diagnosticError.message; }
+    try { report.rendererFailureState = await page.evaluate(() => { const el = document.querySelector('.island'), r = el?.getBoundingClientRect(); return { readyState: document.readyState, bridge: !!window.notch, href: location.href, bodyLength: document.body?.innerHTML.length, rootLength: document.getElementById('root')?.innerHTML.length, className: el?.className, rect: r && { x: r.x, y: r.y, width: r.width, height: r.height }, scripts: [...document.scripts].map(script => script.src), visibility: document.visibilityState }; }); } catch (diagnosticError) { report.rendererDiagnosticError = diagnosticError.message; }
     if (negative && report.checks.some(check => check.label.startsWith('Below-edge +8 DIP') && !check.passed)) report.expectedRegression = true;
     else throw error;
   }
