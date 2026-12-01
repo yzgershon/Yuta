@@ -6,7 +6,7 @@ are not distributed in this application.
 
 The application uses Electron (MIT, including Chromium and its bundled
 notices), React (MIT), Framer Motion (MIT), Lucide (ISC), Koffi (MIT), QRCode
-(MIT), and systeminformation (MIT). Their distributed license files remain
+(MIT). Their distributed license files remain
 inside the corresponding runtime packages or build dependencies.
 
 Windows helpers use Microsoft .NET (MIT), NAudio (MIT), WebView2 (Microsoft

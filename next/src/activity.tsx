@@ -1,16 +1,19 @@
 import {CompactSpectrum} from './spectrum';
+import {StatusBattery,shortTrack} from './compact';
 import React,{useState} from 'react';
 import type {AppState,Command} from './contract';
 import {BatteryRing,ClockTime,Empty,I,IconButton,bytes} from './components';
 import './activity.css';
 export interface DownloadItem {id:string;path:string;currentPath?:string;name:string;source:string;status:'active'|'paused'|'stalled'|'complete'|'cancelled'|'interrupted';received:number;total:number;startedAt:number;modifiedAt:number;}
-export interface Morph {kind:'music'|'timerDone'|'downloadDone'|'power'|'batteryCritical'|'device';id:number;expires:number;title?:string;detail?:string;artwork?:string;value?:number;charging?:boolean;battery?:number|null;}
+export interface Morph {kind:'music'|'timerDone'|'downloadDone'|'power'|'batteryCritical'|'device';id:number;expires:number;title?:string;detail?:string;artwork?:string;value?:number;charging?:boolean;battery?:number|null;connected?:boolean;deviceId?:string;}
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
 export function MorphSurface({morph,state,run,select}:{morph:Morph;state:AppState;run:Run;select:(tab:'media'|'focus')=>void}){
  const music=morph.kind==='music',power=['power','batteryCritical'].includes(morph.kind),color=morph.kind==='batteryCritical'?'#ff453a':power?morph.charging?'#34c759':'#ff9f0a':morph.kind==='timerDone'?'#ffd60a':morph.kind==='downloadDone'?'#30d158':state.settings.accent;
  return <div className={`morph-surface morph-${morph.kind}`} style={{'--morph-color':color} as React.CSSProperties}>
-  {music?<button className="morph-art" aria-label="Open now playing" onClick={()=>{void run('morph.dismiss');select('media');}}>{morph.artwork?<img src={morph.artwork} alt=""/>:<I name="media" size={25}/>}</button>:<span className="morph-symbol">{power?<BatteryRing percent={morph.value||0} charging={!!morph.charging}/>:<I name={morph.kind==='timerDone'?'focus':morph.kind==='downloadDone'?'download':'audio'} size={24}/>}</span>}
-  <div className="morph-copy"><strong>{morph.title}</strong><span>{morph.detail}</span></div>
+  {music?<button className="morph-art" aria-label="Open now playing" onClick={()=>{void run('morph.dismiss');select('media');}}>{morph.artwork?<img src={morph.artwork} alt=""/>:<I name="media" size={25}/>}</button>:!power&&<span className="morph-symbol"><I name={morph.kind==='timerDone'?'focus':morph.kind==='downloadDone'?'download':'bluetooth'} size={24}/></span>}
+  <div className="morph-copy">{morph.kind==='device'?<><span>{morph.detail}</span><strong>{morph.title}</strong></>:<><strong>{music?shortTrack(morph.title||'Now playing'):morph.title}</strong>{!power&&<span>{morph.detail}</span>}</>}</div>
+  {power&&<StatusBattery value={morph.value??0} charging={!!morph.charging}/>}
+  {morph.kind==='device'&&morph.connected&&morph.battery!=null&&<StatusBattery compact value={morph.battery}/>}
   {music?<><CompactSpectrum levels={state.audio?.levels} playing={state.media?.playing}/><IconButton name={state.media?.playing?'pause':'play'} label={state.media?.playing?'Pause':'Play'} onClick={()=>void run('media.playPause')}/></>:morph.kind==='timerDone'?<IconButton name="play" label="Start break" onClick={()=>void run('timer.configure',{mode:'break'}).then(()=>run('timer.toggle')).then(()=>run('morph.dismiss'))}/>:null}
   <IconButton name="close" label="Dismiss notice" onClick={()=>void run('morph.dismiss')}/>
  </div>;

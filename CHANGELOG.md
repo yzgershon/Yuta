@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-preview.5 - 2026-12-01
+
+- Add temporary 45-minute, 2-hour and custom keep-awake sessions, with automatic release and no sleep-plan edits.
+- Add one lid control for battery and plugged in, journalling prior actions and preserving later Windows changes during restore.
+- Show persistent compact artwork, short track titles and responsive purple-blue audio bars; polish charging, Bluetooth battery and notification previews.
+- Replace recurring PowerShell stats workers with native counters; load speech models on demand and release them after idle time. Stop silent waveform rendering and unnecessary hidden audio capture.
+- Keep the original connected Darch interface and three-tab navigation.
+
 ## 0.5.0-preview.4 ? 2026-12-01
 
 - Stop reading and encoding unchanged clipboard images; preserve spreadsheet text when a bitmap is also present.

@@ -17,7 +17,7 @@ async function main(){
   const folder=path.join(root,'node_modules',name),names=await fs.readdir(folder);
   for(const file of names.filter(n=>/^(LICENSE|LICENCE|COPYING)(\.|$)/i.test(n)))await fs.copyFile(path.join(folder,file),path.join(stage,'licenses',name.replaceAll('/','-')+'-'+file));
  }
- const runtimeDeps=Object.fromEntries(['koffi','qrcode','systeminformation'].map(name=>[name,pkg.dependencies[name]]));runtimeDeps[`@koromix/koffi-win32-${arch}`]=pkg.dependencies.koffi;
+ const runtimeDeps=Object.fromEntries(['koffi','qrcode'].map(name=>[name,pkg.dependencies[name]]));runtimeDeps[`@koromix/koffi-win32-${arch}`]=pkg.dependencies.koffi;
  await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({name:'yuta',productName:'Yuta',version,private:true,description:'A personal Windows notch',main:'desktop/main.cjs',dependencies:runtimeDeps},null,2));
  // Install only the three unbundled desktop dependencies, with no lifecycle scripts.
  await exec(process.env.ComSpec||'cmd.exe',['/d','/s','/c',`npm.cmd install --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund${arch!==process.arch?' --force':''}`],{cwd:stage,windowsHide:true,maxBuffer:2e6});

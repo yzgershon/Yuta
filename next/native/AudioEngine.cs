@@ -34,6 +34,7 @@ internal sealed class AudioEngine : IDisposable
     private DateTime LastSamples=DateTime.MinValue;
     private DateTime LastDeviceCheck=DateTime.MinValue;
     private object[] DeviceList=Array.Empty<object>();
+    private string OutputName="Audio output";
     private bool CaptureEnabled=false;
     public void SetMeterEnabled(bool enabled){lock(Gate){if(enabled==CaptureEnabled)return;CaptureEnabled=enabled;if(enabled&&Output!=null)StartCapture();else{CloseCapture();Array.Clear(Levels);}}}
     public float[] ReadLevels()
@@ -73,15 +74,21 @@ internal sealed class AudioEngine : IDisposable
                 LastDeviceCheck=DateTime.UtcNow;
                 MMDevice? active=null;
                 try { active=Devices.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia); } catch {}
-                if(active?.ID!=Output?.ID) { CloseCapture(); Output?.Dispose(); Output=active; if(Output!=null&&CaptureEnabled)StartCapture(); }
+                if(active?.ID!=Output?.ID) { CloseCapture(); Output?.Dispose(); Output=active;OutputName="Audio output"; if(Output!=null&&CaptureEnabled)StartCapture(); }
                 else active?.Dispose();
                 var items=new List<object>();
-                foreach(var d in Devices.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active)) { items.Add(new{id=d.ID,name=d.FriendlyName,active=d.ID==Output?.ID}); d.Dispose(); }
+                // FriendlyName opens the endpoint property store. Cache it at
+                // enumeration time instead of doing that expensive COM work on
+                // every volume poll. Live volume/mute retain their fast cadence.
+                foreach(var d in Devices.EnumerateAudioEndPoints(DataFlow.Render,DeviceState.Active)) {
+                    try{var id=d.ID;var name=d.FriendlyName;var current=id==Output?.ID;if(current)OutputName=name;items.Add(new{id,name,active=current});}
+                    finally{d.Dispose();}
+                }
                 DeviceList=items.ToArray();
             }
             if(Output is null)return null;
             if((DateTime.UtcNow-LastSamples).TotalMilliseconds>180) for(var i=0;i<Levels.Length;i++)Levels[i]*=.6f;
-            return new {volume=Math.Round(Output.AudioEndpointVolume.MasterVolumeLevelScalar*100),muted=Output.AudioEndpointVolume.Mute,output=Output.FriendlyName,devices=DeviceList,levels=Levels.ToArray()};
+            return new {volume=Math.Round(Output.AudioEndpointVolume.MasterVolumeLevelScalar*100),muted=Output.AudioEndpointVolume.Mute,output=OutputName,devices=DeviceList,levels=Levels.ToArray()};
         }
     }
 

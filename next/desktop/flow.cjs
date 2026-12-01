@@ -17,7 +17,7 @@ class FlowBridge{
   this.state=idleFlow();this.pending=new Map();this.seq=0;this.enabled=false;this.launchTried=false;
  }
  start({launch=true}={}){this.enabled=true;this.allowLaunch=launch;this.attach();}
- publish(data){this.state=data;this.onState(data);}
+ publish(data){if(JSON.stringify(this.state)===JSON.stringify(data))return;this.state=data;this.onState(data);}
  attach(){
   if(!this.enabled||this.socket)return;
   const socket=this.connect(this.pipeName);this.socket=socket;let buffer='';let failed=false;
