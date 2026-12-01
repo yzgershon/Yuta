@@ -1,0 +1,61 @@
+/* Companion sprite. One cell of the 2x2 sheet is var(--size) square; the frame crops it to 76% width.
+   Motion is limited to: pose crossfade, a feathered mouth/cheek patch while chewing, a soft glow,
+   and a 3 px settle when happy. No whole-head or whole-body scaling. */
+.companion{--size:96px;--glow:var(--accent,#7c9cff);position:relative;display:inline-block;flex:0 0 auto;width:calc(var(--size)*.76);height:var(--size);isolation:isolate;vertical-align:bottom}
+.companion-frame{position:absolute;inset:0;overflow:hidden}
+.companion-pose{position:absolute;left:var(--crop);top:var(--lift);width:var(--size);height:var(--size);background-image:var(--sprite);background-size:200% 200%;background-repeat:no-repeat;opacity:0;transition:opacity 150ms ease-out}
+.pose-idle{background-position:0 0}
+.pose-anticipate{background-position:100% 0}
+.pose-chew{background-position:0 100%}
+.pose-happy{background-position:100% 100%}
+.companion.is-idle .pose-idle,.companion.is-anticipate .pose-anticipate,.companion.is-chew .pose-chew,.companion.is-happy .pose-happy{opacity:1}
+.companion:not(.is-ready) .companion-pose{opacity:0!important}
+
+/* Ground shadow keeps different sheets standing on one floor. */
+.companion:after{content:'';position:absolute;z-index:-1;left:22%;right:22%;bottom:1.5%;height:max(4px,calc(var(--size)*.05));border-radius:50%;background:#000;opacity:.45;filter:blur(3px)}
+
+/* Chew: the same chew cell, masked to the mouth and cheeks, puffs outward about the mouth three times.
+   At rest it is pixel-identical to the pose underneath. */
+.companion-chew{position:absolute;inset:0;background:inherit;-webkit-mask-image:radial-gradient(ellipse var(--px) var(--py) at var(--mx) var(--my),#000 42%,transparent 100%);mask-image:radial-gradient(ellipse var(--px) var(--py) at var(--mx) var(--my),#000 42%,transparent 100%);transform-origin:var(--mx) var(--my)}
+.companion.is-chew .companion-chew{animation:companion-chew 1320ms cubic-bezier(.45,0,.4,1) 1 both;will-change:transform}
+/* Three chew beats about the mouth. --chew-k scales the amplitude per sheet (a small mouth needs more to read at
+   128 px); at k=1 the strongest beat is scale(1.072,.983). */
+@keyframes companion-chew{
+  0%{transform:none}
+  12%{transform:scale(calc(1 + .06*var(--chew-k,1)),calc(1 - .014*var(--chew-k,1)))}
+  24%{transform:scale(calc(1 - .006*var(--chew-k,1)),calc(1 + .014*var(--chew-k,1)))}
+  33.3%{transform:none}
+  45%{transform:scale(calc(1 + .072*var(--chew-k,1)),calc(1 - .017*var(--chew-k,1)))}
+  57%{transform:scale(calc(1 - .007*var(--chew-k,1)),calc(1 + .016*var(--chew-k,1)))}
+  66.6%{transform:none}
+  78%{transform:scale(calc(1 + .045*var(--chew-k,1)),calc(1 - .01*var(--chew-k,1)))}
+  90%{transform:scale(calc(1 - .003*var(--chew-k,1)),calc(1 + .008*var(--chew-k,1)))}
+  100%{transform:none}
+}
+
+/* Morsel: a tiny file glyph travels into the mouth at the start of the chew. */
+.companion-morsel{position:absolute;z-index:2;left:var(--mouth-x);top:var(--mouth-y);display:grid;place-items:center;width:calc(var(--size)*.17);height:calc(var(--size)*.2);margin:calc(var(--size)*-.1) 0 0 calc(var(--size)*-.085);border-radius:3px;background:#eef0f7;color:#5b6ee1;box-shadow:0 2px 6px #0006;pointer-events:none;animation:companion-morsel 460ms cubic-bezier(.3,.05,.4,1) both}
+@keyframes companion-morsel{from{transform:translate(calc(var(--size)*.55),calc(var(--size)*-.32)) rotate(14deg);opacity:0}18%{opacity:1}72%{opacity:1}to{transform:translate(0,0) scale(.08) rotate(-10deg);opacity:0}}
+
+/* Sensory glow: anticipation brightens a soft halo behind the figure; happy releases one warm pulse. */
+.companion-glow{position:absolute;z-index:-2;left:-18%;right:-18%;top:8%;bottom:-6%;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--glow) 55%,transparent),transparent);opacity:0;transition:opacity 220ms ease-out;pointer-events:none}
+.companion.is-anticipate .companion-glow{opacity:.7}
+.companion.is-chew .companion-glow{opacity:.35}
+.companion.is-happy .companion-glow{background:radial-gradient(closest-side,#ffd27a80,transparent);animation:companion-glow-out 1500ms ease-out both}
+@keyframes companion-glow-out{0%{opacity:.85}100%{opacity:0}}
+.companion.is-anticipate .companion-frame{transform:translateY(-1.5px);transition:transform 180ms ease-out}
+.companion.is-happy .companion-frame{animation:companion-settle 460ms cubic-bezier(.3,.7,.4,1) both}
+@keyframes companion-settle{0%{transform:translateY(0)}35%{transform:translateY(-3px)}100%{transform:translateY(0)}}
+
+.companion-missing{display:inline-grid;place-items:center}
+.companion-placeholder{display:grid;place-items:center;width:62%;aspect-ratio:1;border-radius:30%;background:#ffffff0d;box-shadow:inset 0 0 0 1px #ffffff14;color:#ffffff73}
+.companion-missing:after{display:none}
+
+@media (prefers-reduced-motion:reduce){
+  .companion-pose{transition:none}
+  .companion.is-chew .companion-chew,.companion.is-happy .companion-frame,.companion.is-happy .companion-glow{animation:none}
+  .companion.is-anticipate .companion-frame{transform:none}
+  .companion-morsel{display:none}
+}
+.performance-saver .companion.is-chew .companion-chew,.performance-saver .companion.is-happy .companion-frame{animation:none}
+.performance-saver .companion-morsel{display:none}

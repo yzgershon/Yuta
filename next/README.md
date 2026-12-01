@@ -1,0 +1,124 @@
+# Yuta Next
+
+A compact Windows companion for your day, music, files and agents.
+
+This is the **0.5 preview development tree**. The root application and its
+published downloads remain available while this replacement is verified.
+Source, portable candidates and the installed MSIX are separate versions.
+
+## Three places, fewer distractions
+
+- **Home** keeps a scrolling clipboard, pinned app icons, connection controls,
+  compact media and the companion together. Images have real thumbnails; paste
+  returns to the app you were using. File pocket entries keep their originals.
+- **Darch** uses Darch's own compact interface and linked account, including
+  assignments, Focus and grades. Hide unused sections in Settings. Its running
+  Focus countdown follows the server clock in the closed notch.
+- **Media** combines Windows playback controls, artwork colors, lyrics and live
+  audio visualization. There is no separate lyrics tab.
+
+Occasional tools live in one menu. Flow dictation, notification previews, agent
+requests and system feedback appear temporarily in the notch.
+
+Yuta is the default companion; Panda and Rika are alternatives in Settings.
+Grouped blue connection controls, purple-blue audio bars and restrained feedback
+light give related functions a consistent visual identity. Reduced motion is
+respected.
+
+## Desktop behavior
+
+Press **Alt + Space**, click, or settle the pointer for **450 ms** to open Yuta.
+Move away to close it. Right-click to hide Yuta in the current app or website,
+or pause it for one hour. The tray menu can restore hidden items. When Chrome, Edge or GatedSpace's top chrome is underneath,
+the closed notch flattens to a four-pixel strip. Windows shell flyouts retain the
+underlying app context, so opening notifications does not undo that decision.
+
+Flow uses the existing GatedVoice engine and profile. Its **Ctrl + Space** shortcut
+is separate from opening Yuta. Microphone capture starts only from an explicit
+dictation action or a started voice-follow teleprompter session.
+
+## GatedSpace
+
+The local adapter discovers an **already-enabled** authenticated GatedSpace
+connection. It shows open Codex and Claude sessions, pending questions and task
+completion summaries. It does not enable the connection, send prompts or answer
+requests automatically. Each explicit answer rechecks the conversation and
+request; an uncertain delivery is never automatically retried.
+
+Standalone provider observations and optional hooks are also available. Hook
+installation is an explicit Settings action and preserves the original config.
+Reported token usage is shown only when a provider supplies it.
+
+## Build on Windows
+
+Requirements: Node.js 24+, .NET SDK 8, Windows 11. MSIX packaging additionally
+requires the Windows SDK. ARM64 and x64 have separate native payloads.
+
+```powershell
+cd next
+npm.cmd ci
+npm.cmd test
+npm.cmd run build
+./scripts/build-native.ps1 -Architecture arm64
+node scripts/package.cjs arm64
+```
+
+Use `x64` for Intel/AMD. `package.cjs` prints the exact portable folder and
+SHA-256 manifest. The package contains Electron, the required .NET runtime and
+native helpers. Keep the folder together when running `Yuta.exe`.
+
+For an isolated desktop verification run after building native helpers:
+
+```powershell
+npm.cmd start -- --verify
+node scripts/verify-desktop.cjs
+node scripts/verify-origin.cjs
+```
+
+Verification mode uses a new temporary profile, does not register the opening
+hotkey, and does not read personal clipboard history, Darch credentials or agent
+accounts. It never starts Flow capture.
+
+For packaged validation, pass the folder printed by the packager:
+
+```powershell
+node scripts/verify-packaged.cjs <portable-folder> arm64
+```
+
+`scripts/package-msix.ps1` accepts a tested portable folder, four-part version,
+architecture and publisher. Signing requires your own matching certificate. No
+private signing key or certificate trust changes are included in this repo.
+
+## Data and upgrades
+
+The new app uses `%LOCALAPPDATA%\YutaNext`. Clipboard history is encrypted for
+the current Windows user. Preview thumbnails use opaque in-memory image URLs;
+embedded websites cannot read their bytes. Original full images stay in the
+encrypted clipboard store. Notification preview text is not saved.
+
+An in-place upgrade under the existing `Yuta.Notch` MSIX identity imports
+compatible preferences, up to six pinned apps, file-pocket references and encrypted clipboard history
+from the older profile. It preserves the original files. The existing protected
+Darch credential file is reused by the same Darch service. Portable candidates
+and verification runs do not import an installed account.
+
+The Darch frame runs at its original remote origin, inside the local
+`https://yuta.local` app host. Its frame policy and message-origin checks stay
+intact. No local web server, certificate override or disabled web security is
+needed.
+
+## Verification boundaries
+
+Automated checks cover state persistence, safe migration fixtures, encryption
+boundaries, agent response identity, failure recovery, real Electron origin/CSP,
+layout and native helper startup. Audio DSP self-tests measure silence, dynamic
+range and frequency separation without activating a microphone.
+
+Those checks do not establish physical Android behavior, every audio device,
+live call quality or Windows notification access on another PC. Phone Link is
+currently a paired local file-transfer tool, **not phone-screen remote control**.
+Lyrics depend on provider availability and matching metadata. Connected Darch
+work requires an authorized Darch account.
+
+All rights reserved for Yuta source and assets, except the separately licensed
+components listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

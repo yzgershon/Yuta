@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GatedVoice</title>
+<style>
+  :root{
+    --bg:#F6F4EF; --sidebar:#FFFFFF; --card:#FFFFFF; --ink:#211F1B; --muted:#8B877D;
+    --line:#ECE9E2; --accent:#17836B; --accent-2:#3DC89A; --accent-soft:#E7F1ED;
+    --dark:#1C1B19; --chip:#F1EEE8; --purpleA:#7B5AF7; --purpleB:#9E6CFF;
+    --shadow:0 1px 2px rgba(30,28,24,.04), 0 6px 20px rgba(30,28,24,.05);
+    --sans:'Segoe UI',system-ui,-apple-system,sans-serif;
+    --serif:Georgia,'Times New Roman',serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{font-family:var(--sans);color:var(--ink);background:var(--bg);overflow:hidden;
+       -webkit-user-select:none;user-select:none}
+  button{font-family:inherit;cursor:pointer}
+
+  .titlebar{height:40px;display:flex;align-items:center;justify-content:flex-end;
+            gap:2px;padding:0 8px;background:var(--bg)}
+  .titlebar .spacer{flex:1;height:100%}
+  .winbtn{width:40px;height:28px;border:none;background:transparent;border-radius:7px;color:#6b675f;
+          display:grid;place-items:center}
+  .winbtn:hover{background:#ECE8E1}
+  .winbtn.close:hover{background:#E5484D;color:#fff}
+  .winbtn svg{width:11px;height:11px}
+
+  .app{display:flex;height:calc(100% - 40px)}
+
+  .sidebar{width:236px;flex:0 0 236px;background:var(--sidebar);border-right:1px solid var(--line);
+           display:flex;flex-direction:column;padding:6px 12px 14px}
+  .brand{display:flex;align-items:center;gap:9px;padding:8px 8px 14px;font-weight:700;font-size:17px}
+  .brand .logo{width:22px;height:22px;display:grid;place-items:center}
+  nav{display:flex;flex-direction:column;gap:2px}
+  .navitem{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:10px;color:#4c4a44;
+           font-size:14px;font-weight:500;border:none;background:transparent;width:100%;text-align:left}
+  .navitem svg{width:18px;height:18px;opacity:.85}
+  .navitem:hover{background:#F3F0EA}
+  .navitem.active{background:#F0ECE4;color:var(--ink);font-weight:600}
+  .navwrap{flex:1;min-height:0;overflow-y:auto;margin:0 -4px;padding:0 4px}
+  .navwrap::-webkit-scrollbar{width:0}
+  .rz{position:fixed;z-index:9999}
+  .rz.n{top:0;left:0;right:0;height:3px;cursor:ns-resize}
+  .rz.s{bottom:0;left:0;right:0;height:5px;cursor:ns-resize}
+  .rz.w{top:0;bottom:0;left:0;width:4px;cursor:ew-resize}
+  .rz.e{top:0;bottom:0;right:0;width:5px;cursor:ew-resize}
+  .rz.nw{top:0;left:0;width:8px;height:8px;cursor:nwse-resize}
+  .rz.ne{top:0;right:0;width:8px;height:8px;cursor:nesw-resize}
+  .rz.sw{bottom:0;left:0;width:12px;height:12px;cursor:nesw-resize}
+  .rz.se{bottom:0;right:0;width:14px;height:14px;cursor:nwse-resize}
+  .promo{background:#F3F0EA;border-radius:14px;padding:14px;margin-bottom:12px}
+  .promo h4{margin:0 0 4px;font-size:13.5px}
+  .promo p{margin:0 0 10px;font-size:12px;color:var(--muted);line-height:1.4}
+  .promo .mini{background:var(--dark);color:#fff;border:none;border-radius:9px;padding:8px 12px;font-size:12.5px;font-weight:600}
+  .foot{display:flex;flex-direction:column;gap:2px}
+
+  .main{flex:1;overflow-y:auto;padding:26px 34px 60px}
+  .main::-webkit-scrollbar{width:10px}
+  .main::-webkit-scrollbar-thumb{background:#E0DCD3;border-radius:8px;border:3px solid var(--bg)}
+  .page{display:none;max-width:1000px;margin:0 auto}
+  .page.active{display:block}
+
+  h1.title{font-family:var(--serif);font-weight:600;font-size:30px;margin:0 0 4px;letter-spacing:-.2px}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 22px}
+  kbd{background:#FBE6BE;border:1px solid #F1D69C;border-radius:7px;padding:2px 9px;font-family:var(--sans);
+      font-size:13px;font-weight:600;color:#7a5a12}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+  .grid{display:grid;gap:16px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:1.6fr 1fr}
+  @media(max-width:880px){.g3{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}}
+
+  .stat{padding:20px 22px}
+  .stat .n{font-size:34px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:11.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-top:2px;font-weight:600}
+  .stat .row{display:flex;align-items:center;justify-content:space-between}
+
+  .banner{position:relative;overflow:hidden;border-radius:18px;padding:26px 28px;color:#fff;
+          background:linear-gradient(120deg,#201d2e,#2b2646 60%,#3a2f63)}
+  .banner h2{font-family:var(--serif);font-weight:600;font-size:22px;margin:0 0 6px}
+  .banner p{margin:0 0 16px;font-size:13.5px;color:#cfcbe0;max-width:52ch}
+  .banner .go{background:#fff;color:#1c1b26;border:none;border-radius:10px;padding:9px 16px;font-weight:600;font-size:13px}
+  .orb{position:absolute;right:26px;top:50%;transform:translateY(-50%);width:74px;height:74px;border-radius:50%;
+       background:radial-gradient(circle at 50% 40%,#2b285e,#0b0a20);display:grid;place-items:center}
+
+  .sectionhead{display:flex;align-items:center;justify-content:space-between;margin:26px 0 12px}
+  .sectionhead h3{font-size:14px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:0;font-weight:700}
+
+  .btn{background:var(--dark);color:#fff;border:none;border-radius:10px;padding:9px 15px;font-size:13px;font-weight:600}
+  .btn.ghost{background:var(--chip);color:var(--ink)}
+  .btn.small{padding:6px 11px;font-size:12.5px;border-radius:8px}
+
+  .list{display:flex;flex-direction:column}
+  .rowitem{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .rowitem:last-child{border-bottom:none}
+  .rowitem .time{font-size:12px;color:var(--muted);width:64px;flex:0 0 64px;font-variant-numeric:tabular-nums}
+  .rowitem .txt{flex:1;font-size:14px;line-height:1.45}
+  .rowitem .x{opacity:0;border:none;background:transparent;color:var(--muted);font-size:16px;border-radius:6px;padding:2px 7px}
+  .rowitem:hover .x{opacity:1}
+  .rowitem .x:hover{background:#F3EFE8;color:#c04}
+
+  .chip{display:inline-flex;align-items:center;gap:8px;background:var(--chip);border:1px solid var(--line);
+        border-radius:999px;padding:7px 12px 7px 14px;font-size:13px;font-weight:500;margin:0 8px 8px 0}
+  .chip button{border:none;background:transparent;color:var(--muted);font-size:15px;line-height:1;padding:0 2px}
+  .chip button:hover{color:#c04}
+
+  input.f,textarea.f,select.f{font-family:var(--sans);font-size:14px;color:var(--ink);background:#fff;border:1px solid var(--line);
+       border-radius:10px;padding:10px 12px;outline:none;width:100%}
+  input.f:focus,textarea.f:focus{border-color:#c9c3b6;box-shadow:0 0 0 3px rgba(23,131,107,.08)}
+  .addrow{display:flex;gap:10px;margin-top:14px}
+
+  .toggle{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+  .toggle:last-child{border-bottom:none}
+  .toggle .tl b{font-size:14px}.toggle .tl p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+  .sw{width:42px;height:25px;border-radius:999px;background:#D9D5CC;position:relative;transition:.15s;border:none;flex:0 0 42px}
+  .sw::after{content:'';position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .sw.on{background:var(--accent)}.sw.on::after{left:20px}
+
+  .tcard{padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-height:132px}
+  .tcard .k{display:inline-flex;gap:4px}.tcard .kk{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:11px;font-weight:600}
+  .tcard h4{margin:0;font-size:16px}.tcard p{margin:0;font-size:12.5px;color:var(--muted)}
+  .tcard.new{align-items:center;justify-content:center;border:1.5px dashed var(--line);box-shadow:none;text-align:center;color:var(--muted)}
+
+  .cal{display:grid;grid-template-rows:repeat(7,1fr);grid-auto-flow:column;gap:3px}
+  .cal i{width:12px;height:12px;border-radius:3px;background:#EDEAE3}
+  .empty{color:var(--muted);text-align:center;padding:40px;font-size:14px}
+  .muted{color:var(--muted)}
+  .noteitem{padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;align-items:center;gap:8px}
+  .noteitem:hover{background:#FAF8F4}
+  .noteitem .nc{flex:1;min-width:0}
+  .noteitem b{font-size:14px}.noteitem p{margin:3px 0 0;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ndel{opacity:0;border:none;background:transparent;color:var(--muted);font-size:17px;line-height:1;border-radius:6px;padding:2px 8px;flex:0 0 auto}
+  .noteitem:hover .ndel{opacity:1}
+  .ndel:hover{background:#F3EFE8;color:#c04}
+</style>
+</head>
+<body>
+  <div class="titlebar" id="titlebar">
+    <div class="spacer"></div>
+    <button class="winbtn" id="btnMin" title="Minimize"><svg viewBox="0 0 12 12"><rect x="1" y="5.5" width="10" height="1" fill="currentColor"/></svg></button>
+    <button class="winbtn" id="btnMax" title="Maximize"><svg viewBox="0 0 12 12"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/></svg></button>
+    <button class="winbtn close" id="btnClose" title="Close"><svg viewBox="0 0 12 12"><path d="M2 2 L10 10 M10 2 L2 10" stroke="currentColor" stroke-width="1.3"/></svg></button>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="logo">
+        <svg viewBox="0 0 24 24" width="22" height="22"><g stroke="#1C1B19" stroke-width="2" stroke-linecap="round"><line x1="8" y1="8" x2="8" y2="16"/><line x1="12" y1="5" x2="12" y2="19"/><line x1="16" y1="8" x2="16" y2="16"/><line x1="20" y1="11" x2="20" y2="13"/><line x1="4" y1="11" x2="4" y2="13"/></g></svg>
+      </span>GatedVoice</div>
+      <div class="navwrap"><nav id="nav"></nav></div>
+      <div class="promo">
+        <h4>GatedVoice on desktop</h4>
+        <p>Hold your hotkey and talk in any app. Your words appear where you type.</p>
+        <button class="mini" data-nav="style">Set it up</button>
+      </div>
+      <div class="foot">
+        <button class="navitem" data-nav="style"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1l-.3-2.6H9.4l-.3 2.6a7 7 0 0 0-1.7 1l-2.3-1-2 3.4L5 11a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.3 2.6h4.9l.3-2.6a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5c.1-.3.1-.6.1-1z"/></svg>Settings</button>
+        <button class="navitem" id="helpBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 2-2 3.5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>Help</button>
+      </div>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="page" id="page-home">
+        <h1 class="title" id="greeting">Welcome back</h1>
+        <p class="sub">Hold <kbd id="hkchip">Ctrl + Space</kbd> anywhere and start talking.</p>
+        <div class="grid g2">
+          <div class="banner">
+            <h2>Talk anywhere you type</h2>
+            <p>GatedVoice turns your voice into text in any app, on this machine, for free. Nothing leaves your computer.</p>
+            <button class="go" data-nav="dictionary">Add your words</button>
+            <div class="orb"><svg width="40" height="40" viewBox="0 0 40 40"><g fill="#fff"><rect x="9" y="16" width="2.6" height="8" rx="1.3"/><rect x="14" y="12" width="2.6" height="16" rx="1.3"/><rect x="19" y="9" width="2.6" height="22" rx="1.3"/><rect x="24" y="13" width="2.6" height="14" rx="1.3"/><rect x="29" y="17" width="2.6" height="6" rx="1.3"/></g></svg></div>
+          </div>
+          <div class="card stat" style="display:flex;flex-direction:column;justify-content:center;gap:16px">
+            <div class="row"><div><div class="n" id="h-words">0</div><div class="l">Total words</div></div></div>
+            <div class="row"><div><div class="n" id="h-wpm">0</div><div class="l">Words / min</div></div></div>
+            <div class="row"><div><div class="n" id="h-streak">0</div><div class="l">Day streak</div></div></div>
+          </div>
+        </div>
+        <div class="sectionhead"><h3>Recent dictations</h3></div>
+        <div class="card"><div class="list" id="historyList"></div></div>
+      </section>
+
+      <section class="page" id="page-insights">
+        <h1 class="title">Insights</h1>
+        <p class="sub">How much you're getting done with your voice.</p>
+        <div class="grid g3">
+          <div class="card stat"><div class="n" id="i-wpm">0</div><div class="l">Words per minute</div></div>
+          <div class="card stat"><div class="n" id="i-fixes">0</div><div class="l">Dictations cleaned</div></div>
+          <div class="card stat"><div class="n" id="i-words">0</div><div class="l">Total words dictated</div></div>
+        </div>
+        <div class="grid g2" style="margin-top:16px">
+          <div class="card stat"><div class="l" style="margin-bottom:12px">Dictations</div><div class="n" id="i-count">0</div><div class="muted" style="font-size:12.5px;margin-top:4px">All time</div></div>
+          <div class="card stat"><div class="l" style="margin-bottom:12px">Activity</div><div class="cal" id="cal"></div></div>
+        </div>
+      </section>
+
+      <section class="page" id="page-dictionary">
+        <h1 class="title">Dictionary</h1>
+        <p class="sub">Teach GatedVoice the names and words you use so they spell right every time.</p>
+        <div class="card" style="padding:18px 20px">
+          <div id="dictChips"></div>
+          <div class="addrow">
+            <input class="f" id="dictInput" placeholder="Add a word or name, e.g. PostgreSQL">
+            <button class="btn" id="dictAdd">Add</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-snippets">
+        <h1 class="title">Snippets</h1>
+        <p class="sub">Say a trigger phrase, get a saved block of text in its place.</p>
+        <div class="card"><div class="list" id="snipList"></div></div>
+        <div class="card" style="padding:18px 20px;margin-top:16px">
+          <div class="addrow">
+            <input class="f" id="snipTrigger" placeholder="When I say...  (e.g. my email address)">
+            <input class="f" id="snipExp" placeholder="Insert this...  (e.g. you@example.com)">
+            <button class="btn" id="snipAdd">Add</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-style">
+        <h1 class="title">Style</h1>
+        <p class="sub">How GatedVoice formats what you say.</p>
+        <div class="card" id="styleCard"></div>
+        <div class="sectionhead"><h3>Bar color</h3></div>
+        <div class="card" style="padding:16px 18px"><div id="themeRow" style="display:flex;gap:10px;flex-wrap:wrap"></div></div>
+      </section>
+
+      <section class="page" id="page-transforms">
+        <h1 class="title">Transforms</h1>
+        <p class="sub">Hold <kbd id="polishChip">Alt + Space</kbd> to dictate and clean it up with AI in one go.</p>
+        <div class="grid g3">
+          <div class="card tcard"><span class="k"><span class="kk">Hold</span><span class="kk">Alt</span><span class="kk">Space</span></span><h4>Polish</h4><p>Fixes grammar and punctuation while keeping your voice.</p></div>
+          <div class="card tcard"><span class="k"><span class="kk">AI</span></span><h4>Prompt engineer</h4><p>Turns a rough thought into a clean, structured prompt.</p></div>
+          <div class="card tcard new"><div style="font-size:26px;line-height:1">+</div><div>Bring your own model</div></div>
+        </div>
+        <div class="sectionhead"><h3>AI provider</h3></div>
+        <div class="card" id="aiCard" style="padding:18px 20px"></div>
+      </section>
+
+      <section class="page" id="page-scratchpad">
+        <h1 class="title">Scratchpad</h1>
+        <p class="sub">A quiet place for quick thoughts. Dictate into it or type.</p>
+        <div class="grid" style="grid-template-columns:260px 1fr;gap:16px">
+          <div class="card">
+            <div style="padding:12px 14px;border-bottom:1px solid var(--line)"><button class="btn small" id="newNote" style="width:100%">+ New note</button></div>
+            <div class="list" id="noteList"></div>
+          </div>
+          <div class="card" style="padding:16px 18px;display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;gap:10px;align-items:center">
+              <input class="f" id="noteTitle" placeholder="Untitled" style="border:none;font-size:18px;font-weight:600;padding:6px 2px;flex:1">
+              <button class="btn ghost small" id="delNote">Delete</button>
+            </div>
+            <textarea class="f" id="noteBody" placeholder="Start writing..." style="border:none;flex:1;min-height:340px;resize:none;padding:2px"></textarea>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="rz n" data-e="12"></div>
+  <div class="rz s" data-e="15"></div>
+  <div class="rz w" data-e="10"></div>
+  <div class="rz e" data-e="11"></div>
+  <div class="rz nw" data-e="13"></div>
+  <div class="rz ne" data-e="14"></div>
+  <div class="rz sw" data-e="16"></div>
+  <div class="rz se" data-e="17"></div>
+
+<script>
+const flow = (window.chrome && chrome.webview && chrome.webview.hostObjects) ? chrome.webview.hostObjects.flow : null;
+
+const SAMPLE = {
+  settings:{Modifier:"Ctrl",Key:"Space",TransformModifier:"Alt",TransformKey:"Space",Theme:"light",
+    RemoveFillers:false,TrailingSpace:true,Paste:true,AiProvider:"none",AiModel:"gemma4:latest",AiApiKey:"",OllamaUrl:"http://localhost:11434"},
+  dictionary:{Entries:[{Word:"GitHub",SoundsLike:["git hub"]},{Word:"PostgreSQL",SoundsLike:[]},{Word:"OAuth",SoundsLike:[]},{Word:"Whisper",SoundsLike:[]}]},
+  snippets:{Items:[{Trigger:"my email",Expansion:"you@example.com"},{Trigger:"my website",Expansion:"example.com"}]},
+  insights:{TotalWords:2840,TotalDictations:96,TotalSeconds:1980,CurrentStreak:4,LongestStreak:9,DailyWords:{}},
+  history:{Items:[{Time:new Date().toISOString().slice(0,19),Text:"Hey, can you send me the invoice by Friday?",Words:9}]},
+  scratchpad:{Notes:[]}
+};
+
+let state = JSON.parse(JSON.stringify(SAMPLE));
+
+const NAV = [
+  ["home","Home",'<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/>'],
+  ["insights","Insights",'<path d="M5 20V9M12 20V4M19 20v-7"/>'],
+  ["dictionary","Dictionary",'<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M9 4v14"/>'],
+  ["snippets","Snippets",'<circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M20 5 8 16M20 19 8 8"/>'],
+  ["style","Style",'<path d="M5 7h14M9 7v12M12 4v3"/>'],
+  ["transforms","Transforms",'<path d="M5 12h4l3-7 3 14 2-7h2"/>'],
+  ["scratchpad","Scratchpad",'<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'],
+];
+
+function el(id){return document.getElementById(id)}
+function esc(s){return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function num(n){return Math.round(n||0).toLocaleString()}
+
+function buildNav(){
+  el("nav").innerHTML = NAV.map(([id,label,path])=>
+    `<button class="navitem" data-nav="${id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${path}</svg>${label}</button>`).join("");
+  document.querySelectorAll("[data-nav]").forEach(b=>b.onclick=()=>go(b.dataset.nav));
+}
+function go(id){
+  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+  el("page-"+id).classList.add("active");
+  document.querySelectorAll(".navitem").forEach(n=>n.classList.toggle("active",n.dataset.nav===id));
+  el("main").scrollTo(0,0);
+}
+
+function renderHome(){
+  const h=new Date().getHours();
+  const part=h<12?"morning":h<18?"afternoon":"evening";
+  const name=(state.settings&&state.settings.Name)?`, ${state.settings.Name}`:"";
+  el("greeting").textContent=`Good ${part}${name}`;
+  const s=state.settings;
+  el("hkchip").textContent=`${s.Modifier} + ${s.Key}`;
+  const i=state.insights;
+  el("h-words").textContent=num(i.TotalWords);
+  el("h-wpm").textContent=num(i.TotalSeconds>0?i.TotalWords/(i.TotalSeconds/60):0);
+  el("h-streak").textContent=(i.CurrentStreak||0);
+  const items=(state.history.Items||[]);
+  el("historyList").innerHTML = items.length? items.slice(0,12).map(it=>{
+    const t=(it.Time||"").slice(11,16);
+    return `<div class="rowitem"><div class="time">${t}</div><div class="txt">${esc(it.Text)}</div></div>`;
+  }).join("") : `<div class="empty">Nothing yet. Hold your hotkey and say something.</div>`;
+}
+
+function renderInsights(){
+  const i=state.insights;
+  const wpm=i.TotalSeconds>0?i.TotalWords/(i.TotalSeconds/60):0;
+  el("i-wpm").textContent=num(wpm);
+  el("i-fixes").textContent=num(i.TotalDictations);
+  el("i-words").textContent=num(i.TotalWords);
+  el("i-count").textContent=num(i.TotalDictations);
+  const days=140, today=new Date(); let html="";
+  const dw=i.DailyWords||{}; const vals=Object.values(dw); const max=Math.max(1,...vals);
+  for(let d=days-1; d>=0; d--){
+    const dt=new Date(today); dt.setDate(today.getDate()-d);
+    const key=dt.toISOString().slice(0,10); const v=dw[key]||0; const lvl=v===0?0:v/max;
+    const c=lvl===0?"#EDEAE3":lvl<.34?"#BFE6D8":lvl<.67?"#5FCBA6":"#17836B";
+    html+=`<i style="background:${c}" title="${key}: ${v}"></i>`;
+  }
+  el("cal").innerHTML=html;
+}
+
+function renderDictionary(){
+  const es=state.dictionary.Entries||[];
+  el("dictChips").innerHTML = es.length? es.map((e,idx)=>
+    `<span class="chip">${esc(e.Word)}<button data-di="${idx}">&times;</button></span>`).join("")
+    : `<span class="muted" style="font-size:13px">No words yet. Add names and jargon below.</span>`;
+  el("dictChips").querySelectorAll("[data-di]").forEach(b=>b.onclick=()=>{
+    state.dictionary.Entries.splice(+b.dataset.di,1); saveDict(); renderDictionary();
+  });
+}
+function addDictWord(){
+  const v=el("dictInput").value.trim(); if(!v)return;
+  state.dictionary.Entries.push({Word:v,SoundsLike:[]}); el("dictInput").value="";
+  saveDict(); renderDictionary();
+}
+
+function renderSnippets(){
+  const it=state.snippets.Items||[];
+  el("snipList").innerHTML = it.length? it.map((s,idx)=>
+    `<div class="rowitem"><div class="txt"><b>${esc(s.Trigger)}</b><div class="muted" style="font-size:12.5px;margin-top:2px">${esc(s.Expansion)}</div></div><button class="x" data-si="${idx}">&times;</button></div>`).join("")
+    : `<div class="empty">No snippets yet.</div>`;
+  el("snipList").querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>{
+    state.snippets.Items.splice(+b.dataset.si,1); saveSnips(); renderSnippets();
+  });
+}
+function addSnippet(){
+  const t=el("snipTrigger").value.trim(), e=el("snipExp").value.trim(); if(!t||!e)return;
+  state.snippets.Items.push({Trigger:t,Expansion:e});
+  el("snipTrigger").value="";el("snipExp").value=""; saveSnips(); renderSnippets();
+}
+
+const STYLE_TOGGLES=[
+  ["TrailingSpace","Add a space after each dictation","Keeps back-to-back dictations from running together."],
+  ["RemoveFillers","Remove filler words","Strips out um and uh automatically."],
+  ["Paste","Paste instead of type","Fastest in most apps. Terminals always type; turn this off to type everywhere."],
+];
+const THEMES=[["light","Light"],["darknavy","Dark navy"],["graphite","Graphite"],["indigoglass","Indigo glass"],["lavender","Lavender"]];
+function renderStyle(){
+  el("styleCard").innerHTML=STYLE_TOGGLES.map(([k,t,d])=>
+    `<div class="toggle"><div class="tl"><b>${t}</b><p>${d}</p></div><button class="sw ${state.settings[k]?'on':''}" data-sk="${k}"></button></div>`).join("");
+  el("styleCard").querySelectorAll("[data-sk]").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.sk; state.settings[k]=!state.settings[k]; b.classList.toggle("on",state.settings[k]); saveSettings();
+  });
+  el("themeRow").innerHTML=THEMES.map(([k,l])=>
+    `<button class="btn ${state.settings.Theme===k?'':'ghost'} small" data-th="${k}">${l}</button>`).join("");
+  el("themeRow").querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{
+    state.settings.Theme=b.dataset.th; saveSettings(); renderStyle();
+  });
+}
+
+function renderTransforms(){
+  const s=state.settings;
+  el("polishChip").textContent=`${s.TransformModifier} + ${s.TransformKey}`;
+  el("aiCard").innerHTML=`
+    <div class="toggle" style="border:none;padding:0 0 14px">
+      <div class="tl"><b>Provider</b><p>Where Polish sends your text. Ollama runs locally and is free.</p></div>
+      <select class="f" id="aiProv" style="width:180px">
+        ${["none","ollama","anthropic","openai"].map(p=>`<option value="${p}" ${s.AiProvider===p?"selected":""}>${p}</option>`).join("")}
+      </select>
+    </div>
+    <div class="addrow" style="margin:0 0 10px"><input class="f" id="aiModel" placeholder="Model" value="${esc(s.AiModel)}"></div>
+    <div class="addrow" style="margin:0"><input class="f" id="aiKey" placeholder="API key (only for cloud providers)" value="${esc(s.AiApiKey)}"></div>`;
+  el("aiProv").onchange=e=>{state.settings.AiProvider=e.target.value;saveSettings();};
+  el("aiModel").onchange=e=>{state.settings.AiModel=e.target.value.trim();saveSettings();};
+  el("aiKey").onchange=e=>{state.settings.AiApiKey=e.target.value.trim();saveSettings();};
+}
+
+let curNote=null;
+function renderNotes(){
+  const ns=state.scratchpad.Notes||[];
+  el("noteList").innerHTML=ns.length?ns.map((n,idx)=>
+    `<div class="noteitem" data-ni="${idx}"><div class="nc"><b>${esc(n.Title||"Untitled")}</b><p>${esc((n.Body||"").slice(0,60)||"No text")}</p></div><button class="ndel" data-nd="${idx}" title="Delete note">&times;</button></div>`).join("")
+    :`<div class="empty" style="padding:24px">No notes</div>`;
+  el("noteList").querySelectorAll(".nc").forEach(c=>c.onclick=()=>openNote(+c.parentElement.dataset.ni));
+  el("noteList").querySelectorAll("[data-nd]").forEach(b=>b.onclick=e=>{e.stopPropagation();deleteNote(+b.dataset.nd);});
+  if(curNote===null && ns.length) openNote(0);
+  if(!ns.length){ el("noteTitle").value=""; el("noteBody").value=""; }
+}
+function deleteNote(idx){
+  state.scratchpad.Notes.splice(idx,1);
+  curNote=null;
+  saveScratch();
+  renderNotes();
+}
+function deleteCurrentNote(){ if(curNote!==null) deleteNote(curNote); }
+function openNote(idx){
+  curNote=idx; const n=state.scratchpad.Notes[idx];
+  el("noteTitle").value=n.Title||""; el("noteBody").value=n.Body||"";
+}
+function newNote(){
+  state.scratchpad.Notes.unshift({Id:String(Date.now()),Title:"",Body:"",Updated:new Date().toISOString()});
+  curNote=0; saveScratch(); renderNotes(); openNote(0); el("noteTitle").focus();
+}
+function touchNote(){
+  if(curNote===null){newNote();}
+  const n=state.scratchpad.Notes[curNote]; if(!n)return;
+  n.Title=el("noteTitle").value; n.Body=el("noteBody").value; n.Updated=new Date().toISOString();
+  saveScratch();
+  const item=el("noteList").children[curNote];
+  if(item){item.querySelector("b").textContent=n.Title||"Untitled";item.querySelector("p").textContent=(n.Body||"").slice(0,60)||"No text";}
+}
+
+function saveDict(){flow&&flow.SaveDictionary(JSON.stringify({Entries:state.dictionary.Entries}));}
+function saveSnips(){flow&&flow.SaveSnippets(JSON.stringify({Items:state.snippets.Items}));}
+function saveSettings(){flow&&flow.SaveSettings(JSON.stringify(state.settings));}
+function saveScratch(){flow&&flow.SaveScratchpad(JSON.stringify({Notes:state.scratchpad.Notes}));}
+
+function normalizeShapes(){
+  state.dictionary=state.dictionary||{Entries:[]}; state.dictionary.Entries=state.dictionary.Entries||[];
+  state.snippets=state.snippets||{Items:[]}; state.snippets.Items=state.snippets.Items||[];
+  state.insights=state.insights||{}; state.history=state.history||{Items:[]}; state.history.Items=state.history.Items||[];
+  state.scratchpad=state.scratchpad||{Notes:[]}; state.scratchpad.Notes=state.scratchpad.Notes||[];
+}
+async function reloadFromBridge(){
+  if(flow){
+    try{ const d=JSON.parse(await flow.GetData());
+      for(const k of ["settings","dictionary","snippets","insights","history","scratchpad"]) if(d[k]) state[k]=d[k];
+    }catch(e){}
+  }
+  normalizeShapes();
+}
+function renderAll(){ renderHome();renderInsights();renderDictionary();renderSnippets();renderStyle();renderTransforms();renderNotes(); }
+
+// Called from C# when the quick-thought hotkey fires: refresh and jump to the note.
+window.flowGoScratch = async function(){ curNote=null; await reloadFromBridge(); renderAll(); go("scratchpad"); };
+
+async function boot(){
+  buildNav();
+  await reloadFromBridge();
+  renderAll();
+  go("home");
+
+  el("dictAdd").onclick=addDictWord;
+  el("dictInput").addEventListener("keydown",e=>{if(e.key==="Enter")addDictWord();});
+  el("snipAdd").onclick=addSnippet;
+  el("newNote").onclick=newNote;
+  el("delNote").onclick=deleteCurrentNote;
+  el("noteTitle").addEventListener("input",touchNote);
+  el("noteBody").addEventListener("input",touchNote);
+  el("helpBtn").onclick=()=>go("style");
+
+  document.querySelectorAll(".rz").forEach(elm=>
+    elm.addEventListener("mousedown",ev=>{ ev.preventDefault(); flow&&flow.ResizeWindow(parseInt(elm.dataset.e)); }));
+}
+
+const tb=el("titlebar");
+tb.addEventListener("mousedown",e=>{if(e.button===0 && !e.target.closest(".winbtn")) flow&&flow.DragMove();});
+tb.addEventListener("dblclick",e=>{if(!e.target.closest(".winbtn")) flow&&flow.ToggleMaximize();});
+el("btnMin").onclick=()=>flow&&flow.Minimize();
+el("btnMax").onclick=()=>flow&&flow.ToggleMaximize();
+el("btnClose").onclick=()=>flow&&flow.CloseWindow();
+
+boot();
+</script>
+</body>
+</html>

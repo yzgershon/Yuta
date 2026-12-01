@@ -28,6 +28,10 @@ Yuta is available as a portable Windows 11 app for **x64 and ARM64**. The source
 
 **Yuta 0.3.0** adds a shorter, 400 × 144 music player and the connected [Darch workspace](docs/darch.md), adapted to the notch with Darch's original interface and configurable sections. Connect your Darch account from Yuta Settings. See the [changelog](CHANGELOG.md) for details.
 
+## Next-generation preview
+
+The new [Yuta Next source](next/README.md) brings Home, Darch and combined Media/lyrics into a smaller three-tab shell, with a companion, Flow dictation, agent updates and responsive light. It is under active verification; the published downloads below remain the released app.
+
 ## Download
 
 | Your computer | Yuta 0.3.0 |

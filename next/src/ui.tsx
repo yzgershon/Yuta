@@ -1,0 +1,111 @@
+import {darchClock} from './darch-clock';
+import {ToolsMenu} from './tools-menu';
+import {connectAudioStream} from './live-audio';
+import {CompactSpectrum} from './spectrum';
+import {SensoryHalo} from './sensory';
+import {DarchPanel} from './darch';
+import {AgentBadge,AgentPreview,AgentCompletion} from './agents';
+import {QuickLaunch} from './quick-apps';
+import {MorphSurface,DownloadButton,ClosedIndicator,PrivacyDots} from './activity';
+import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
+import {motion,useReducedMotion} from 'framer-motion';
+import type {AppState,Command,Tab} from './contract';
+import {bridge,emptyState,isPreview,act} from './bridge';
+import {I,IconButton,ClockTime,WeatherIcon,BatteryRing} from './components';
+import {Panel} from './panels';
+import {ListeningRoom} from './media/ListeningRoom';
+import {Settings,tabNames} from './settings';
+import {BackgroundEffect} from './effects';
+import {FlowSurface} from './flow';
+import {DetachedWidget} from './widgets';
+import {EdgeLight,PrivacyCloak} from './screen-overlays';
+import {NotificationSurface} from './notifications';
+import {SystemHud,BarSurface} from './shell';
+const dimensions:Record<Tab,[number,number]>={darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
+function Clock({state,now}:{state:AppState;now:Date}){const s=state.settings;const time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:s.clockFormat==='12'}).split(' ');return <div className="closed-clock" style={{fontSize:s.clockSize==='small'?13:s.clockSize==='large'?16:14.5,fontWeight:s.clockWeight}}>{s.clockDate!=='off'&&<span className="closed-date">{s.clockDate==='day'?now.toLocaleDateString([],{weekday:'short'}):s.clockDate==='both'?now.toLocaleDateString([],{weekday:'short',day:'numeric'}):now.toLocaleDateString([],{month:'short',day:'numeric'})}</span>}<b>{time[0]}</b>{time[1]&&<small>{time[1]}</small>}</div>;}
+export function App(){
+ const [state,setState]=useState<AppState>(emptyState);const [tab,setTab]=useState<Tab>('home');const [open,setOpen]=useState(isPreview);const [manualSlim,setSlim]=useState(false);const [avoiding,setAvoiding]=useState(false);const slim=manualSlim||avoiding&&!open;const [notice,setNotice]=useState('');const [now,setNow]=useState(new Date());const [idle,setIdle]=useState(false);const [previewSettings,setPreviewSettings]=useState(false);const [previewFullscreen,setPreviewFullscreen]=useState(false);const [viewportWidth,setViewportWidth]=useState(window.innerWidth);const [viewportHeight,setViewportHeight]=useState(window.innerHeight);const [visible,setVisible]=useState(true);
+ const darchSeconds=darchClock(state.darch,now.getTime());
+ const timerSeconds=darchSeconds??(state.timer.running?state.timer.remaining:null);
+ const flowActive=!!state.flow&&['listening','processing','complete','cancelled','error'].includes(state.flow.phase);
+ const agentRequest=state.agents?.requests.find(r=>r.expires>now.getTime());
+ const agentDone=state.agentCompletion&&state.agentCompletion.expires>now.getTime()?state.agentCompletion:null;
+ const [requestPreviewUntil,setRequestPreviewUntil]=useState(0);
+ useEffect(()=>{setRequestPreviewUntil(agentRequest?Date.now()+5000:0);},[agentRequest?.id]);
+ const requestPeeking=!!agentRequest&&requestPreviewUntil>now.getTime();
+ const agentActive=visible&&!slim&&!open&&!flowActive&&!!(requestPeeking||agentDone);
+ const hudActive=!!state.hud&&state.hud.expires>now.getTime()&&!open&&!flowActive&&!agentActive;
+ const notificationActive=!open&&!flowActive&&!agentActive&&!hudActive&&!!state.notification&&state.notification.expires>now.getTime();
+ const morphActive=!notificationActive&&!open&&!flowActive&&!agentActive&&!hudActive&&!!state.morph&&state.morph.expires>now.getTime();
+ const displayOpen=open&&!flowActive&&!agentActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive;
+ const nativeDialog=useRef(false);const darchDialog=useRef(false);const [darchMounted,setDarchMounted]=useState(false);useEffect(()=>{if(tab==='darch')setDarchMounted(true);},[tab]);
+ const hoverTimer=useRef<ReturnType<typeof setTimeout>>();const hoverPoint=useRef({x:0,y:0});
+ const wheelAt=useRef(0);const wheelSum=useRef(0);const wheelHudAt=useRef(0);const draggedTab=useRef<Tab|null>(null);
+ const islandRef=useRef<HTMLDivElement>(null);const closeTimer=useRef<ReturnType<typeof setTimeout>>();const idleTimer=useRef<ReturnType<typeof setTimeout>>();const reduced=useReducedMotion();const route=location.hash;const settingsRoute=route==='#settings'||previewSettings;const fullscreen=route==='#fullscreen'||previewFullscreen;
+ const run=useCallback(async(name:Command,args?:unknown)=>{try{const result=await act(name,args);return result;}catch(e){setNotice((e as Error).message);throw e;}},[]);
+ // Button handlers may intentionally discard promises. Display their errors here without console noise.
+ useEffect(()=>{const reject=(event:PromiseRejectionEvent)=>{event.preventDefault();setNotice(event.reason?.message||'The action could not be completed');};window.addEventListener('unhandledrejection',reject);return()=>window.removeEventListener('unhandledrejection',reject);},[]);
+ const collapse=useCallback(()=>{if(nativeDialog.current||darchDialog.current&&tab==='darch'||state.settings.keepOpen||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||''))return;setOpen(false);},[state.settings.keepOpen,tab]);
+ useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
+ useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive){if(!state.settings.lastTab)setTab('home');clearTimeout(closeTimer.current);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){setTab(e.value as Tab);setOpen(true);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse')setOpen(false);if(e.type==='collapse'&&!flowActive)collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,state.settings.lastTab,flowActive,agentActive]);
+ useEffect(()=>{const i=setInterval(()=>setNow(new Date()),500);return()=>clearInterval(i);},[]);
+ useEffect(()=>{const resize=()=>{setViewportWidth(window.innerWidth);setViewportHeight(window.innerHeight);};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
+ useEffect(()=>{if(!notice)return;const i=setTimeout(()=>setNotice(''),4500);return()=>clearTimeout(i);},[notice]);
+ useEffect(()=>{clearTimeout(idleTimer.current);setIdle(false);if(!open&&!state.media?.playing&&!state.timer.running)idleTimer.current=setTimeout(()=>setIdle(true),15000);return()=>clearTimeout(idleTimer.current);},[open,state.media?.playing,state.timer.running]);
+ const tabs=state.settings.tabOrder.filter(t=>!state.settings.hiddenTabs.includes(t));
+ useEffect(()=>{if(!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
+ const lean=tabs.length<=4;
+ const select=(t:Tab)=>{setTab(t);setOpen(true);setSlim(false);void run('settings.update',{activeTab:t});};
+ const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&['home','media','teleprompter'].includes(tab)||state.settings.theme!=='none');
+ useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
+ const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
+ const sideHeights:Partial<Record<Tab,number>>={home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
+ const width=side?400:dimensions[tab][0];
+ const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
+ const height=Math.min(side?(sideHeights[tab]||480):dimensions[tab][1],viewportHeight/scale-16);
+ const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?'rgba(28,28,32,.82)':'rgba(9,9,11,.985)';
+ const radius=slim?14:s.shape==='pill'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?28:100):s.corner==='rounded'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?38:20):(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?18:8);
+ const baseWidth=Math.max(s.notchLength||0,timerSeconds!==null?200:s.clockFormat==='12'?195:170)+(s.clockDate==='both'?44:s.clockDate==='date'?16:0)+(s.clockSize==='large'?8:0)+(s.closedIndicator==='task'?110:s.closedIndicator==='cpu'||s.closedIndicator==='memory'?25:0)+(s.shelfCount!==false&&state.shelf.length?32:0)+(state.downloads?.items.some(d=>d.status==='active')?28:0)+(s.batteryPercent?64:0)+(state.recording?.status==='recording'?62:0)+(state.media?.playing&&s.musicVisualizer?30:0);
+ const canShrink=idle&&!s.notchLength&&s.notchThickness===40;
+ const barW=side?Math.max(120,s.barThickness):Math.min(viewportWidth/scale,Math.max(420,viewportWidth/scale*s.barLength/100));
+ const barH=side?Math.min(viewportHeight/scale,Math.max(240,viewportHeight/scale*s.barLength/100)):Math.min(120,s.barThickness);
+ const morphWidth=side?(state.morph?.kind==='music'?160:150):state.morph?.kind==='music'?460:state.morph?.kind==='power'?300:state.morph?.kind==='downloadDone'?400:state.morph?.kind==='batteryCritical'?340:320;
+ const morphHeight=side?(state.morph?.kind==='music'?250:170):state.morph?.kind==='music'?76:state.morph?.kind==='power'?52:60;
+ const actualW=agentActive?(side?350:requestPeeking?420:580):notificationActive?(side?180:420):morphActive?morphWidth:flowActive?356:hudActive?(side?180:300):slim?(side?8:baseWidth):bar?(side?barW+(displayOpen?width:0):Math.max(barW,displayOpen?width:0)):displayOpen?width:side?(s.shape==='pill'?44:42):baseWidth;
+ const actualH=agentActive?(side?150:requestPeeking?76:110):notificationActive?(side?150:72):morphActive?morphHeight:flowActive?132:hudActive?(side?100:54):slim?(side?120:4):bar?(side?Math.max(barH,displayOpen?height:0):barH+(displayOpen?height:0)):displayOpen?height:side?(canShrink?130:Math.max(180,s.notchLength)):s.shape==='pill'?(canShrink?36:s.notchThickness+4):(canShrink?28:s.notchThickness);
+ const clampedAnchor=side?Math.max(actualH*scale/2,Math.min(viewportHeight-actualH*scale/2,state.layout?.anchor??viewportHeight/2)):Math.max(actualW*scale/2,Math.min(viewportWidth-actualW*scale/2,state.layout?.anchor??viewportWidth/2));
+ const gap=s.shape==='pill'?s.pillGap:0;
+ const positionStyle:React.CSSProperties=side?{top:clampedAnchor,left:s.position==='left'?gap:'auto',right:s.position==='right'?gap:'auto',transform:`translateY(-50%) scale(${scale})`,transformOrigin:s.position==='left'?'left center':'right center'}:{top:gap,left:clampedAnchor,transform:`translateX(-50%) scale(${scale})`,transformOrigin:'top center'};
+ const corners=s.shape==='pill'?{borderRadius:radius}:side?{borderTopLeftRadius:s.position==='left'?0:radius,borderBottomLeftRadius:s.position==='left'?0:radius,borderTopRightRadius:s.position==='right'?0:radius,borderBottomRightRadius:s.position==='right'?0:radius}:{borderTopLeftRadius:0,borderTopRightRadius:0,borderBottomLeftRadius:radius,borderBottomRightRadius:radius};
+
+ useLayoutEffect(()=>{if(settingsRoute||fullscreen)return;const element=islandRef.current;if(!element)return;const report=()=>{const r=element.getBoundingClientRect();void bridge.command('ui.bounds',{x:r.x-(s.shape==='notch'&&!side?14*scale:0),y:r.y,width:r.width+(s.shape==='notch'&&!side?28*scale:0),height:r.height});};const observer=new ResizeObserver(report);observer.observe(element);report();const interval=setInterval(report,100);return()=>{observer.disconnect();clearInterval(interval);};},[open,tab,s.shape,scale,settingsRoute,fullscreen,actualW,actualH]);
+ const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive)?material:s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
+ const openAgents=()=>select('agents');
+ const settingsButton=()=>{if(isPreview)setPreviewSettings(true);else void run('window.settings');};
+ if(route.startsWith('#widget/'))return <div style={style}><DetachedWidget initialView={route.slice(8)} state={state} run={run}/>{notice&&<div className="toast" role="status">{notice}</div>}</div>;
+ if(route==='#edge-light')return <EdgeLight state={state}/>;
+ if(route==='#privacy')return <PrivacyCloak run={run}/>;
+ if(settingsRoute)return <div className="settings-page" style={style}><Settings state={state} run={run} close={()=>{if(isPreview)setPreviewSettings(false);else void run('window.closeSettings');}}/>{notice&&<div className="toast">{notice}</div>}</div>;
+ if(fullscreen)return <><ListeningRoom state={state} run={run} fullscreen/>{notice&&<div className="toast">{notice}</div>}</>;
+ return <div className={`stage ${isPreview?'preview':''}`} style={style}>
+ {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
+ <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
+ <motion.div ref={islandRef} className={`island ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${slim?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={reduced||(state.performanceProfile||s.performance)==='saver'||slim?{duration:0}:morphActive?{duration:s.morphAnimation==='off'?0:s.morphSpeed==='fast'?.18:s.morphSpeed==='slow'?.42:.28,ease:[.22,1,.36,1]}:{type:'spring',stiffness:300,damping:28,mass:.75,restDelta:.001}} style={{pointerEvents:visible||flowActive?'auto':'none'}}
+ onWheel={e=>{if(displayOpen||flowActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}
+
+ onMouseEnter={e=>{clearTimeout(closeTimer.current);setIdle(false);void bridge.command('ui.interactive',{value:true});hoverPoint.current={x:e.clientX,y:e.clientY};if(isPreview&&s.hover&&!slim&&!flowActive&&!agentActive&&visible)hoverTimer.current=setTimeout(()=>setOpen(true),Number(s.hoverDelay)||450);}}
+ onMouseMove={e=>{if(!isPreview||open||!s.hover)return;if(Math.hypot(e.clientX-hoverPoint.current.x,e.clientY-hoverPoint.current.y)>6){hoverPoint.current={x:e.clientX,y:e.clientY};clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(()=>setOpen(true),Number(s.hoverDelay)||450);}}}
+ onMouseLeave={()=>{clearTimeout(hoverTimer.current);if(!flowActive)closeTimer.current=setTimeout(collapse,bar?460:220);void bridge.command('ui.interactive',{value:false});}}
+ onContextMenu={e=>{e.preventDefault();void bridge.command('ui.contextMenu');}}
+ onDoubleClick={e=>{if((e.target as HTMLElement).closest('button:not(.closed-body),input,textarea'))return;setSlim(!slim);setOpen(false);}}
+ >
+ <SensoryHalo state={state} kind={!visible?'none':flowActive?(state.flow?.phase==='error'?'error':state.flow?.phase==='complete'?'complete':'voice'):agentActive&&requestPeeking?'attention':agentActive&&agentDone?'complete':hudActive?'system':notificationActive?'attention':morphActive?(state.morph?.kind==='power'?'power':'complete'):!open&&state.media?.playing?'media':'none'}/>
+ <div className="island-clip">
+ {(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
+ {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
+ {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${lean?'lean-header':''}`}>{lean&&<div className="header-brand">{['home','darch','media'].includes(tab)?<>Yuta<span className="brand-dot"/></>:<><IconButton name="left" label="Back to Home" onClick={()=>select('home')}/><span>{tabNames[tab]}</span></>}</div>}<nav className="notch-tabs" role="tablist" aria-label="Notch panels" onWheel={e=>{e.stopPropagation();wheelSum.current+=e.deltaY;if(Math.abs(wheelSum.current)<40||Date.now()-wheelAt.current<180)return;const direction=wheelSum.current>0?1:-1;wheelSum.current=0;wheelAt.current=Date.now();const index=tabs.indexOf(tab);select(tabs[(index+direction+tabs.length)%tabs.length]);}}>{tabs.map(t=><button type="button" role="tab" aria-selected={t===tab} aria-label={tabNames[t]} title={tabNames[t]} className={tab===t?'active':''} key={t} draggable onDragStart={()=>{draggedTab.current=t;}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=draggedTab.current;if(from&&from!==t){const order=s.tabOrder.filter(k=>k!==from);order.splice(order.indexOf(t),0,from);void run('settings.update',{tabOrder:order});}draggedTab.current=null;}} onClick={()=>select(t)}><I name={t}/>{lean&&<span>{tabNames[t]==='Now playing'?'Media':tabNames[t]}</span>}</button>)}</nav><div className="header-status"><PrivacyDots state={state}/>{!lean&&<DownloadButton state={state} run={run}/>}<AgentBadge state={state} open={openAgents}/>{!lean&&<QuickLaunch state={state} run={run}/>}<ToolsMenu active={tab} state={state} run={run} select={select}/>{!lean&&<IconButton name="max" label="Detach current view" onClick={()=>void run('widget.open',{view:tab==='home'?'now':['media','focus','stats','agents','teleprompter'].includes(tab)?tab:'now'})}/>}
+{!lean&&state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}{!lean&&state.stats?.battery!=null&&<span className="battery-short">{Math.round(state.stats.battery)}%<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}{!lean&&<IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>}<IconButton name="settings" label="Settings" onClick={settingsButton}/>{!lean&&<IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>}</div></header><main className="panel-body" role="tabpanel" aria-label={tabNames[tab]} key={tab}><Panel state={state} run={run} select={select} tab={tab}/></main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={()=>{setOpen(true);setSlim(false);if(!s.lastTab)setTab('home');}}>{!slim&&<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>}</button>}
+ {darchMounted&&<div className="darch-host" style={{width:dimensions.darch[0]-32,height:dimensions.darch[1]-62,visibility:displayOpen&&tab==='darch'?'visible':'hidden',pointerEvents:displayOpen&&tab==='darch'?'auto':'none'}} aria-hidden={!displayOpen||tab!=='darch'}><DarchPanel state={state} run={run} active={displayOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></div>}
+ </div></motion.div></div>{notice&&<div className="toast" role="status">{notice}</div>}
+ </div>;
+}

@@ -1,0 +1,1 @@
+const{contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('capture',{config:()=>ipcRenderer.invoke('capture:config'),chunk:bytes=>ipcRenderer.invoke('capture:chunk',new Uint8Array(bytes)),status:data=>ipcRenderer.invoke('capture:status',data),region:rect=>ipcRenderer.invoke('capture:region',rect),onStop:fn=>ipcRenderer.on('capture:stop',fn)});
