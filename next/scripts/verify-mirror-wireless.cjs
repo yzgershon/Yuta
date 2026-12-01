@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const {StateStore} = require('../desktop/state.cjs');
+const {wirelessAddress} = require('../desktop/mirror-wireless.cjs');
 
 const root = path.resolve(__dirname, '..');
 const option = (name, fallback) => {
@@ -26,7 +27,7 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
 (async () => {
   assert.ok(fs.existsSync(path.join(dist, 'index.html')), 'Build the renderer first');
   fs.mkdirSync(out, {recursive: true});
-  const report = {at: new Date().toISOString(), evidence: 'Headless built renderer, fake native bridge and fake codes; no phone or OS/profile changes', checks: [], screenshots: [], errors: []};
+  const report = {at: new Date().toISOString(), evidence: 'Headless built renderer, real native endpoint validator, fake command transport and codes; no phone or OS/profile changes', checks: [], screenshots: [], errors: []};
   const check = (condition, label, detail) => {
     report.checks.push({label, passed: !!condition, ...(detail === undefined ? {} : {detail})});
     assert.ok(condition, label + (detail === undefined ? '' : ': ' + JSON.stringify(detail)));
@@ -45,7 +46,10 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
   const browser = await chromium.launch({channel: 'msedge', headless: true});
   const calls = (page, name) => page.evaluate(value => window.__calls.filter(call => call.name === value), name);
   const publish = (page, changes) => page.evaluate(value => window.__publish(value), changes);
-  const finish = (page, name, ok = true, error = '') => page.evaluate(value => window.__finish(value), {name, ok, error});
+  const finish = async (page, name, ok = true, error = '') => {
+    await page.waitForFunction(value => window.__pending(value), name, {timeout: 3000});
+    await page.evaluate(value => window.__finish(value), {name, ok, error});
+  };
   const shot = async (page, name) => {
     await page.waitForTimeout(350);
     await page.screenshot({path: path.join(out, name + '.png')});
@@ -54,6 +58,7 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
   const open = async ({settings = {}, viewport = {width: 1000, height: 750}, route = '/', mirror = {}, reducedMotion = 'no-preference'} = {}) => {
     const context = await browser.newContext({viewport, deviceScaleFactor: 1.5, reducedMotion});
     const page = await context.newPage();
+    await page.exposeFunction('__validateWirelessEndpoint', address => wirelessAddress(address));
     page.on('pageerror', error => report.errors.push(error.message));
     const initial = new StateStore(path.join(out, 'unused')).data;
     initial.settings = {...initial.settings, keepOpen: true, theme: 'none', ...settings};
@@ -68,6 +73,7 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
       };
       window.__ui = event => events.forEach(fn => fn(event));
       window.__state = () => structuredClone(state);
+      window.__pending = name => pending.has(name);
       window.__finish = ({name, ok, error}) => {
         const request = pending.get(name);
         if (!request) throw new Error('No pending fake request: ' + name);
@@ -88,8 +94,11 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
           if (name === 'mirror.open') window.__ui({type: 'openMirror'});
           if (name === 'settings.update') window.__publish({settings: args});
           if (name === 'mirror.pair' || name === 'mirror.connect') {
-            window.__publish({mirror: {wireless: {phase: name === 'mirror.pair' ? 'pairing' : 'connecting', address: args.address, error: ''}}});
-            return new Promise(resolve => pending.set(name, {resolve, address: args.address, cancelled: false}));
+            let address;
+            try {address = await window.__validateWirelessEndpoint(args.address);}
+            catch (error) {return {ok: false, error: error.message};}
+            window.__publish({mirror: {wireless: {phase: name === 'mirror.pair' ? 'pairing' : 'connecting', address, error: ''}}});
+            return new Promise(resolve => pending.set(name, {resolve, address, cancelled: false}));
           }
           if (name === 'mirror.cancel') {
             pending.forEach(request => {request.cancelled = true;});
@@ -135,6 +144,50 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
   };
 
   try {
+    // Address corrections must remove obsolete feedback in either setup step.
+    {
+      const {page, context} = await open();
+      await enterWifi(page);
+      await page.getByLabel('Pairing address', {exact: true}).fill('100.78.23.41');
+      await page.getByRole('button', {name: 'Pair phone', exact: true}).click();
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 1, 'Pairing address without port has inline validation');
+      await page.getByLabel('Pairing address', {exact: true}).fill('100.78.23.41:37125');
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 0, 'Editing pairing address clears obsolete local validation');
+      await publish(page, {mirror: {wireless: {phase: 'error', address: '100.78.23.41:37125', error: 'Use the phone’s private Wi-Fi address on your local network.'}}});
+      await page.locator('.mirror-wireless .mirror-error').waitFor();
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 1, 'Native rejection is visible before correction');
+      await page.getByRole('button', {name: 'Already paired', exact: true}).click();
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 0, 'Changing setup mode clears the previous operation’s native error');
+      await page.getByLabel('Connection address', {exact: true}).fill('100.78.23.41');
+      await page.getByRole('button', {name: 'Connect phone', exact: true}).click();
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 1, 'Connection address without port has inline validation');
+      await page.getByLabel('Connection address', {exact: true}).fill('100.78.23.41:42017');
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 0, 'Editing connection address clears obsolete validation and native feedback');
+      await page.getByRole('button', {name: 'New phone', exact: true}).click();
+      await page.getByLabel('Pairing address', {exact: true}).fill('\u200e１００．７８．２３．４１\u00a0：\u00a0３７１２５\u200f');
+      await page.getByLabel('Six-digit pairing code', {exact: true}).fill(fakeCode);
+      await page.getByRole('button', {name: 'Pair phone', exact: true}).click();
+      check((await calls(page, 'mirror.pair')).at(-1)?.args.address === '100.78.23.41:37125', 'Copied shared-range pairing address is normalized before submission');
+      await finish(page, 'mirror.pair', false, 'The wireless connection timed out. Check the address and port.');
+      const networkError = await page.locator('.mirror-wireless .mirror-error').innerText();
+      check(!networkError.includes('fresh code') && networkError.includes('same network'), 'Network failure gives network guidance, not an instruction to replace the pairing code');
+      await shot(page, 'shared-range-pair-network-error');
+      await page.getByLabel('Pairing address', {exact: true}).fill('100.78.23.42:37125');
+      check(await page.locator('.mirror-wireless .mirror-error').count() === 0, 'Editing after native failure clears both local and published copies of the error');
+      await page.getByLabel('Six-digit pairing code', {exact: true}).fill(fakeCode);
+      await page.getByRole('button', {name: 'Pair phone', exact: true}).click();
+      await finish(page, 'mirror.pair');
+      await page.getByLabel('Connection address', {exact: true}).fill(' 100.78.23.42 \u2236\n 42017 ');
+      await page.getByRole('button', {name: 'Connect phone', exact: true}).click();
+      check((await calls(page, 'mirror.connect')).at(-1)?.args.address === '100.78.23.42:42017', 'Copied shared-range connection address is normalized independently');
+      await finish(page, 'mirror.connect', false, 'Connection refused. Check the current connection port.');
+      check((await page.locator('.mirror-wireless .mirror-error').innerText()).includes('main Wireless debugging screen'), 'Connect failure points to the connection screen');
+      await page.getByRole('button', {name: 'Connect phone', exact: true}).click();
+      await finish(page, 'mirror.connect');
+      await page.locator('.mirror-wireless').waitFor({state: 'detached'});
+      check((await calls(page, 'mirror.start')).length === 0, 'Shared-range simulated connection still waits for explicit Mirror');
+      await context.close();
+    }
     {
       const {page, context} = await open();
       check((await calls(page, 'mirror.pair')).length === 0 && (await calls(page, 'mirror.connect')).length === 0, 'Opening Phone does not pair or connect automatically');

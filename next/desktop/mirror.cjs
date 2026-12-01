@@ -4,7 +4,7 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { MirrorNative } = require('./mirror-native.cjs');
-const { wirelessAddress, isWirelessAddress, wirelessCommand } = require('./mirror-wireless.cjs');
+const { wirelessAddress, isWirelessAddress, wirelessCommand, wirelessFailure, wirelessErrorMessage } = require('./mirror-wireless.cjs');
 
 // Never choose an implicit default device. Wi-Fi devices must have an explicit
 // numeric local endpoint, and wireless connection actions are always user-led.
@@ -106,10 +106,10 @@ class AndroidMirror {
       if (canceled()) return this.snapshot();
       const escapedAddress = address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (action === 'pair') {
-        if (!new RegExp(`Successfully paired to ${escapedAddress}(?:\\s|$)`, 'i').test(output)) throw new Error('Pairing was not accepted. Open “Pair device with pairing code” again and use the new code and port.');
+        if (!new RegExp(`Successfully paired to ${escapedAddress}(?:\\s|$)`, 'i').test(output)) throw wirelessFailure(output, action);
         return this.emit({ wireless: { phase: 'paired', address, error: '' } });
       }
-      if (action === 'connect' && !new RegExp(`^(?:already )?connected to ${escapedAddress}\\s*$`, 'mi').test(output)) throw new Error('Could not connect. Use the IP address and port on the main Wireless debugging screen, not the pairing port.');
+      if (action === 'connect' && !new RegExp(`^(?:already )?connected to ${escapedAddress}\\s*$`, 'mi').test(output)) throw wirelessFailure(output, action);
       // A candidate is visible only to this validation scan. Cancellation or
       // failed authorization must never widen the shared launch allowlist.
       const scanAddresses = action === 'connect' ? new Set([...this.allowedWireless, address]) : this.allowedWireless;
@@ -122,7 +122,7 @@ class AndroidMirror {
       }
       if (canceled()) return this.snapshot();
       const selected = devices.find(d => d.id === address);
-      if (action === 'connect' && selected?.status !== 'device') throw new Error(selected?.status === 'unauthorized' ? 'Pair this phone first, then connect using the main Wireless debugging address.' : 'The phone is not ready. Check that both devices are on the same Wi-Fi network and try its current address.');
+      if (action === 'connect' && selected?.status !== 'device') throw Object.assign(new Error('Phone not ready'), { wirelessReason: selected?.status === 'unauthorized' ? 'authentication' : 'offline' });
       if (action === 'disconnect' && selected?.status === 'device') throw new Error('The phone is still connected. Try disconnecting this address again.');
       if (action === 'connect') this.allowedWireless.add(address);
       if (action === 'disconnect') this.allowedWireless.delete(address);
@@ -132,7 +132,7 @@ class AndroidMirror {
       if (action === 'connect' && !previouslyAllowed && this.wirelessGeneration === sequence) this.allowedWireless.delete(address);
       // Never propagate command errors: they may include a pairing secret or
       // private diagnostics supplied by the external client.
-      if (!canceled()) this.emit({ wireless: { phase: 'error', address, error: error?.wirelessReason === 'missing' ? 'Install the Android mirror tools before connecting over Wi-Fi.' : error?.code === 'ETIMEDOUT' ? 'The connection timed out. Check the phone’s Wi-Fi address and keep Wireless debugging open.' : action === 'pair' ? 'Pairing failed. Check the six-digit code and pairing address shown on your phone.' : action === 'connect' ? 'Connection failed. Pair first, then use the IP address and port on the main Wireless debugging screen.' : 'Could not disconnect this phone. Refresh devices and try again.' } });
+      if (!canceled()) this.emit({ wireless: { phase: 'error', address, error: wirelessErrorMessage(error, action) } });
       return this.snapshot();
     } finally { code = undefined; if (this.wirelessOperation === operation) this.wirelessOperation = null; }
   }
