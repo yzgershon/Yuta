@@ -44,6 +44,8 @@ function installProbe(){
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.waitForSelector('.island');
   const header=()=>page.locator('.island-clip>.expanded-content .notch-header');
   const tab=name=>header().getByRole('tab',{name,exact:true});
+  // Real pointer click on a header tab. If something covers it, record that and switch through the native event so the run continues.
+  const press=async(name,label)=>{const ok=await tab(name).click({timeout:4000}).then(()=>true,()=>false);if(!ok){expect(false,'host',`${label}: ${name} tab is not clickable (covered)`);await page.evaluate(value=>window.__ui({type:'selectTab',value}),name.toLowerCase());}};
   const darch=()=>page.frames().find(f=>f.url().startsWith('https://darch-sepia.vercel.app/'));
   const waitReady=async()=>{await page.waitForFunction(()=>{const f=document.querySelector('.darch-host iframe');return f&&!document.querySelector('.darch-host .darch-loading');},null,{timeout:10000});};
   const docId=()=>darch().evaluate(()=>document.getElementById('doc').textContent);
@@ -64,7 +66,7 @@ function installProbe(){
    const covered=[],coveredBar=[];let tested=0;
    for(const button of [...head.querySelectorAll('button'),...(bar?bar.querySelectorAll('button'):[])]){const r=button.getBoundingClientRect();if(!r.width||!r.height||getComputedStyle(button).visibility!=='visible')continue;const x=r.left+r.width/2,y=r.top+r.height/2;if(x<g.clip.x||x>g.clip.r||y<g.clip.y||y>g.clip.b)continue;tested++;const top=document.elementFromPoint(x,y);if(top?.closest('.darch-host'))(bar?.contains(button)?coveredBar:covered).push(button.getAttribute('aria-label')||button.textContent.trim());}
    // Independent expectation from the shell's own constants: 16 px side/bottom inset, card starts at the header's bottom.
-   const side=!!clip.closest('.side-layout'),cw=content.offsetWidth,ch=content.offsetHeight,local=v=>parseFloat(host.style[v]);
+   const side=!!clip.closest('.side-layout'),cw=content.offsetWidth,ch=content.offsetHeight,hs=getComputedStyle(host),local=v=>+parseFloat(hs[v]).toFixed(2);
    const ccs=getComputedStyle(content),cl=(parseFloat(ccs.left)||0)+(ccs.transform==='none'?0:new DOMMatrix(ccs.transform).m41),ct=(parseFloat(ccs.top)||0)+(ccs.transform==='none'?0:new DOMMatrix(ccs.transform).m42);
    const formula={left:cl+16,top:ct+head.offsetHeight,width:cw-32,height:ch-head.offsetHeight-16};
    return {name,side,lean:head.classList.contains('lean-header'),bar:!!bar,scale:+g.scale.toFixed(4),delta:+g.delta.toFixed(2),visible:g.visible,ariaHidden:host.getAttribute('aria-hidden'),
@@ -97,10 +99,10 @@ function installProbe(){
   ];
   let settingsClicks=0;
   for(const [name,changes] of cases){
-   await tab('Home').click();await page.waitForFunction(()=>getComputedStyle(document.querySelector('.darch-host')).visibility==='hidden');
+   await press('Home',name);await page.waitForFunction(()=>getComputedStyle(document.querySelector('.darch-host')).visibility==='hidden');
    expect(await page.locator('.darch-host').getAttribute('aria-hidden')==='true','host',`${name}: hidden host is aria-hidden`);
    await page.evaluate(settings=>window.__fixture({settings}),{...base,...changes});await page.waitForTimeout(250);
-   await tab('Darch').click();await settle();
+   await press('Darch',name);await settle();
    const m=await check(name);
    if(name==='top-notch')expect(JSON.stringify(m.local)===JSON.stringify({left:16,top:46,width:728,height:304}),'host','top notch keeps the original Darch geometry 16,46 728x304');
    const clicked=await header().getByRole('button',{name:'Settings',exact:true}).click({timeout:4000}).then(()=>true,()=>false);if(clicked)settingsClicks++;
@@ -140,7 +142,7 @@ function installProbe(){
   const send=message=>darch().evaluate(message=>window.__send(message),message);
   const step=async(label,expectOpen,extra={})=>{const stillOpen=await attemptCollapse();report.dialog.push({label,expectOpen,stillOpen,...extra});expect(stillOpen===expectOpen,'dialog',`${label}: island ${expectOpen?'held open':'collapsed'}`);};
   await send({type:'dialog',open:true});await step('dialog open holds the island',true);
-  await tab('Home').click();await page.waitForTimeout(250);await tab('Darch').click();await settle();
+  await press('Home','dialog');await page.waitForTimeout(250);await press('Darch','dialog');await settle();
   await step('hold survives a tab switch',true,{draft:await draftText(),sameDocument:(await docId())===firstDoc});
   expect(await draftText()==='Retained draft: 1','dialog','tab switch keeps the unsaved draft');
   await send({type:'dialog',open:false});await step('dialog closed releases the hold',false);await reopen();
