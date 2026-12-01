@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0-preview.3 — 2026-12-01
+
+- New compact Home, original connected Darch workspace, and combined Media/lyrics. Occasional tools no longer crowd the default navigation.
+- Added the Yuta companion with Panda and Rika alternatives, a file pocket, transient Flow dictation, GatedSpace agent activity, and sensory feedback.
+- Fixed Darch embedded login by preserving trusted browser request-origin metadata in the desktop HTTPS handler. Verified the original workspace with a connected account in the installed app.
+- Updated Windows clipboard capture and paste for the current Electron API, resolved shortcut icon paths, and reconciled native mouse hit testing.
+- Published self-contained ARM64 and x64 portable previews with checksums. These use a separate profile and do not replace the previous stable release.
+- Phone Link supports local file transfer, not phone-screen control. Portable notification access, live voice/call quality, and physical-device coverage have limits documented in the release notes.
+
 ## 0.3.0 — 2026-10-26
 
 - Added the Darch workspace in place of Today, with every account-permitted section, local hide/reorder settings, Chrome sign-in, and a shared Focus countdown. The matching Darch API is deployed.
