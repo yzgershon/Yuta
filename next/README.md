@@ -2,9 +2,19 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is the **0.5 preview development tree**. The root application and its
-published downloads remain available while this replacement is verified.
-Source, portable candidates and the installed MSIX are separate versions.
+This is **0.5.0-preview.3**, available for Windows ARM64 and x64. The older stable
+application remains at the repository root. The preview uses its own profile.
+
+## Download
+
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/Yuta-0.5.0-preview.3-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/Yuta-0.5.0-preview.3-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.3) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/SHA256SUMS.txt).
+
+Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
+whole folder together. Electron and .NET are included. The portable preview is
+unsigned and has no automatic updater. Windows notification previews require
+an installed package identity; the portable ZIP cannot provide that access.
 
 ## Three places, fewer distractions
 

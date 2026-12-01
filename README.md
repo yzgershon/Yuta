@@ -30,9 +30,22 @@ Yuta is available as a portable Windows 11 app for **x64 and ARM64**. The source
 
 ## Next-generation preview
 
-The new [Yuta Next source](next/README.md) brings Home, Darch and combined Media/lyrics into a smaller three-tab shell, with a companion, Flow dictation, agent updates and responsive light. It is under active verification; the published downloads below remain the released app.
+The new [Yuta Next](next/README.md) brings Home, Darch and combined Media/lyrics into a smaller three-tab shell, with a companion, Flow dictation, agent updates and responsive light. **[0.5.0-preview.3 is available now](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.3).** The screenshots and feature tour farther down this page describe the older stable app.
 
 ## Download
+
+### New Yuta preview
+
+| Your computer | Yuta 0.5.0-preview.3 |
+| --- | --- |
+| Intel / AMD Windows PC | **[Download preview for Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/Yuta-0.5.0-preview.3-win-x64.zip)** |
+| Snapdragon / Windows on ARM | **[Download preview for Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/Yuta-0.5.0-preview.3-win-arm64.zip)** |
+
+Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the whole folder together. Electron and .NET are included; this preview does not need WebView2. These are unsigned portable builds without an automatic updater. Windows notification previews require a separately installed package identity and are unavailable in the portable build.
+
+The preview uses `%LOCALAPPDATA%\YutaNext`; connect Darch from Settings. See the [preview guide](next/README.md), [release notes and verification limits](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.3), and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.3/SHA256SUMS.txt).
+
+### Previous stable version
 
 | Your computer | Yuta 0.3.0 |
 | --- | --- |
