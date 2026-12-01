@@ -8,7 +8,7 @@ const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 async function files(dir){const out=[];for(const e of await fs.readdir(dir,{withFileTypes:true})){if(e.isSymbolicLink())throw new Error('Symlinks are not allowed in the release payload');const file=path.join(dir,e.name);if(e.isDirectory())out.push(...await files(file));else out.push(file);}return out;}
 async function main(){
  const {packager}=await import('@electron/packager');const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
- const version=process.env.YUTA_BUILD_VERSION||'0.5.0-preview.1';if(!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/.test(version))throw new Error('Invalid version');
+ const version=process.env.YUTA_BUILD_VERSION||pkg.version;if(!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/.test(version))throw new Error('Invalid version');
  const job=path.join(root,'artifacts/packages',`${version}-${arch}-${Date.now()}`),stage=path.join(job,'stage'),runtime=path.join(job,'native');await fs.mkdir(stage,{recursive:true});await fs.mkdir(runtime,{recursive:true});
  for(const folder of ['dist','desktop'])await fs.cp(path.join(root,folder),path.join(stage,folder),{recursive:true});
  for(const file of ['LICENSE','THIRD-PARTY-NOTICES.md'])await fs.copyFile(path.join(root,file),path.join(stage,file));

@@ -7,7 +7,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; c
 function appOriginHandler(directory,forward){
  const root=path.resolve(directory);
  return async request=>{
-  const url=new URL(request.url);if(url.origin!==APP_ORIGIN)return forward(request);
+  const url=new URL(request.url);if(url.origin!==APP_ORIGIN)return forward(remoteRequest(request));
   if(!['GET','HEAD'].includes(request.method)||url.username||url.password)return new Response(null,{status:405});
   let relative;try{relative=decodeURIComponent(url.pathname);}catch{return new Response(null,{status:400});}
   if(relative.includes('\\')||relative.includes('\0'))return new Response(null,{status:400});
@@ -17,4 +17,12 @@ function appOriginHandler(directory,forward){
   try{const bytes=await fs.readFile(file);return new Response(request.method==='HEAD'?null:bytes,{headers:{'Content-Type':type,'X-Content-Type-Options':'nosniff','Content-Security-Policy':"frame-ancestors 'none'",'Cache-Control':'no-cache'}});}catch{return new Response(null,{status:404});}
  };
 }
-module.exports={APP_ORIGIN,appOriginHandler};
+function remoteRequest(request){
+ // Electron's protocol Request omits Chromium's Origin and fetch metadata.
+ // Restore only from its trusted initiator, never from the destination URL.
+ if(['GET','HEAD'].includes(request.method)||!request.initiatorOrigin)return request;
+ let origin;try{const u=new URL(request.initiatorOrigin);if(!['http:','https:'].includes(u.protocol)||u.origin!==request.initiatorOrigin)return request;origin=u.origin;}catch{return request;}
+ const headers=new Headers(request.headers);headers.set('Origin',origin);headers.set('Sec-Fetch-Site',origin===new URL(request.url).origin?'same-origin':'cross-site');
+ return new Request(request,{headers});
+}
+module.exports={APP_ORIGIN,appOriginHandler,remoteRequest};
