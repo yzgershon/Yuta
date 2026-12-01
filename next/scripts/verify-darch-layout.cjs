@@ -69,7 +69,7 @@ function installProbe(){
    const side=!!clip.closest('.side-layout'),cw=content.offsetWidth,ch=content.offsetHeight,hs=getComputedStyle(host),local=v=>+parseFloat(hs[v]).toFixed(2);
    const ccs=getComputedStyle(content),cl=(parseFloat(ccs.left)||0)+(ccs.transform==='none'?0:new DOMMatrix(ccs.transform).m41),ct=(parseFloat(ccs.top)||0)+(ccs.transform==='none'?0:new DOMMatrix(ccs.transform).m42);
    const formula={left:cl+16,top:ct+head.offsetHeight,width:cw-32,height:ch-head.offsetHeight-16};
-   return {name,side,lean:head.classList.contains('lean-header'),bar:!!bar,scale:+g.scale.toFixed(4),delta:+g.delta.toFixed(2),visible:g.visible,ariaHidden:host.getAttribute('aria-hidden'),
+   return {name,side,visibleTabs:head.querySelectorAll('[role=tab]').length,bar:!!bar,scale:+g.scale.toFixed(4),delta:+g.delta.toFixed(2),visible:g.visible,ariaHidden:host.getAttribute('aria-hidden'),
     local:{left:local('left'),top:local('top'),width:local('width'),height:local('height')},formula,
     inside:g.host.x>=g.clip.x-1&&g.host.r<=g.clip.r+1&&g.host.y>=g.clip.y-1&&g.host.b<=g.clip.b+1,
     overlapHeader:overlap(g.host,rect(head)),overlapBar:overlap(g.host,bar&&rect(bar)),barUnderContent:overlap(rect(content),bar&&rect(bar)),covered,coveredBar,tested,
@@ -124,7 +124,7 @@ function installProbe(){
   await track('right-bar-wider',{barThickness:170});await track('right-bar-to-top-bar',{position:'top',barThickness:base.barThickness});
   await track('top-bar-thicker',{barThickness:100});await track('top-bar-shorter',{barLength:35});await track('top-bar-to-notch',{shape:'notch',barThickness:base.barThickness,barLength:base.barLength});
   await track('scale-down',{scale:.75});await track('scale-up',{scale:1.25});await track('scale-reset',{scale:1});
-  await track('full-header',{hiddenTabs:[]});await track('lean-header',{hiddenTabs:base.hiddenTabs});
+  await track('full-header',{hiddenTabs:[]});await track('default-tabs',{hiddenTabs:base.hiddenTabs});
   for(const [label,layout] of [['top',{}],['left',{position:'left'}],['right-bar',{position:'right',shape:'bar'}]]){
    await page.evaluate(settings=>window.__fixture({settings}),{...base,...layout});await settle();
    await page.evaluate(()=>window.__ui({type:'forceCollapse'}));await page.waitForFunction(()=>getComputedStyle(document.querySelector('.darch-host')).visibility==='hidden');await settle();

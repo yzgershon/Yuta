@@ -216,16 +216,24 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await phase(page, 'ready');
   }
   async function geometry(page, name, capture = true) {
-    await page.waitForTimeout(500);
     await page.waitForFunction(() => document.querySelector('.mirror-screen')?.getAttribute('data-screen') === 'shown');
-    const measured = await page.locator('.mirror-native').evaluate(element => {
-      const rect = node => {const r = node.getBoundingClientRect(); return {x: r.x, y: r.y, width: r.width, height: r.height};};
-      const container = element.closest('.widget-content,.panel-body');
-      return {rect: rect(element), container: rect(container), page: {width: innerWidth, height: innerHeight}, overflow: document.documentElement.scrollWidth > innerWidth + 1 || container.scrollWidth > container.clientWidth + 1};
+    const read=()=>page.locator('.mirror-native').evaluate(element=>{
+      const rect=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+      const container=element.closest('.widget-content,.panel-body');
+      return {rect:rect(element),container:rect(container),page:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth+1||container.scrollWidth>container.clientWidth+1};
     });
-    const rect = measured.rect, container = measured.container, bounds = {...native.bounds};
-    const inside = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1;
-    const delta = Math.max(...['x', 'y', 'width', 'height'].map(key => Math.abs(rect[key] - bounds[key])));
+    // The renderer reports layout through an asynchronous native IPC. Sample
+    // both sides until they agree; a persistent mismatch still fails below.
+    let measured,bounds,delta;
+    const deadline=Date.now()+3500;
+    do{
+      measured=await read();bounds={...native.bounds};
+      delta=Math.max(...['x','y','width','height'].map(key=>Math.abs(measured.rect[key]-bounds[key])));
+      if(bounds.visible&&native.owner===windows.get(page)&&delta<=.6)break;
+      await page.waitForTimeout(30);
+    }while(Date.now()<deadline);
+    const {rect,container}=measured;
+    const inside=(a,b)=>a.x>=b.x-1&&a.y>=b.y-1&&a.x+a.width<=b.x+b.width+1&&a.y+a.height<=b.y+b.height+1;
     report.geometry.push({name, ...measured, nativeBounds: bounds, delta});
     check(bounds.visible && native.owner === windows.get(page), `${name}: native view belongs to the visible host`);
     check(delta <= .6, `${name}: CSS bounds reach native host without double scaling`, delta);
@@ -329,6 +337,12 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await geometry(island, 'live-visible-again', false);
+    // Allow the last frames of the shell spring to finish after visibility
+    // returns. A continuously publishing view still fails the idle assertion.
+    const settleBy=Date.now()+3000;
+    while(Date.now()-(calls('mirror.viewport').at(-1)?.at||0)<300&&Date.now()<settleBy){
+      await island.waitForTimeout(40);
+    }
     const settledReports = calls('mirror.viewport').length;
     await island.waitForTimeout(700);
     check(calls('mirror.viewport').length === settledReports, 'Settled phone viewport does not continuously publish bounds');
@@ -354,8 +368,8 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
 
     const activeSession = session, stopCount = stopped;
     await tools.click();
-    await island.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: 'Detach view', exact: true}).press('Enter');
-    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'Tools Detach view selects Phone mirror rather than the underlying Home tab');
+    await island.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
+    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'Tools widget action selects Phone mirror rather than the underlying Home tab');
     await island.waitForFunction(() => !document.querySelector('.mirror-panel'));
     await phase(widget, 'live');
     await geometry(widget, 'live-detached');
@@ -418,7 +432,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     check(host.owner === null && native.bounds.visible === false && session === beforeNavigation, 'Renderer navigation invalidates old native ownership and never auto-reconnects');
     await island.getByRole('button', {name: /Fixture Pixel.*Mirror/}).press('Enter');
     await finishStart(island);
-    await island.getByRole('button', {name: 'Open in its own window', exact: true}).press('Enter');
+    await island.getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
     await island.waitForFunction(() => !document.querySelector('.mirror-panel'));
     await phase(widget, 'live');
     await geometry(widget, 'live-before-widget-close', false);

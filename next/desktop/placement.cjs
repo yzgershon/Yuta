@@ -14,11 +14,19 @@ function placement(display,settings){
  return {window:{x:Math.round(x),y:Math.round(y),width:Math.round(width),height:Math.round(height)},layout:{displayId:String(display.id),displayWidth:d.width,displayHeight:d.height,anchor:side?clamp(anchor-y,100*s,height-100*s):anchor-x,side,edge:settings.position||'top'}};
 }
 function inRect(point,r,pad=0){return point.x>=r.x-pad&&point.x<=r.x+r.width+pad&&point.y>=r.y-pad&&point.y<=r.y+r.height+pad;}
-function triggerRect(display,settings,layout){
- const d=display.bounds;const side=layout.side;
- if(side)return{x:settings.position==='left'?d.x:d.x+d.width-32,y:d.y+d.height*.25,width:32,height:d.height*.5};
- const w=settings.position==='top'?384:320;
- return{x:clamp(d.x+d.width*(settings.edgeOffset??.5)-w/2,d.x,d.x+d.width-w),y:d.y,width:w,height:settings.shape==='bar'?12:28};
+function triggerRect(display,settings,layout,{windowBounds,bounds}={}){
+ const d=display.bounds,side=layout.side,scale=clamp(Number(settings.scale)||1,.5,2);
+ const edge=bounds?.edgeRect,valid=edge&&['x','y','width','height'].every(k=>Number.isFinite(edge[k]))&&edge.width>0&&edge.height>0;
+ const closed=bounds?.hoverOpen===true&&bounds.width>0&&bounds.height>0;
+ const origin=windowBounds||placement(display,settings).window;
+ if(side){
+  const height=Math.min(d.height,valid?edge.height:closed?bounds.height:180*scale),width=Math.min(d.width,valid?Math.min(edge.width,8*scale):8*scale);
+  const y=valid?origin.y+edge.y:closed?origin.y+bounds.y:origin.y+layout.anchor-height/2;
+  return{x:settings.position==='left'?d.x:d.x+d.width-width,y:clamp(y,d.y,d.y+d.height-height),width,height};
+ }
+ const width=Math.min(d.width,valid?edge.width:closed?bounds.width:195*scale),height=Math.min(d.height,valid?Math.min(edge.height,4*scale):4*scale);
+ const x=valid?origin.x+edge.x:closed?origin.x+bounds.x:origin.x+layout.anchor-width/2;
+ return{x:clamp(x,d.x,d.x+d.width-width),y:d.y,width,height};
 }
 function shouldSuppress(settings,window,display,active=false){
  if(active)return false;if(!window?.visible||window.minimized)return false;
