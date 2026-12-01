@@ -1,0 +1,77 @@
+name: Yuta Next checks
+
+on:
+  pull_request:
+    paths: ['next/**', '.github/workflows/next.yml']
+  push:
+    branches: [main]
+    paths: ['next/**', '.github/workflows/next.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yuta-next-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: next
+
+jobs:
+  renderer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: next/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node scripts/verify-origin.cjs
+      - run: node scripts/verify-lean.cjs
+
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [arm64, x64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: next/package-lock.json
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci
+      - run: npm run build
+      - shell: pwsh
+        run: ./scripts/build-native.ps1 -Architecture ${{ matrix.architecture }}
+      - run: node scripts/package.cjs ${{ matrix.architecture }}
+      - name: Verify x64 packaged startup
+        if: matrix.architecture == 'x64'
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem artifacts/packages/*/app/Yuta-win32-x64 -Directory | Select-Object -Last 1
+          node scripts/verify-packaged.cjs $package.FullName x64 --startup-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Yuta-preview-${{ matrix.architecture }}
+          path: |
+            next/artifacts/packages/*/app/Yuta-win32-*/**
+            next/artifacts/packages/*/package-receipt.json
+          retention-days: 7

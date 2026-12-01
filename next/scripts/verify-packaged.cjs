@@ -1,0 +1,14 @@
+'use strict';
+const { _electron:electron }=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const folder=path.resolve(process.argv[2]||''),arch=process.argv[3],startupOnly=process.argv.includes('--startup-only');if(!['arm64','x64'].includes(arch))throw new Error('Supply a package folder and architecture');
+function machine(file){const bytes=fs.readFileSync(file),pe=bytes.readUInt32LE(0x3c);assert.equal(bytes.toString('ascii',pe,pe+2),'PE');return bytes.readUInt16LE(pe+4);}
+(async()=>{
+ const expected=arch==='arm64'?0xaa64:0x8664;const binaries=['Yuta.exe',...['Notch.Native.exe','Notch.Darch.exe','Notch.Hook.exe','GatedVoice.exe'].map(f=>'resources/native/'+f)];
+ const checks=binaries.map(relative=>{const file=path.join(folder,relative);assert.equal(machine(file),expected,relative+' architecture');return{file:relative,sha256:crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')};});
+ const app=await electron.launch({executablePath:path.join(folder,'Yuta.exe'),args:['--verify'],timeout:50000});
+ try{const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.waitForFunction(()=>window.notch);await page.waitForTimeout(6500);const state=await page.evaluate(()=>window.notch.getState());const meta=await app.evaluate(({app})=>({version:app.getVersion(),packaged:app.isPackaged,arch:process.arch,profile:app.getPath('userData')}));assert.equal(meta.arch,arch);assert.ok(meta.packaged);assert.ok(state.capabilities.audio&&state.capabilities.media&&state.darch,'Native bridge and Darch service start');assert.equal(state.darch.status,'unlinked','Tests do not use the installed Darch account');if(!startupOnly){assert.ok(state.audio,'Live audio endpoint');assert.deepEqual(state.errors,{});}
+  await page.evaluate(async()=>{await window.notch.command('settings.update',{keepOpen:true});await window.notch.command('window.expand');});await page.getByRole('tab',{name:'Home',exact:true}).waitFor();await page.waitForTimeout(600);
+  const out=path.resolve(__dirname,'../artifacts/verification');fs.mkdirSync(out,{recursive:true});await page.screenshot({path:path.join(out,`packaged-${arch}-home.png`)});assert.deepEqual(errors,[]);
+  const receipt={at:new Date().toISOString(),folder,meta,binaries:checks,capabilities:state.capabilities,errors,serviceErrors:state.errors,hardwareVerified:!startupOnly,accountAccess:false,microphoneStarted:false,physicalArchitecture:process.arch};fs.writeFileSync(path.join(out,`packaged-${arch}-startup.json`),JSON.stringify(receipt,null,2));console.log(JSON.stringify({version:meta.version,arch,physicalArchitecture:process.arch,hardwareVerified:!startupOnly,errors}));
+ }finally{await app.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

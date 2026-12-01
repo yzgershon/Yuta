@@ -1,0 +1,174 @@
+using System.Management;
+using System.Text.Json;
+using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
+using Windows.Devices.Bluetooth;
+using Windows.Devices.Enumeration;
+using Windows.Devices.Radios;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+
+namespace Notch.Native;
+
+internal static class Program
+{
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy=JsonNamingPolicy.CamelCase };
+    private static readonly object OutputGate = new();
+    private static readonly CancellationTokenSource Stop = new();
+    private static readonly AudioEngine Audio = new();
+    private static readonly NotificationService Notifications = new(Emit);
+    private static GlobalSystemMediaTransportControlsSessionManager? MediaManager;
+    private static string ArtworkKey="";
+    private static string? Artwork;
+    private static readonly BluetoothService Bluetooth = new();
+    private static volatile int MeterInterval=50;
+    private static volatile int ServiceMultiplier=1;
+    private static volatile bool MicrophoneActive;
+    private static volatile bool MeterEnabled;
+    private static void Emit(object value) { lock(OutputGate) Console.WriteLine(JsonSerializer.Serialize(value,Json)); }
+
+    public static async Task Main(string[] startupArgs)
+    {
+        if(startupArgs.Contains("--audio-self-test")) { SpectrumMeter.Verify(); return; }
+        if(startupArgs.Contains("--migration-self-test")) { LegacyProfile.Verify();return; }
+        Console.InputEncoding=System.Text.Encoding.UTF8;
+        Console.OutputEncoding=new System.Text.UTF8Encoding(false);
+        try { MediaManager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); }
+        catch(Exception e) { Emit(new {type="error",service="media",error=e.Message}); }
+        var fast=Loop(250,async ()=> { Emit(new {type="audio",data=Audio.Read()}); await Task.CompletedTask; });
+        var levels=Task.Run(async()=>{while(!Stop.IsCancellationRequested){if(MeterEnabled||Audio.PrompterVoiceActive)Emit(new{type="levels",data=Audio.ReadLevels(),voice=Audio.ReadVoiceLevel(MicrophoneActive)});await Task.Delay(MeterEnabled||Audio.PrompterVoiceActive?MeterInterval:250,Stop.Token);}});
+        var media=Loop(800,ReadMedia);
+        var notifications=Loop(1500,Notifications.Poll);
+        var wifi=Loop(5000,async()=>Emit(new{type="wifi",data=await WifiService.Read()}));
+        var privacy=Loop(2000,()=>{var state=PrivacyState.Read();MicrophoneActive=state.Microphone;Emit(new{type="privacy",data=state});return Task.CompletedTask;});
+        var mixer=Loop(2000,()=> { Emit(new {type="mixer",data=Audio.ReadMixer()}); return Task.CompletedTask; });
+        var slow=Loop(15000,async ()=> { ReadBrightness(); await ReadBluetooth(); });
+        Emit(new {type="ready"});
+        string? line;
+        while((line=await Console.In.ReadLineAsync())!=null)
+        {
+            string? id=null;
+            try
+            {
+                if(line.Length>65536) throw new InvalidOperationException("Command is too large");
+                using var document=JsonDocument.Parse(line);
+                var root=document.RootElement;
+                id=root.GetProperty("id").GetString();
+                var command=root.GetProperty("command").GetString();
+                var args=root.TryGetProperty("args",out var supplied)?supplied:default;
+                if(command=="context.site"){var requestId=id;var handle=args.GetProperty("handle").GetString()??"";_ =Task.Run(async()=>Emit(new {type="reply",id=requestId,ok=true,data=await BrowserSite.ReadAsync(handle)}));continue;}
+                object? result=null;if(command=="legacy.clipboard")result=LegacyProfile.Clipboard();else if(command=="legacy.pocket")result=LegacyProfile.Pocket();else await Command(command??"",args);
+                Emit(new {type="reply",id,ok=true,data=result});
+            }
+            catch(Exception e) { Emit(new {type="reply",id,ok=false,error=e.Message}); }
+        }
+        Stop.Cancel();
+        try { await Task.WhenAll(fast,levels,media,slow,mixer,privacy,notifications,wifi); } catch(OperationCanceledException) {}
+        Notifications.Dispose();Bluetooth.Dispose();Audio.Dispose();
+    }
+
+    private static async Task Loop(int ms,Func<Task> run)
+    {
+        while(!Stop.IsCancellationRequested)
+        {
+            try { await run(); } catch(Exception e) { Emit(new {type="error",service="native",error=e.Message}); }
+            await Task.Delay(ms*ServiceMultiplier,Stop.Token);
+        }
+    }
+
+    private static async Task ReadMedia()
+    {
+        try
+        {
+            var current=MediaManager?.GetCurrentSession();
+            if(current is null) { ArtworkKey=""; Artwork=null; Emit(new {type="media",data=(object?)null}); return; }
+            var props=await current.TryGetMediaPropertiesAsync();
+            var playing=current.GetPlaybackInfo();
+            var timeline=current.GetTimelineProperties();
+            var key=$"{current.SourceAppUserModelId}\n{props.Title}\n{props.Artist}\n{props.AlbumTitle}";
+            if(key!=ArtworkKey)
+            {
+                ArtworkKey=key; Artwork=null;
+                if(props.Thumbnail is not null)
+                {
+                    using var stream=await props.Thumbnail.OpenReadAsync();
+                    if(stream.Size is >0 and <8_000_000)
+                    {
+                        using var reader=new DataReader(stream.GetInputStreamAt(0));
+                        await reader.LoadAsync((uint)stream.Size);
+                        var bytes=new byte[(int)stream.Size]; reader.ReadBytes(bytes);
+                        Artwork=$"data:{(string.IsNullOrEmpty(stream.ContentType)?"image/png":stream.ContentType)};base64,{Convert.ToBase64String(bytes)}";
+                    }
+                }
+            }
+            var position=timeline.Position.TotalSeconds;
+            if(playing.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                position+=Math.Max(0,(DateTimeOffset.UtcNow-timeline.LastUpdatedTime).TotalSeconds);
+            var duration=Math.Max(0,timeline.EndTime.TotalSeconds-timeline.StartTime.TotalSeconds);
+            Emit(new {type="media",data=new {
+                source=current.SourceAppUserModelId,title=props.Title,artist=props.Artist,album=props.AlbumTitle,
+                artwork=Artwork,playing=playing.PlaybackStatus==GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
+                position=Math.Clamp(position,0,Math.Max(0,duration)),duration,updatedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                canSeek=playing.Controls.IsPlaybackPositionEnabled
+            }});
+        }
+        catch(Exception e) { Emit(new {type="error",service="media",error=e.Message}); }
+    }
+
+    private static void ReadBrightness()
+    {
+        int? value=null;
+        try { value=DisplayControl.Read(); } catch(Exception e){Emit(new{type="error",service="brightness",error=e.Message});}
+        Emit(new {type="brightness",data=value});
+    }
+
+    private static async Task ReadBluetooth()
+    {
+        try{Emit(new{type="bluetooth",data=await Bluetooth.Read()});}
+        catch(Exception e){Emit(new{type="error",service="bluetooth",error=e.Message});}
+    }
+
+    private static async Task Command(string name,JsonElement args)
+    {
+        switch(name)
+        {
+            case "wifi.toggle": await WifiService.Toggle();Emit(new{type="wifi",data=await WifiService.Read()});break;
+            case "notifications.configure": await Notifications.Configure(args.GetProperty("enabled").GetBoolean(),args.TryGetProperty("request",out var request)&&request.GetBoolean());break;
+            case "bluetooth.refresh": await ReadBluetooth();break;
+            case "runtime.meter": MeterEnabled=args.GetProperty("enabled").GetBoolean();Audio.SetMeterEnabled(MeterEnabled);break;
+            case "teleprompter.voice": Audio.SetPrompterVoice(args.GetProperty("enabled").GetBoolean());break;
+            case "runtime.profile":
+                string profile=args.GetProperty("profile").GetString()??"balanced";
+                if(profile is not("saver" or "balanced" or "best"))throw new ArgumentException("Unknown performance profile");
+                MeterInterval=profile=="saver"?100:profile=="best"?33:50;ServiceMultiplier=profile=="saver"?2:1;break;
+            case "files.copy": FileClipboard.Copy(args.GetProperty("paths").EnumerateArray().Select(p=>p.GetString()??"").ToArray()); break;
+            case "audio.volume": Audio.SetVolume(Math.Clamp(args.GetProperty("volume").GetDouble(),0,100)); break;
+            case "audio.mute": Audio.ToggleMute(); break;
+            case "audio.output": Audio.SetOutput(args.GetProperty("id").GetString()??""); break;
+            case "audio.sessionVolume":case "audio.sessionMute":
+                Audio.SetSession(args.GetProperty("id").GetString()??"",name=="audio.sessionVolume"?args.GetProperty("volume").GetDouble():null);
+                Emit(new {type="mixer",data=Audio.ReadMixer()});break;
+            case "runtime.monitor": DisplayControl.Select(args.GetProperty("x").GetInt32(),args.GetProperty("y").GetInt32());ReadBrightness();break;
+            case "brightness.read": ReadBrightness();break;
+            case "brightness.set": DisplayControl.Set(args.GetProperty("value").GetInt32());ReadBrightness();break;
+            case "media.open": await NativeUtilities.OpenMedia(MediaManager?.GetCurrentSession()?.SourceAppUserModelId??throw new InvalidOperationException("No active media session"));break;
+            case "stats.optimize": Emit(new{type="memoryOptimization",data=NativeUtilities.OptimizeMemory()});break;
+            case "bluetooth.toggle": await Bluetooth.Toggle();await ReadBluetooth();break;
+            case "clipboard.paste": Paste(); break;
+            case "media.playPause": case "media.next": case "media.previous": case "media.seek":
+                var session=MediaManager?.GetCurrentSession()??throw new InvalidOperationException("No active media session");
+                var accepted=name switch {
+                    "media.playPause"=>await session.TryTogglePlayPauseAsync(),
+                    "media.next"=>await session.TrySkipNextAsync(),
+                    "media.previous"=>await session.TrySkipPreviousAsync(),
+                    _=>await session.TryChangePlaybackPositionAsync((long)(Math.Max(0,args.GetProperty("position").GetDouble())*TimeSpan.TicksPerSecond))
+                };
+                if(!accepted)throw new InvalidOperationException("The player did not accept this action");
+                await ReadMedia(); break;
+            default: throw new InvalidOperationException("Unsupported native command");
+        }
+    }
+
+    [DllImport("user32.dll")]private static extern void keybd_event(byte vk,byte scan,uint flags,nuint extra);
+    private static void Paste() { keybd_event(0x11,0,0,0); keybd_event(0x56,0,0,0); keybd_event(0x56,0,2,0); keybd_event(0x11,0,2,0); }
+}

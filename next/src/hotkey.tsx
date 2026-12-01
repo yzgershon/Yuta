@@ -1,0 +1,5 @@
+import React,{useState} from 'react';
+export function HotkeyPicker({value,change}:{value:string;change:(value:string)=>Promise<unknown>}){
+ const [recording,setRecording]=useState(false),[error,setError]=useState('');
+ return <div className="hotkey-picker"><button className="small-button" aria-label="Change Yuta shortcut" onClick={()=>{setRecording(true);setError('');}} onBlur={()=>setRecording(false)} onKeyDown={e=>{if(!recording)return;e.preventDefault();e.stopPropagation();if(e.key==='Escape'){setRecording(false);return;}if(['Control','Alt','Shift','Meta'].includes(e.key))return;const key=e.code==='Space'?'Space':e.key.length===1?e.key.toUpperCase():e.key;const modifiers=[e.ctrlKey?'Control':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',e.metaKey?'Super':''].filter(Boolean);if(!modifiers.some(v=>v!=='Shift')){setError('Include Alt, Ctrl or Windows.');return;}void change([...modifiers,key].join('+')).then(()=>setRecording(false)).catch(reason=>setError(reason.message));}}>{recording?'Press your shortcut…':value.replace('Control','Ctrl').replace('Super','Win').replaceAll('+',' + ')}</button>{error&&<small role="alert">{error}</small>}</div>;
+}

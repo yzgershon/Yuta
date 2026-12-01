@@ -1,0 +1,19 @@
+import React from 'react';
+import type {AppState,Command,Settings,Tab} from './contract';
+import {I,IconButton,ClockTime} from './components';
+import {tabNames} from './settings';
+import './shell.css';
+export function SystemHud({hud}:{hud:NonNullable<AppState['hud']>}){
+ return <section className="system-hud" aria-label={`${hud.kind} feedback`}><I name={hud.kind==='brightness'?'brightness':hud.muted?'mute':'volume'} size={28}/><div><strong>{hud.kind==='brightness'?'Brightness':hud.muted?'Muted':'Volume'}<span>{Math.round(hud.value)}%</span></strong><div className="hud-meter"><i style={{width:`${hud.value}%`}}/></div><small>{hud.label}</small></div></section>;
+}
+export function BarSurface({state,select,run,clock}:{state:AppState;select:(tab:Tab)=>void;run:(name:Command,args?:unknown)=>Promise<unknown>;clock:React.ReactNode}){
+ const tabs=state.settings.tabOrder.filter(t=>!state.settings.hiddenTabs.includes(t));
+ return <div className="bar-surface"><button className="bar-clock" onClick={()=>select('home')} aria-label="Open dashboard">{clock}</button><div className="bar-launchers">{tabs.filter(t=>t!=='home').map(t=><IconButton key={t} name={t} label={`Open ${tabNames[t]}`} onClick={()=>select(t)}/>)}</div>{state.media&&<button className="bar-track" onClick={()=>select('media')}>{state.media.artwork&&<img src={state.media.artwork} alt=""/>}<span>{state.media.title}<small>{state.media.artist}</small></span></button>}{state.media&&<IconButton name={state.media.playing?'pause':'play'} label={state.media.playing?'Pause media':'Play media'} onClick={()=>void run('media.playPause')}/>}<div className="bar-end">{state.timer.running&&<button onClick={()=>select('focus')}><ClockTime seconds={state.timer.remaining}/></button>}<IconButton name="settings" label="Open settings" onClick={()=>void run('window.settings')}/></div></div>;
+}
+export function PlacementSettings({state,update}:{state:AppState;update:(s:Partial<Settings>)=>void}){
+ const s=state.settings;return <section className="setting-group"><h3>Placement</h3><div>
+ <label className="setting-row"><span className="setting-label"><strong>Display</strong><p>Reconnect a saved display and the notch returns to it.</p></span><select value={s.displayId} onChange={e=>update({displayId:e.target.value})}><option value="primary">Primary display</option>{state.displays?.map(d=><option key={d.id} value={d.id}>{d.label}{d.primary?' · Primary':''}</option>)}</select></label>
+ <label className="setting-row"><span className="setting-label"><strong>Edge placement</strong></span><select value={s.position} onChange={e=>update({position:e.target.value as Settings['position']})}>{[['top','Top centre'],['top-left','Top left'],['top-right','Top right'],['left','Left edge'],['right','Right edge']].map(([v,n])=><option value={v} key={v}>{n}</option>)}</select></label>
+ {(['notchLength','notchThickness',...(s.shape==='bar'?['barLength','barThickness']:[]),'edgeOffset'] as const).map(key=><label className="setting-row" key={key}><span className="setting-label"><strong>{({notchLength:'Closed length',notchThickness:'Closed thickness',barLength:'Bar length',barThickness:'Bar thickness',edgeOffset:'Position along edge'} as Record<string,string>)[key]}</strong></span><span className="setting-control"><input type="range" aria-label={key} min={key==='notchThickness'?28:key==='barLength'?35:key==='barThickness'?48:0} max={key==='notchLength'?360:key==='notchThickness'?72:key==='barThickness'?260:100} disabled={key==='edgeOffset'&&s.lockPosition} value={key==='edgeOffset'?s.edgeOffset*100:Number(s[key])} onChange={e=>update({[key]:Number(e.target.value)/(key==='edgeOffset'?100:1)})}/><small>{key==='edgeOffset'?Math.round(s.edgeOffset*100):Number(s[key])}{key==='barLength'||key==='edgeOffset'?'%':'px'}</small></span></label>)}
+ </div></section>;
+}

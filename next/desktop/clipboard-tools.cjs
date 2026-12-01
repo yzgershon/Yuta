@@ -1,0 +1,6 @@
+'use strict';
+const TRACKERS=/^(utm_.+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|igsh|yclid|_hsenc|_hsmi|vero_id|wickedid)$/i;
+function cleanLink(text){const u=new URL(text);if(!['http:','https:'].includes(u.protocol))throw new Error('Only web links can be opened');for(const key of [...u.searchParams.keys()])if(TRACKERS.test(key))u.searchParams.delete(key);return u.href;}
+function colorFormats(text){let h=String(text).trim().replace(/^#/,'');if(!/^(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i.test(h))return null;if(h.length<=4)h=[...h].map(v=>v+v).join('');const [r,g,b]=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16));const a=h.length===8?Math.round(parseInt(h.slice(6,8),16)/255*1000)/1000:1;const [R,G,B]=[r,g,b].map(n=>n/255);const max=Math.max(R,G,B),min=Math.min(R,G,B),d=max-min,l=(max+min)/2;let hue=0;if(d)hue=(max===R?(G-B)/d+(G<B?6:0):max===G?(B-R)/d+2:(R-G)/d+4)*60;const s=d?d/(1-Math.abs(2*l-1)):0;return{hex:'#'+h.toUpperCase(),rgb:a===1?`rgb(${r}, ${g}, ${b})`:`rgba(${r}, ${g}, ${b}, ${a})`,hsl:a===1?`hsl(${Math.round(hue)}, ${Math.round(s*100)}%, ${Math.round(l*100)}%)`:`hsla(${Math.round(hue)}, ${Math.round(s*100)}%, ${Math.round(l*100)}%, ${a})`};}
+function clipKind(text){return /^https?:\/\/\S+$/i.test(text.trim())?'link':colorFormats(text)?'color':'text';}
+module.exports={cleanLink,colorFormats,clipKind};
