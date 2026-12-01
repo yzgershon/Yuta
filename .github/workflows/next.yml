@@ -37,6 +37,8 @@ jobs:
       - run: npm run build
       - run: node scripts/verify-origin.cjs
       - run: node scripts/verify-lean.cjs
+      - run: node scripts/verify-darch-layout.cjs
+      - run: node scripts/verify-flow-window.cjs
 
   native:
     runs-on: windows-latest

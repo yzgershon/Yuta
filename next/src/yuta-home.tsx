@@ -90,7 +90,7 @@ function PinnedApps({apps,run}:{apps:AppState['quickApps'];run:Run}){
   const slots:(QuickApp|null)[]=Array.from({length:6},(_,i)=>apps?.[i]??null);
   const [editing,setEditing]=useState(false);
   const toggle=useRef<HTMLButtonElement>(null);const slotEls=useRef<(HTMLButtonElement|null)[]>([]);
-  useEffect(()=>{if(!apps)setEditing(false);},[apps]);
+  useEffect(()=>{if(!apps?.some(Boolean))setEditing(false);},[apps]);
   const finish=()=>{setEditing(false);toggle.current?.focus();};
   const browse=(i:number)=>void run('apps.browse',{index:i});
   // After a removal the slot becomes an empty "+" button; keep keyboard focus on that slot.
