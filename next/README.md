@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.6**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.7**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.6) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.7) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -65,6 +65,49 @@ connected device supplies one; unsupported battery reporting stays blank.
 System counters run in the native helper, without recurring PowerShell workers.
 Speech model weights load when dictation needs them and release after two quiet
 minutes. Hidden visualizers stop capturing audio, and silent waveforms stop drawing.
+
+## Android phone mirror
+
+Open **Tools > Phone mirror**. **Set up phone tools** downloads the official
+[scrcpy 5.0.1 Windows kit](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
+for your processor into Yuta's private profile, verifies the archive and every
+file against pinned SHA-256 checksums, and preserves the publisher's license.
+Yuta's tool setup needs no administrator access, global installation or separate
+Google Platform Tools package. Phone tools are not bundled in the portable download.
+Repeated device checks reuse successful verification while file identities and
+timestamps remain unchanged; every new mirror session fully checks the files.
+
+1. Connect your Android phone with a USB **data** cable and unlock it.
+2. Turn on **USB debugging** in the phone's **Developer options**. If that menu is hidden, follow [Android's official instructions](https://developer.android.com/studio/debug/dev-options#Enable-debugging); the location varies by phone.
+3. Approve **Allow USB debugging** on the phone for this computer. Yuta cannot accept this prompt for you.
+4. Click **Refresh** in Yuta if needed, then select the **Ready** phone to mirror. Devices awaiting approval or offline cannot be started.
+
+Use **Open in its own window** to detach the live screen, or **Stop** to end the
+session. **Tools > Detach view** also detaches the phone while its panel is open.
+Inside the phone screen, use the mouse and keyboard normally; **right-click** is
+Android **Back**, and **middle-click** is **Home**. A starting or live phone session
+keeps the notch open when the pointer moves away. Closing its owning window ends
+that mirror session.
+Phone audio and automatic clipboard sharing are disabled. Wireless pairing,
+remote network connections and automatic device authorization are not included.
+USB mirroring does not need inbound network permission. It does not enable the
+separate Phone Link file-transfer service.
+
+**Hide Notch in screen captures** blocks phone mirroring: Windows cannot guarantee
+that Yuta's capture protection also hides the external phone-video window. Turning
+this setting on ends an active mirror session. With it off, the phone screen can
+appear in screenshots and recordings. During a Yuta recording, use the detached
+phone window or finish the recording before starting a mirror in the notch.
+
+If no phone appears, try another data cable or USB port and keep the phone
+unlocked. Windows may need your manufacturer's [USB driver](https://developer.android.com/studio/run/oem-usb);
+Yuta does not install drivers. If the phone is offline, reconnect it and refresh.
+If it is waiting for approval, check the phone's debugging prompt.
+
+The provisioning and window-hosting checks use official executables and isolated
+native windows. Device interaction has not yet been verified on a physical phone;
+manufacturer restrictions, protected video and device permissions may differ.
+The existing paired file-transfer tool remains a separate feature.
 
 ## GatedSpace
 
@@ -144,8 +187,9 @@ layout and native helper startup. Audio DSP self-tests measure silence, dynamic
 range and frequency separation without activating a microphone.
 
 Those checks do not establish physical Android behavior, every audio device,
-live call quality or Windows notification access on another PC. Phone Link is
-currently a paired local file-transfer tool, **not phone-screen remote control**.
+live call quality or Windows notification access on another PC. USB screen
+control and paired local file transfer are separate phone tools; the former
+requires an explicitly authorized Android debugging connection.
 Lyrics depend on provider availability and matching metadata. Connected Darch
 work requires an authorized Darch account.
 

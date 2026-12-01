@@ -12,4 +12,16 @@ export function ClockTime({seconds}:{seconds:number}){return <>{Math.floor(Math.
 export const bytes=(n:number)=>{if(!Number.isFinite(n))return'—';const units=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<units.length-1){n/=1024;i++;}return `${n.toFixed(i===0?0:1)} ${units[i]}`;};
 export function WeatherIcon({code=0,size=24}:{code?:number;size?:number}){const Icon=code>=95?CloudLightning:code>=71?CloudSnow:code>=51?CloudRain:code>=3?Cloud:code>=1?CloudSun:Sun;return <Icon size={size} strokeWidth={1.6}/>;}
 export const weatherLabel=(code:number)=>code>=95?'Thunderstorm':code>=71?'Snow':code>=51?'Rain':code>=45?'Fog':code>=3?'Overcast':code>=1?'Partly cloudy':'Clear sky';
-export function Seek({position,duration,onSeek,disabled=false}:{position:number;duration:number;onSeek:(n:number)=>void;disabled?:boolean}){const [drag,setDrag]=useState<number|null>(null);const v=drag??position;return <div className="seek"><input type="range" aria-label="Seek playback" min={0} max={duration||1} step={.1} value={Math.min(v,duration||1)} onChange={e=>setDrag(Number(e.target.value))} onPointerUp={e=>{onSeek(Number(e.currentTarget.value));setDrag(null);}} onKeyUp={e=>{if(['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){onSeek(Number(e.currentTarget.value));setDrag(null);}}} disabled={disabled} style={{'--fill':`${duration?v/duration*100:0}%`} as React.CSSProperties}/><div className="seek-times"><span><ClockTime seconds={v}/></span><span>{duration?<ClockTime seconds={duration}/>:<>—:—</>}</span></div></div>;}
+export function Seek({position,duration,onSeek,disabled=false}:{position:number;duration:number;onSeek:(n:number)=>void;disabled?:boolean}){
+ const [drag,setDrag]=useState<number|null>(null);
+ const value=drag??position;
+ const commit=(next:number)=>{setDrag(null);if(!disabled)onSeek(next);};
+ return <div className="seek"><input type="range" aria-label="Seek playback" min={0} max={duration||1} step={.1} value={Math.min(value,duration||1)}
+  onChange={e=>setDrag(Number(e.target.value))}
+  onPointerUp={e=>commit(Number(e.currentTarget.value))}
+  onPointerCancel={()=>setDrag(null)} onBlur={()=>setDrag(null)}
+  onKeyUp={e=>{if(['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))commit(Number(e.currentTarget.value));}}
+  disabled={disabled} style={{'--fill':`${duration?value/duration*100:0}%`} as React.CSSProperties}/>
+  <div className="seek-times"><span><ClockTime seconds={value}/></span><span>{duration?<ClockTime seconds={duration}/>:<>?:?</>}</span></div>
+ </div>;
+}

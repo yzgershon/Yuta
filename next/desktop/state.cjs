@@ -52,7 +52,11 @@ class StateStore{
  tick(now=Date.now()){const t=this.data.timer;t.remaining=remaining(t,now);if(t.running&&t.remaining===0){t.running=false;t.deadline=null;this.save();return true;}return false;}
  timer(command,args={},now=Date.now()){
   const t=this.data.timer;t.remaining=remaining(t,now);
-  if(command==='timer.toggle'){t.running=!t.running;t.deadline=t.running?now+(t.remaining||t[`${t.mode}Minutes`]*60)*1000:null;}
+  if(command==='timer.toggle'){
+   t.running=!t.running;
+   if(t.running&&t.remaining===0)t.remaining=t[`${t.mode}Minutes`]*60;
+   t.deadline=t.running?now+t.remaining*1000:null;
+  }
   else if(command==='timer.reset'){t.running=false;t.deadline=null;t.remaining=t[`${t.mode}Minutes`]*60;}
   else if(command==='timer.adjust'){if(!Number.isFinite(args.minutes)||Math.abs(args.minutes)>30)throw new Error('Adjust by up to 30 minutes');const delta=Math.round(args.minutes)*60;t.remaining=Math.max(1,Math.min(10800,t.remaining+delta));t[`${t.mode}Minutes`]=Math.max(1,Math.min(180,t[`${t.mode}Minutes`]+Math.round(args.minutes)));if(t.running)t.deadline=now+t.remaining*1000;}
   else if(command==='timer.configure'){

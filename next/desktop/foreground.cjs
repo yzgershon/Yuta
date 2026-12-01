@@ -31,7 +31,8 @@ function createForegroundReader(koffi,screen){
   const current=BigInt(foreground());isTransient=owned.includes(current);
   if(current&&!owned.includes(current)){
    const kind=name(current),root=BigInt(ancestor(current,3))||current;
-   if(kind==='Progman'||kind==='WorkerW')meaningful=0n;
+   if(owned.includes(root))isTransient=true;
+   else if(kind==='Progman'||kind==='WorkerW')meaningful=0n;
    else if(!transient.test(kind)&&!(BigInt(style(current,-20))&0x80n)&&!['shellexperiencehost.exe','startmenuexperiencehost.exe','searchhost.exe','textinputhost.exe','credentialuibroker.exe'].includes(processName(current)))meaningful=root;else isTransient=true;
   }
   return details(meaningful);
