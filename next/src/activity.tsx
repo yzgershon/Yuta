@@ -14,7 +14,7 @@ export function MorphSurface({morph,state,run,select}:{morph:Morph;state:AppStat
   <div className="morph-copy">{morph.kind==='device'?<><span>{morph.detail}</span><strong>{morph.title}</strong></>:<><strong>{music?shortTrack(morph.title||'Now playing'):morph.title}</strong>{!power&&<span>{morph.detail}</span>}</>}</div>
   {power&&<StatusBattery value={morph.value??0} charging={!!morph.charging}/>}
   {morph.kind==='device'&&morph.connected&&morph.battery!=null&&<StatusBattery compact value={morph.battery}/>}
-  {music?<><CompactSpectrum levels={state.audio?.levels} playing={state.media?.playing}/><IconButton name={state.media?.playing?'pause':'play'} label={state.media?.playing?'Pause':'Play'} onClick={()=>void run('media.playPause')}/></>:morph.kind==='timerDone'?<IconButton name="play" label="Start break" onClick={()=>void run('timer.configure',{mode:'break'}).then(()=>run('timer.toggle')).then(()=>run('morph.dismiss'))}/>:null}
+  {music?<>{state.settings.musicVisualizer&&<CompactSpectrum levels={state.audio?.levels} playing={state.media?.playing}/>}<IconButton name={state.media?.playing?'pause':'play'} label={state.media?.playing?'Pause':'Play'} onClick={()=>void run('media.playPause')}/></>:morph.kind==='timerDone'?<IconButton name="play" label="Start break" onClick={()=>void run('timer.configure',{mode:'break'}).then(()=>run('timer.toggle')).then(()=>run('morph.dismiss'))}/>:null}
   <IconButton name="close" label="Dismiss notice" onClick={()=>void run('morph.dismiss')}/>
  </div>;
 }

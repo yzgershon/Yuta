@@ -11,6 +11,9 @@ try{const saved=JSON.parse(localStorage.getItem('notch-preview-state')||'null');
 const send=()=>{localStorage.setItem('notch-preview-state',JSON.stringify({settings:sample.settings,timer:sample.timer,teleprompter:sample.teleprompter}));for(const fn of listeners)fn(structuredClone(sample));};
 const preview:NotchBridge={async getState(){return structuredClone(sample);},subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},onUi(fn){uiListeners.add(fn);return()=>uiListeners.delete(fn);},async command(name,args:unknown={}){
  const a=args as Record<string,unknown>;const t=sample.timer;
+ if(name==='mirror.open'){for(const fn of uiListeners)fn({type:'openMirror'});return{ok:true};}
+ if(name==='mirror.viewport'||name==='mirror.present')return{ok:true};
+ if(name==='mirror.scan'){sample.mirror={phase:'error',devices:[],activeDevice:null,error:'Open Phone mirror in the Windows app to connect an Android phone.'};send();return{ok:true};}
  if(name.startsWith('ui.'))return{ok:true};
  if(name.startsWith('window.')){const type=name.split('.')[1];for(const fn of uiListeners)fn({type});return{ok:true};}
  if(name==='settings.update')sample.settings={...sample.settings,...a};

@@ -52,8 +52,8 @@ function MediaSeek({media,run,full}:{media:Media|null;run:RoomRun;full:boolean})
       style={{'--fill':`${fill}%`} as Vars}
       onChange={e=>setDrag(Number(e.target.value))}
       onPointerUp={e=>commit(Number(e.currentTarget.value))}
-      onPointerCancel={()=>setDrag(null)}
-      onKeyUp={e=>{if(['ArrowLeft','ArrowRight','Home','End','PageUp','PageDown'].includes(e.key))commit(Number(e.currentTarget.value));}}/>
+      onPointerCancel={()=>setDrag(null)} onBlur={()=>setDrag(null)}
+      onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))commit(Number(e.currentTarget.value));}}/>
     <div className="mr-times"><span>{media?formatTime(value):'—:—'}</span><span>{duration?formatTime(duration):'—:—'}</span></div>
   </div>;
 }

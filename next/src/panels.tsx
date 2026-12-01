@@ -42,9 +42,23 @@ export function Controls({state,run}:PanelProps){
  </div>;
 }
 export function ControlSlider({name,label,value,change,filled=false}:{name:'brightness'|'volume';label:string;value:number|null;change:(n:number)=>Promise<unknown>;filled?:boolean}){
- const [local,setLocal]=useState<number|null>(null);useEffect(()=>setLocal(null),[value]);
+ const [local,setLocal]=useState<number|null>(null);const revision=useRef(0);
+ useEffect(()=>setLocal(null),[value]);
  const percentage=Math.max(0,Math.min(100,local??value??0));
- const slider=<input type="range" aria-label={label} min="0" max="100" value={percentage} disabled={value===null} onChange={e=>setLocal(+e.target.value)} onPointerUp={e=>void change(+e.currentTarget.value)} onPointerCancel={()=>setLocal(null)} onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))void change(+e.currentTarget.value);}} style={{'--fill':`${percentage}%`} as React.CSSProperties}/>;
+ const commit=async(next:number)=>{
+  const request=++revision.current;
+  try{await change(next);}catch(error){
+   // Keep a newer drag intact if an older request fails after it has started.
+   if(revision.current===request)setLocal(null);
+   throw error;
+  }
+ };
+ const cancel=()=>{revision.current++;setLocal(null);};
+ const slider=<input type="range" aria-label={label} min="0" max="100" value={percentage} disabled={value===null}
+  onChange={e=>{revision.current++;setLocal(+e.target.value);}}
+  onPointerUp={e=>void commit(+e.currentTarget.value)} onPointerCancel={cancel}
+  onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))void commit(+e.currentTarget.value);}}
+  style={{'--fill':`${percentage}%`} as React.CSSProperties}/>;
  if(filled)return <label className={`control-fill card ${value===null?'unavailable':''}`} style={{'--fill':`${percentage}%`} as React.CSSProperties}>
   <i className="control-fill-level" aria-hidden="true"/>
   <span className="control-fill-copy"><I name={name==="volume"?(percentage===0?"mute":percentage<50?"volumeLow":"volume"):name} size={16}/><span>{label}</span><b style={{opacity:percentage>=86?.9:.7}}>{value===null?'?':`${Math.round(percentage)}%`}</b></span>

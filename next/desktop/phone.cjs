@@ -3,14 +3,40 @@ const http=require('node:http'),fs=require('node:fs'),fsp=fs.promises,path=requi
 const {pipeline}=require('node:stream/promises');const {Transform}=require('node:stream');const QR=require('qrcode');
 const secret=()=>crypto.randomBytes(24).toString('base64url');
 function safeName(value){let name=path.win32.basename(String(value||'file')).replace(/[\x00-\x1f<>:"/\\|?*]/g,'_').replace(/[. ]+$/g,'').slice(0,180);if(!name||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name))name='file_'+name;return name;}
-function localAddresses(){return Object.values(os.networkInterfaces()).flat().filter(x=>x&&x.family==='IPv4'&&!x.internal).map(x=>x.address);}
+function localAddresses(interfaces=os.networkInterfaces()){
+ // Wi-Fi and Ethernet can both be valid. Put likely phone-reachable adapters
+ // first for the QR while keeping other addresses available for manual pairing.
+ const candidates=[];
+ for(const [name,records] of Object.entries(interfaces)){
+  const virtual=/tailscale|wireguard|virtual|vethernet|hyper-v|vpn|loopback|tunnel|docker|wsl|vmware|zerotier|tap-windows/i.test(name);
+  const wifi=/wi[\s-]?fi|wireless|wlan/i.test(name);
+  for(const record of records||[]){
+   if(record.internal||record.family!=='IPv4')continue;
+   const priority=/^169\.254\./.test(record.address)?4:virtual?3:wifi?0:/ethernet|^en\d|^eth\d/i.test(name)?1:2;
+   candidates.push({address:record.address,priority});
+  }
+ }
+ return [...new Set(candidates.sort((a,b)=>a.priority-b.priority).map(item=>item.address))];
+}
 class PhoneLink{
  constructor(directory,onState,onReceived=()=>{},{host='0.0.0.0',advertise,now=Date.now,maxBytes=2*1024**3}={}){
   this.directory=directory;this.onState=onState;this.onReceived=onReceived;this.host=host;this.advertise=advertise;this.now=now;this.maxBytes=maxBytes;
+  this.lifecycle=Promise.resolve();
   this.pending=new Map();this.devices=new Map();this.transfers=new Map();this.offered=new Map();this.downloads=new Map();this.state={enabled:false,urls:[],qr:'',pending:[],devices:[],transfers:[],error:''};
  }
  publish(){this.state.pending=[...this.pending.values()].filter(p=>p.status==='pending').map(({id,name,address,code})=>({id,name,address,code}));this.state.devices=[...this.devices.values()].map(({id,name,lastSeen})=>({id,name,lastSeen}));this.state.transfers=[...this.transfers.values()].map(({id,name,size,bytes,status,direction,error})=>({id,name,size,bytes,status,direction,error})).slice(-30);this.onState(structuredClone(this.state));}
- async start(){
+ schedule(operation){
+  const result=this.lifecycle.then(operation);
+  this.lifecycle=result.catch(()=>{});
+  return result;
+ }
+ start(){
+  return this.schedule(async()=>{
+   try{return await this.listen();}
+   catch(error){await this.shutdown();throw error;}
+  });
+ }
+ async listen(){
   if(this.server)return this.state;this.pairSecret=secret();await fsp.mkdir(this.directory,{recursive:true});
   this.server=http.createServer((req,res)=>{void this.handle(req,res).catch(e=>{if(!res.headersSent)this.json(res,e.status||400,{error:e.message});else res.destroy();});});
   this.server.requestTimeout=15*60000;this.server.headersTimeout=15000;this.server.maxConnections=16;
@@ -69,10 +95,20 @@ class PhoneLink{
  beginTransfer(name,size,direction){for(const [id,t]of this.transfers)if(this.transfers.size>=30&&t.status!=='active')this.transfers.delete(id);const t={id:crypto.randomUUID(),name,size,bytes:0,status:'active',direction,abort:new AbortController()};this.transfers.set(t.id,t);this.publish();return t;}
  progress(transfer){let last=0;const host=this;return new Transform({transform(chunk,encoding,callback){transfer.bytes+=chunk.length;if(transfer.bytes>host.maxBytes||transfer.bytes>transfer.size){callback(new Error('Transfer exceeds declared size'));return;}if(host.now()-last>150){host.publish();last=host.now();}callback(null,chunk);}});}
  approve(id,allow){const p=[...this.pending.values()].find(x=>x.id===id);if(!p||p.status!=='pending'||this.now()-p.createdAt>120000)throw new Error('Pairing request expired');p.status=allow?'approved':'denied';if(allow){const token=secret();p.token=token;this.devices.set(token,{id:crypto.randomUUID(),token,name:p.name,lastSeen:this.now()});}this.publish();}
- offer(files){this.offered.clear();for(const f of files){if(!path.isAbsolute(f.path))throw new Error('Invalid file');const stat=fs.statSync(f.path);if(stat.isFile())this.offered.set(f.id,{id:f.id,path:f.path,name:safeName(f.name),size:stat.size});}this.publish();}
+ offer(files){
+  const offered=new Map();
+  for(const file of files){
+   if(!path.isAbsolute(file.path))throw new Error('Invalid file');
+   const stat=fs.statSync(file.path);
+   if(stat.isFile())offered.set(file.id,{id:file.id,path:file.path,name:safeName(file.name),size:stat.size});
+  }
+  this.offered=offered;
+  this.publish();
+ }
  revoke(id){for(const[token,d]of this.devices)if(!id||d.id===id){this.devices.delete(token);for(const t of this.transfers.values())if(t.device===token&&t.status==='active')t.abort.abort();}this.publish();}
  cancel(id){const t=this.transfers.get(id);if(t?.status==='active')t.abort.abort();}
  expire(){for(const[k,p]of this.pending)if(this.now()-p.createdAt>120000)this.pending.delete(k);for(const[k,d]of this.devices)if(this.now()-d.lastSeen>30*60000)this.devices.delete(k);for(const[k,t]of this.downloads)if(t.expires<this.now())this.downloads.delete(k);this.publish();}
- async stop(){clearInterval(this.timer);for(const t of this.transfers.values())if(t.status==='active')t.abort.abort();this.devices.clear();this.pending.clear();this.downloads.clear();this.offered.clear();if(this.server){this.server.closeAllConnections();await new Promise(r=>this.server.close(r));this.server=null;}this.state.enabled=false;this.state.urls=[];this.state.qr='';this.publish();}
+ stop(){return this.schedule(()=>this.shutdown());}
+ async shutdown(){clearInterval(this.timer);for(const t of this.transfers.values())if(t.status==='active')t.abort.abort();this.devices.clear();this.pending.clear();this.downloads.clear();this.offered.clear();if(this.server){this.server.closeAllConnections();await new Promise(r=>this.server.close(r));this.server=null;}this.state.enabled=false;this.state.urls=[];this.state.qr='';this.publish();}
 }
 module.exports={PhoneLink,safeName,localAddresses};

@@ -30,20 +30,22 @@ Yuta is available as a portable Windows 11 app for **x64 and ARM64**. The source
 
 ## Next-generation preview
 
-The new [Yuta Next](next/README.md) brings Home, Darch and combined Media/lyrics into a smaller three-tab shell, with a companion, Flow dictation, agent updates and responsive light. **[0.5.0-preview.6 is available now](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.6).** The screenshots and feature tour farther down this page describe the older stable app.
+The new [Yuta Next](next/README.md) brings Home, Darch and combined Media/lyrics into a smaller three-tab shell, with a companion, Flow dictation, agent updates and responsive light. **[0.5.0-preview.7 is available now](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.7).** The screenshots and feature tour farther down this page describe the older stable app.
 
 ## Download
 
 ### New Yuta preview
 
-| Your computer | Yuta 0.5.0-preview.6 |
+| Your computer | Yuta 0.5.0-preview.7 |
 | --- | --- |
-| Intel / AMD Windows PC | **[Download preview for Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-x64.zip)** |
-| Snapdragon / Windows on ARM | **[Download preview for Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/Yuta-0.5.0-preview.6-win-arm64.zip)** |
+| Intel / AMD Windows PC | **[Download preview for Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-x64.zip)** |
+| Snapdragon / Windows on ARM | **[Download preview for Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-arm64.zip)** |
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the whole folder together. Electron and .NET are included; this preview does not need WebView2. These are unsigned portable builds without an automatic updater. Windows notification previews require a separately installed package identity and are unavailable in the portable build.
 
-The preview uses `%LOCALAPPDATA%\YutaNext`; connect Darch from Settings. See the [preview guide](next/README.md), [release notes and verification limits](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.6), and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.6/SHA256SUMS.txt).
+The preview uses `%LOCALAPPDATA%\YutaNext`; connect Darch from Settings. See the [preview guide](next/README.md), [release notes and verification limits](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.7), and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/SHA256SUMS.txt).
+
+For Android screen control, follow the [Phone mirror setup guide](next/README.md#android-phone-mirror). It requires a USB data cable and your phone's debugging approval; it is separate from paired file transfer.
 
 ### Previous stable version
 

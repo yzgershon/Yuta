@@ -20,3 +20,11 @@ separate connected application; its embedded interface is served by Darch.
 
 Album artwork, lyrics, user clipboard content and files remain the property of
 their respective owners and are not included in release fixtures.
+
+Optional Android mirroring uses [scrcpy](https://github.com/Genymobile/scrcpy)
+under [Apache-2.0](https://github.com/Genymobile/scrcpy/blob/v5.0.1/LICENSE).
+The official Windows kit, including its ADB client and dependencies, is fetched
+from the publisher only after an explicit setup action. Its files and complete
+`LICENSE.txt` are preserved together in the private tools directory. Neither
+that kit nor a separately repackaged Google Platform Tools distribution is
+bundled in Yuta's release archives. Those components retain their upstream terms.

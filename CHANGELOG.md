@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0-preview.7 - 2026-12-01
+
+- Add optional USB Android screen control in the notch and a detachable phone widget, using the official scrcpy client. Setup downloads pinned Windows ARM64 or x64 tools only when requested; no phone is selected or authorized automatically.
+- Validate phone tool archives and each installed file, recover interrupted setup, and keep temporary files and process ownership scoped to Yuta. Phone audio and automatic clipboard sharing stay off.
+- Fix keyboard seeking and canceled drags in Home and Media, clipboard-search keyboard handling, and rejected brightness/volume changes.
+- Restart a completed Focus timer at its full duration immediately, and honor the music-visualizer preference in brief track notices.
+- Clean up interrupted screen-capture setup and preserve newly enabled download tracking when an older worker exits. Keep prior phone file offers intact when a replacement fails.
+- Add input, timer, provisioning and mirror regressions. Physical Android interaction remains unverified; see the preview guide for setup and coverage limits.
+
 ## 0.5.0-preview.6 - 2026-12-01
 
 - Restore smooth opening and closing in Saver mode, including Auto when it chooses Saver on battery. User-triggered transitions finish without adding an idle animation loop.

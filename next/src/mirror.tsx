@@ -1,0 +1,217 @@
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {bridge,isPreview} from './bridge';
+import type {AppState,Command,MirrorState} from './contract';
+import {I,IconButton} from './components';
+import './mirror.css';
+
+// Android phone mirror: setup, device choice and the live view. The live phone picture is never drawn here:
+// the native scrcpy window is placed by the main process over the empty .mirror-native element, whose rect
+// this view reports through mirror.viewport. Input goes straight to that native window.
+type Run=(name:Command,args?:unknown)=>Promise<unknown>;
+type Device=MirrorState['devices'][number];
+type Phase=MirrorState['phase'];
+// Optional fields the main process may add later. Everything works without them.
+type MirrorView=MirrorState&{tools?:null|{status?:string;progress?:number}};
+type Rect={x:number;y:number;width:number;height:number};
+type Screen='shown'|'moving'|'covered'|'hidden';
+const idle:MirrorView={phase:'idle',devices:[],activeDevice:null,error:''};
+const hiddenRect={x:0,y:0,width:0,height:0,visible:false};
+const round=(value:number)=>Math.round(value*100)/100;
+// While waiting for a phone to be plugged in or authorized, the view looks again every 3 s. The 60 s budget starts when the
+// view opens or the user presses Refresh; state changes in between never extend it.
+const POLL_MS=3000,LOOK_MS=60000;
+// Anything drawn by the app over the screen area would sit under the native window, so the phone is hidden while one is open.
+const occluders='[role="dialog"],[role="menu"],[role="alert"],[role="listbox"],.toast';
+
+export function deviceLabel(device:Device|null|undefined){
+ if(!device)return 'Android phone';
+ const name=String(device.name||'').replace(/[_\s]+/g,' ').trim();
+ if(!name||name===device.id)return device.id.length>6?`Android phone ··${device.id.slice(-4)}`:'Android phone';
+ return name.length>40?name.slice(0,39)+'…':name;
+}
+const statusText:Record<string,string>={device:'Ready',unauthorized:'Tap Allow on your phone',offline:'Offline. Reconnect the cable','no permissions':'Windows blocked USB access',recovery:'In recovery mode',bootloader:'In bootloader mode',sideload:'In sideload mode',rescue:'In rescue mode'};
+export function deviceStatus(status:string){return statusText[status]||status.replace(/[^a-z ]/gi,' ').trim()||'Unavailable';}
+function errorTitle(message:string){
+ const m=message.toLowerCase();
+ if(m.includes('disconnected'))return 'Phone disconnected';
+ if(m.includes('authorize'))return 'Allow USB debugging';
+ if(m.includes('timed out'))return 'Phone did not respond';
+ if(m.includes('was closed'))return 'Mirroring ended';
+ if(m.includes('tools'))return 'Phone tools need attention';
+ return 'Mirroring stopped';
+}
+
+// Reports the element's viewport rect to the native host. No permanent loop: it samples animation frames only for
+// a short while after a resize, an ancestor style/class change (island motion, scale, bar position), a window resize
+// or an overlay opening, then stays idle. In the notch the phone is hidden while the island moves and placed once the
+// rect has held still for two frames; in the detached widget it follows every resize step.
+function useNativeViewport(ref:React.RefObject<HTMLElement>,detached:boolean,onScreen:(value:Screen)=>void){
+ const report=useRef(onScreen);report.current=onScreen;
+ useLayoutEffect(()=>{
+  const element=ref.current;if(!element)return;
+  let raf=0,deadline=0,previous='',stable=0,sent='',confirmed=false,disposed=false,shown:Screen|null=null;
+  const tell=(value:Screen)=>{if(value!==shown){shown=value;report.current(value);}};
+  const send=(rect:Rect|null,force=false)=>{
+   const key=rect?`${rect.x}|${rect.y}|${rect.width}|${rect.height}`:'hidden';
+   if(key===sent&&!force)return;sent=key;
+   void bridge.command('mirror.viewport',rect?{...rect,visible:true}:hiddenRect).catch(()=>{});
+  };
+  const covered=(r:DOMRect)=>{
+   for(const node of Array.from(document.querySelectorAll<HTMLElement>(occluders))){
+    if(element.contains(node)||node.contains(element))continue;
+    const o=node.getBoundingClientRect();
+    if(o.width>0&&o.height>0&&o.left<r.right&&o.right>r.left&&o.top<r.bottom&&o.bottom>r.top)return true;
+   }
+   return false;
+  };
+  const measure=()=>{
+   raf=0;if(disposed)return;
+   const r=element.getBoundingClientRect(),rect={x:round(r.left),y:round(r.top),width:round(r.width),height:round(r.height)};
+   const key=`${rect.x}|${rect.y}|${rect.width}|${rect.height}`;
+   if(key===previous)stable++;else{previous=key;stable=0;}
+   const clip=element.closest('.island-clip')?.getBoundingClientRect();
+   const inside=element.isConnected&&r.width>=40&&r.height>=40&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&(!clip||r.left>=clip.left-1&&r.top>=clip.top-1&&r.right<=clip.right+1&&r.bottom<=clip.bottom+1);
+   const still=detached||stable>=2;
+   if(document.visibilityState!=='visible'||!inside){send(null);tell('hidden');}
+   else if(covered(r)){send(null);tell('covered');}
+   else if(still){
+    // The first settled placement is sent twice so it also lands after the surface's mirror.present.
+    send(rect,!confirmed&&stable>=2);if(stable>=2)confirmed=true;tell('shown');
+   }else{send(null);tell('moving');}
+   if(stable<2){
+    if(performance.now()<deadline)raf=requestAnimationFrame(measure);
+    else if(inside&&!covered(r)&&document.visibilityState==='visible'){send(rect);tell('shown');}
+   }
+  };
+  const wake=()=>{deadline=performance.now()+1500;if(!raf)raf=requestAnimationFrame(measure);};
+  const resize=new ResizeObserver(wake),moves=new MutationObserver(wake);
+  const touchesOverlay=(nodes:NodeList)=>Array.from(nodes).some(n=>n instanceof Element&&!element.contains(n)&&(n.matches(occluders)||!!n.querySelector(occluders)));
+  const overlays=new MutationObserver(records=>{if(records.some(m=>touchesOverlay(m.addedNodes)||touchesOverlay(m.removedNodes)))wake();});
+  resize.observe(element);
+  for(let node:Element|null=element.parentElement;node&&node!==document.documentElement;node=node.parentElement)moves.observe(node,{attributes:true,attributeFilter:['style','class']});
+  overlays.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('resize',wake);document.addEventListener('visibilitychange',wake);
+  measure();wake();
+  return()=>{
+   disposed=true;cancelAnimationFrame(raf);resize.disconnect();moves.disconnect();overlays.disconnect();
+   window.removeEventListener('resize',wake);document.removeEventListener('visibilitychange',wake);
+   void bridge.command('mirror.viewport',hiddenRect).catch(()=>{});
+  };
+ },[detached]);
+}
+
+function NativeScreen({label,starting,detached}:{label:string;starting:boolean;detached:boolean}){
+ const host=useRef<HTMLDivElement>(null);const [screen,setScreen]=useState<Screen>('moving');
+ useNativeViewport(host,detached,setScreen);
+ const note=starting?'Waiting for the phone screen':screen==='covered'?'Paused while a menu is open':screen==='hidden'?'Phone screen hidden':'';
+ return <div className="mirror-screen" data-screen={screen}>
+  <div ref={host} className="mirror-native" role="region" aria-label={starting?`Starting ${label}`:`${label} screen. Use your mouse and keyboard here to control the phone.`}>
+   {note&&<span className="mirror-screen-note">{starting&&<i className="mirror-spinner" aria-hidden="true"/>}{note}</span>}
+  </div>
+ </div>;
+}
+
+export function MirrorPanel({state,run,detached=false}:{state:AppState;run:Run;detached?:boolean}){
+ const m:MirrorView=state.mirror||idle;
+ const [busy,setBusy]=useState('');const [failure,setFailure]=useState('');const [target,setTarget]=useState<string|null>(null);const [ended,setEnded]=useState(false);
+ const busyRef=useRef('');busyRef.current=busy;
+ // A refresh briefly publishes 'checking'. Keep showing the settled list while it runs, so the panel does not flash.
+ const settled=useRef<MirrorView>(m);if(m.phase!=='checking')settled.current=m;
+ const refreshing=m.phase==='checking'&&['ready','missing'].includes(settled.current.phase);
+ const phase:Phase=refreshing?settled.current.phase:m.phase;
+ const call=(name:Command,args?:unknown)=>{
+  setBusy(name);setFailure('');
+  return Promise.resolve().then(()=>run(name,args)).catch(e=>{setFailure(e instanceof Error?e.message:String(e));}).finally(()=>setBusy(b=>b===name?'':b));
+ };
+ const lookUntil=useRef(0);const [looking,setLooking]=useState(false);
+ const keepLooking=()=>{lookUntil.current=Date.now()+LOOK_MS;setLooking(true);};
+ // Opening the view checks for tools and phones once, after the real native state has arrived (the first render of a new
+ // window uses an empty placeholder state). Nothing scans while mirroring, starting or installing.
+ const scanned=useRef(false);
+ useEffect(()=>{if(scanned.current||!state.mirror&&!isPreview)return;scanned.current=true;if(['idle','ready','missing'].includes(m.phase)){keepLooking();void call('mirror.scan');}},[!!state.mirror]);
+ const ready=m.devices.filter(d=>d.status==='device');
+ const waiting=phase==='ready'&&ready.length===0;
+ useEffect(()=>{
+  if(!waiting||!looking)return;
+  if(Date.now()>=lookUntil.current){setLooking(false);return;}
+  const timer=setInterval(()=>{
+   if(Date.now()>=lookUntil.current){clearInterval(timer);setLooking(false);return;}
+   if(document.visibilityState!=='visible'||busyRef.current)return;
+   void Promise.resolve().then(()=>run('mirror.scan')).catch(()=>{});
+  },POLL_MS);
+  return()=>clearInterval(timer);
+ },[waiting,looking]);
+ // A rejected action's message belongs to the state it was raised in; drop it once the phase moves on.
+ useEffect(()=>{setFailure('');},[m.phase]);
+ useEffect(()=>{if(m.phase==='starting'||m.phase==='live')setEnded(false);if(m.phase==='live'&&m.activeDevice)setTarget(m.activeDevice);},[m.phase,m.activeDevice]);
+ const start=(device:Device)=>{setTarget(device.id);setEnded(false);void call('mirror.start',{id:device.id});};
+ const stop=()=>{setEnded(true);void call('mirror.stop');};
+ const scan=()=>{keepLooking();void call('mirror.scan');};
+ const chosen=m.devices.find(d=>d.id===(m.activeDevice||target));
+ const label=deviceLabel(chosen);
+ const detach=!detached&&<IconButton name="max" label="Open in its own window" onClick={()=>void call('widget.open',{view:'mirror'})}/>;
+ // Errors are shown once. Phase 'error' carries its message as the detail; other phases show the published error (e.g. a
+ // failed tools setup under 'missing', a live-session warning) and a rejected action's message when it differs.
+ const errorDetail=phase==='error'?m.error||failure||'Something went wrong.':'';
+ const alerts=Array.from(new Set([phase==='error'?'':m.error,failure])).filter(text=>!!text&&text!==errorDetail);
+
+ let tone:'idle'|'busy'|'live'|'attention'|'error'='idle',glyph:'phone'|'download'|'network'|'lock'='phone',title='Phone mirror',detail='',actions:React.ReactNode=null,stage:React.ReactNode=null;
+ const devices=<ul className="mirror-devices" aria-label="Android phones">{m.devices.map(d=>{const usable=d.status==='device';return <li key={d.id}>
+  <button className={`mirror-device ${usable?'':'is-waiting'}`} disabled={!usable||!!busy} aria-describedby={`mirror-status-${d.id}`} onClick={()=>start(d)}>
+   <span className="mirror-device-icon"><I name="phone" size={16}/></span>
+   <span className="mirror-device-copy"><b>{deviceLabel(d)}</b><small id={`mirror-status-${d.id}`}><i className={`status-${usable?'ready':'waiting'}`}/>{deviceStatus(d.status)}</small></span>
+   {usable&&<span className="mirror-device-go">Mirror<I name="arrow" size={12}/></span>}
+  </button></li>;})}</ul>;
+ const refresh=<button className="small-button" onClick={scan} disabled={!!busy&&busy!=='mirror.scan'} aria-busy={refreshing||busy==='mirror.scan'}>{refreshing||busy==='mirror.scan'?<i className="mirror-spinner" aria-hidden="true"/>:<I name="reset" size={12}/>}Refresh</button>;
+
+ if(phase==='live'||phase==='starting'){
+  const starting=phase==='starting';tone=starting?'busy':'live';title=label;detail=starting?'Starting… Unlock your phone if it asks.':'Live over USB';
+  actions=<>{detach}<button className="mirror-stop" onClick={stop}><span aria-hidden="true"/>{starting?'Cancel':'Stop'}</button></>;
+  stage=<NativeScreen label={label} starting={starting} detached={detached}/>;
+ }else if(phase==='missing'){
+  tone='attention';glyph='download';title='Phone tools needed';detail='Mirroring uses scrcpy and the Android platform tools. Yuta sets them up once, in its own folder.';
+  actions=<button className="mirror-primary" onClick={()=>void call('mirror.install')} disabled={!!busy}><I name="download" size={13}/>Set up phone tools</button>;
+  stage=<ol className="mirror-steps" aria-label="After setup"><li><b>1</b>Connect your Android phone by USB</li><li><b>2</b>Turn on USB debugging in Developer options</li><li><b>3</b>Tap Allow on your phone</li></ol>;
+ }else if(phase==='installing'){
+  const progress=typeof m.tools?.progress==='number'?Math.max(0,Math.min(1,m.tools.progress)):null;
+  tone='busy';glyph='download';title='Setting up phone tools';detail=m.tools?.status?`${m.tools.status[0].toUpperCase()}${m.tools.status.slice(1)}…`:'Downloading and verifying. This happens once.';
+  stage=<div className="mirror-progress" role="progressbar" aria-label="Phone tools setup" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress===null?undefined:Math.round(progress*100)}><i className={progress===null?'is-indeterminate':''} style={progress===null?undefined:{width:`${progress*100}%`}}/></div>;
+ }else if(phase==='checking'||phase==='idle'&&!alerts.length&&!m.devices.length){
+  tone='busy';title='Looking for your phone';detail='Checking USB connections…';
+  stage=<div className="mirror-wait"><i className="mirror-spinner" aria-hidden="true"/></div>;
+ }else if(phase==='error'){
+  tone='error';glyph='network';title=errorTitle(errorDetail);detail=errorDetail;
+  const again=chosen&&chosen.status==='device'?chosen:null;
+  actions=<>{again?<button className="mirror-primary" onClick={()=>start(again)} disabled={!!busy}><I name="reset" size={12}/>Try again</button>:null}{refresh}</>;
+  stage=m.devices.length?devices:null;
+ }else{
+  // ready, or idle after Stop: the device choice.
+  if(!m.devices.length&&phase==='idle'&&alerts.length){
+   tone='error';glyph='network';title='Could not check for phones';
+  }else if(!m.devices.length){
+   tone='attention';title='No phone found';detail=looking?'Connect your Android phone by USB. Yuta keeps looking for about a minute.':'Connect your Android phone by USB, then press Refresh.';
+   stage=<ol className="mirror-steps"><li><b>1</b>Connect a USB cable</li><li><b>2</b>Turn on USB debugging in Developer options</li><li><b>3</b>Tap Allow on your phone</li></ol>;
+  }else if(!ready.length){
+   tone='attention';glyph='lock';title=m.devices.some(d=>d.status==='unauthorized')?'Allow this computer':'Phone not ready';
+   detail=m.devices.some(d=>d.status==='unauthorized')?(looking?'Unlock your phone and tap Allow on the USB debugging prompt.':'Unlock your phone, tap Allow on the USB debugging prompt, then press Refresh.'):(looking?'Reconnect the cable. Yuta keeps looking for about a minute.':'Reconnect the cable, then press Refresh.');
+   stage=devices;
+  }else{
+   title=ended?'Mirroring ended':ready.length>1?'Choose a phone':'Phone ready';detail=ended?'Start again whenever you like.':'Choose the phone to mirror.';stage=devices;
+  }
+  actions=refresh;
+ }
+ const live=phase==='live'||phase==='starting';
+ return <section className={`mirror-panel ${detached?'is-detached':''}`} aria-label="Phone mirror" data-phase={phase}>
+  <div className={`mirror-layout ${live?'is-screen':'is-setup'}`}>
+   <div className="mirror-rail">
+    <div className="mirror-heading" role="status" aria-live="polite">
+     <span className={`mirror-glyph tone-${tone}`} aria-hidden="true"><I name={glyph} size={17}/>{tone==='live'&&<i/>}</span>
+     <div><strong title={title}>{title}</strong>{detail&&<small>{detail}</small>}</div>
+    </div>
+    {alerts.length>0&&<div className="mirror-error" role="alert">{alerts.map(text=><p key={text}>{text}</p>)}</div>}
+    {(actions||(!live&&detach))&&<div className="mirror-actions">{actions}{!live&&detach}</div>}
+   </div>
+   {stage&&<div className="mirror-stage" key={live?'screen':phase}>{stage}</div>}
+  </div>
+ </section>;
+}
