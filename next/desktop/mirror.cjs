@@ -4,23 +4,25 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 const { MirrorNative } = require('./mirror-native.cjs');
+const { wirelessAddress, isWirelessAddress, wirelessCommand } = require('./mirror-wireless.cjs');
 
-// Same USB/TCP classification as official scrcpy's adb_device.c, with a strict
-// serial alphabet too. Never connect/pair or choose an implicit default device.
+// Never choose an implicit default device. Wi-Fi devices must have an explicit
+// numeric local endpoint, and wireless connection actions are always user-led.
 function usbSerial(id) { return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$/.test(id) && !/^emulator-/i.test(id) && !/adb-tls-connect/i.test(id); }
-function parseDevices(output) {
+function deviceSerial(id) { return usbSerial(id) || isWirelessAddress(id); }
+function parseDevices(output, wirelessAddresses = new Set()) {
   const found = new Map();
   for (const line of String(output).split(/\r?\n/)) {
     const match = /^([^\s]+)\s+(device|unauthorized|offline|recovery|bootloader|sideload|rescue|no permissions)(?:\s+(.*))?$/.exec(line.trim());
-    if (!match || !usbSerial(match[1])) continue;
+    if (!match || !deviceSerial(match[1]) || (!usbSerial(match[1]) && !wirelessAddresses.has(match[1]))) continue;
     const [, id, status, fields = ''] = match, model = /(?:^|\s)model:([^\s]+)/.exec(fields)?.[1];
-    found.set(id, { id, name: (model || id).replace(/_/g, ' ').slice(0, 100), status });
+    found.set(id, { id, name: (model || id).replace(/_/g, ' ').slice(0, 100), status, transport: usbSerial(id) ? 'usb' : 'wifi' });
   }
   return [...found.values()];
 }
 function toolEnvironment(tool, inherited = process.env) {
   const env = { ...inherited };
-  for (const key of Object.keys(env)) if (/^(ANDROID_SERIAL|ANDROID_ADB_SERVER_(PORT|ADDRESS)|ADB_SERVER_SOCKET|ADB|ADB_MDNS|ADB_MDNS_AUTO_CONNECT|SCRCPY_SERVER_PATH|SCRCPY_ICON_PATH)$/i.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(ANDROID_SERIAL|ANDROID_ADB_SERVER_(PORT|ADDRESS)|ADB_SERVER_SOCKET|ADB|ADB_TRACE|ADB_MDNS|ADB_MDNS_AUTO_CONNECT|SCRCPY_SERVER_PATH|SCRCPY_ICON_PATH)$/i.test(key)) delete env[key];
   // Leave ADB's server address unset. Explicit tcp:127.0.0.1:5037 is treated as
   // a remote server by official adb and refuses a cold local server startup.
   // ADB_MDNS=0 disables discovery itself (mdns::is_enabled in official ADB).
@@ -29,7 +31,7 @@ function toolEnvironment(tool, inherited = process.env) {
   return { ...env, ADB: tool.adb, SCRCPY_SERVER_PATH: tool.server || path.join(path.dirname(tool.scrcpy), 'scrcpy-server'), ADB_MDNS: '0', ADB_MDNS_AUTO_CONNECT: '0' };
 }
 function scrcpyArguments(id, title) {
-  if (!usbSerial(id) || !/^YutaMirror-[a-f0-9]{32}$/.test(title)) throw new Error('Invalid mirror launch');
+  if (!deviceSerial(id) || !/^YutaMirror-[a-f0-9]{32}$/.test(title)) throw new Error('Invalid mirror launch');
   return [`--serial=${id}`, `--window-title=${title}`, '--window-borderless', '--window-x=-30000', '--window-y=-30000', '--window-width=320', '--window-height=480', '--no-window-aspect-ratio-lock', '--render-fit=letterbox', '--background-color=101015', '--max-size=1600', '--max-fps=60', '--video-bit-rate=8M', '--video-buffer=0', '--no-audio', '--no-clipboard-autosync', '--no-power-on', '--no-mouse-hover', '--no-terminal-title'];
 }
 function command(file, args, options) {
@@ -39,19 +41,21 @@ function safeError(error) {
   // Avoid copying command stderr or any device-private details into the UI.
   const message = error?.message || String(error);
   if (error?.code === 'ENOENT') return 'Android mirror tools are missing. Install them in the phone panel.';
-  if (error?.killed || error?.code === 'ETIMEDOUT') return 'The Android connection timed out. Check the USB cable and try again.';
-  return message.startsWith('Command failed:') ? 'Could not communicate with the Android device. Check its USB connection.' : message.slice(0, 240);
+  if (error?.killed || error?.code === 'ETIMEDOUT') return 'The Android connection timed out. Check the phone connection and try again.';
+  return message.startsWith('Command failed:') ? 'Could not communicate with the Android device. Check its connection.' : message.slice(0, 240);
 }
 
 class AndroidMirror {
-  constructor({ tools, onUpdate = () => {}, native, run = command, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
+  constructor({ tools, onUpdate = () => {}, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
     if (!tools?.inspect) throw new Error('Android mirror tools are required');
-    Object.assign(this, { tools, onUpdate, native, run, launch, wait, now, startupTimeout, pollInterval });
-    this.state = { phase: 'idle', devices: [], activeDevice: null, error: '' };
+    Object.assign(this, { tools, onUpdate, native, run, wirelessRun, launch, wait, now, startupTimeout, pollInterval });
+    this.state = { phase: 'idle', devices: [], activeDevice: null, error: '', wireless: { phase: 'idle', address: null, error: '' } };
+    this.wirelessOperation = null; this.wirelessGeneration = 0;
+    this.allowedWireless = new Set(); if (isWirelessAddress(restoredEndpoint)) this.allowedWireless.add(restoredEndpoint);
     this.generation = 0; this.scanGeneration = 0; this.disposed = false; this.session = null; this.host = null; this.requestedHost = null; this.listeners = [];
     this.rect = { x: 0, y: 0, width: 0, height: 0, visible: false }; this.timer = null;
   }
-  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })) }; }
+  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })), wireless: { ...this.state.wireless } }; }
   emit(patch) { Object.assign(this.state, patch); const state = this.snapshot(); try { this.onUpdate(state); } catch {} return state; }
   alive() { if (this.disposed) throw new Error('Android mirror is closed'); }
   async available(options) {
@@ -59,7 +63,7 @@ class AndroidMirror {
     if (!tool?.adb || !tool?.scrcpy) return null;
     return tool;
   }
-  async devices(tool) { return parseDevices(await this.run(tool.adb, ['devices', '-l'], { windowsHide: true, timeout: 8000, maxBuffer: 128 * 1024, encoding: 'utf8', env: toolEnvironment(tool), cwd: path.dirname(tool.adb) })); }
+  async devices(tool, wirelessAddresses = this.allowedWireless) { return parseDevices(await this.run(tool.adb, ['devices', '-l'], { windowsHide: true, timeout: 8000, maxBuffer: 128 * 1024, encoding: 'utf8', env: toolEnvironment(tool), cwd: path.dirname(tool.adb) }), wirelessAddresses); }
   async listDevices() {
     this.alive(); const sequence = ++this.scanGeneration;
     if (!this.session) this.emit({ phase: 'checking', error: '' });
@@ -68,8 +72,69 @@ class AndroidMirror {
       if (!tool) return this.emit({ phase: 'missing', error: '' });
       const devices = await this.devices(tool);
       if (this.disposed || sequence !== this.scanGeneration) return this.snapshot();
+      if (!this.wirelessOperation && this.state.wireless.phase === 'connected' && !devices.some(d => d.id === this.state.wireless.address && d.status === 'device')) this.emit({ wireless: { ...this.state.wireless, phase: 'disconnected', error: 'The phone disconnected. Reconnect using its current Wireless debugging address.' } });
       return this.emit({ devices, ...(!this.session ? { phase: 'ready', error: '' } : {}) });
     } catch (error) { if (!this.disposed && sequence === this.scanGeneration) this.emit({ ...(!this.session ? { phase: 'error' } : {}), error: safeError(error) }); return this.snapshot(); }
+  }
+  pairWireless({ address, code } = {}) {
+    this.alive(); address = wirelessAddress(address);
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code)) throw new Error('Enter the six-digit pairing code shown on your phone.');
+    return this.wirelessAction('pair', address, code);
+  }
+  connectWireless({ address } = {}) { this.alive(); return this.wirelessAction('connect', wirelessAddress(address)); }
+  disconnectWireless({ address } = {}) { this.alive(); address = wirelessAddress(address); if (!this.allowedWireless.has(address)) throw new Error('Choose a Wi-Fi phone connected through Yuta.'); return this.wirelessAction('disconnect', address); }
+  cancelWireless() {
+    ++this.wirelessGeneration; const operation = this.wirelessOperation; this.wirelessOperation = null; operation?.abort();
+    if (operation) this.emit({ wireless: { ...this.state.wireless, phase: 'idle', error: '' } });
+    return this.snapshot();
+  }
+  async wirelessAction(action, address, code) {
+    if (this.wirelessOperation) throw new Error('Wait for the current wireless connection to finish, or cancel it first.');
+    const operation = new AbortController(), sequence = ++this.wirelessGeneration, previouslyAllowed = this.allowedWireless.has(address); this.wirelessOperation = operation; ++this.scanGeneration;
+    const canceled = () => this.disposed || operation.signal.aborted || sequence !== this.wirelessGeneration;
+    this.emit({ wireless: { phase: action === 'pair' ? 'pairing' : action === 'connect' ? 'connecting' : 'disconnecting', address, error: '' } });
+    try {
+      const tool = await this.available({ force: true }); if (canceled()) return this.snapshot();
+      if (!tool) throw Object.assign(new Error('Missing tools'), { wirelessReason: 'missing' });
+      // Explicit disconnect affects only the selected endpoint and its mirror.
+      // Pair/connect never stop an existing USB or Wi-Fi session.
+      if (action === 'disconnect' && this.state.activeDevice === address) {
+        ++this.generation; this.requestedHost = null; await this.finish(this.session);
+        if (canceled()) return this.snapshot(); this.unbind(); this.host = null; this.native?.release(); this.emit({ phase: 'idle', activeDevice: null, error: '' });
+      }
+      const output = await this.wirelessRun(tool.adb, [action, address], { cwd: path.dirname(tool.adb), env: toolEnvironment(tool), timeout: action === 'pair' ? 30000 : 15000, signal: operation.signal }, code); code = undefined;
+      if (canceled()) return this.snapshot();
+      const escapedAddress = address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (action === 'pair') {
+        if (!new RegExp(`Successfully paired to ${escapedAddress}(?:\\s|$)`, 'i').test(output)) throw new Error('Pairing was not accepted. Open “Pair device with pairing code” again and use the new code and port.');
+        return this.emit({ wireless: { phase: 'paired', address, error: '' } });
+      }
+      if (action === 'connect' && !new RegExp(`^(?:already )?connected to ${escapedAddress}\\s*$`, 'mi').test(output)) throw new Error('Could not connect. Use the IP address and port on the main Wireless debugging screen, not the pairing port.');
+      // A candidate is visible only to this validation scan. Cancellation or
+      // failed authorization must never widen the shared launch allowlist.
+      const scanAddresses = action === 'connect' ? new Set([...this.allowedWireless, address]) : this.allowedWireless;
+      let devices = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        devices = await this.devices(tool, scanAddresses); if (canceled()) return this.snapshot();
+        const ready = devices.some(d => d.id === address && d.status === 'device');
+        if (action === 'disconnect' || ready) break;
+        if (attempt < 2) await this.wait(300);
+      }
+      if (canceled()) return this.snapshot();
+      const selected = devices.find(d => d.id === address);
+      if (action === 'connect' && selected?.status !== 'device') throw new Error(selected?.status === 'unauthorized' ? 'Pair this phone first, then connect using the main Wireless debugging address.' : 'The phone is not ready. Check that both devices are on the same Wi-Fi network and try its current address.');
+      if (action === 'disconnect' && selected?.status === 'device') throw new Error('The phone is still connected. Try disconnecting this address again.');
+      if (action === 'connect') this.allowedWireless.add(address);
+      if (action === 'disconnect') this.allowedWireless.delete(address);
+      ++this.scanGeneration; this.emit({ devices });
+      return this.emit({ wireless: { phase: action === 'connect' ? 'connected' : 'disconnected', address, error: '' } });
+    } catch (error) {
+      if (action === 'connect' && !previouslyAllowed && this.wirelessGeneration === sequence) this.allowedWireless.delete(address);
+      // Never propagate command errors: they may include a pairing secret or
+      // private diagnostics supplied by the external client.
+      if (!canceled()) this.emit({ wireless: { phase: 'error', address, error: error?.wirelessReason === 'missing' ? 'Install the Android mirror tools before connecting over Wi-Fi.' : error?.code === 'ETIMEDOUT' ? 'The connection timed out. Check the phone’s Wi-Fi address and keep Wireless debugging open.' : action === 'pair' ? 'Pairing failed. Check the six-digit code and pairing address shown on your phone.' : action === 'connect' ? 'Connection failed. Pair first, then use the IP address and port on the main Wireless debugging screen.' : 'Could not disconnect this phone. Refresh devices and try again.' } });
+      return this.snapshot();
+    } finally { code = undefined; if (this.wirelessOperation === operation) this.wirelessOperation = null; }
   }
   validHost(host) { return host && !host.isDestroyed?.() && typeof host.getNativeWindowHandle === 'function' && typeof host.on === 'function'; }
   unbind() { for (const [host, event, listener] of this.listeners) host.removeListener(event, listener); this.listeners = []; }
@@ -107,7 +172,8 @@ class AndroidMirror {
   }
   async start({ id, host } = {}) {
     this.alive();
-    if (!usbSerial(id)) throw new Error('Choose an authorized USB Android device');
+    if (!deviceSerial(id) || (!usbSerial(id) && !this.allowedWireless.has(id))) throw new Error('Choose an authorized Android device connected through Yuta');
+    if (this.wirelessOperation) throw new Error('Wait for the wireless connection to finish before starting the mirror.');
     if (!this.validHost(host)) throw new Error('The mirror host is no longer available');
     if (this.session?.id === id && this.state.phase === 'live') { if (this.host !== host) this.attach(host); return this.snapshot(); }
     const generation = ++this.generation; ++this.scanGeneration; this.requestedHost = host;
@@ -123,7 +189,7 @@ class AndroidMirror {
       const devices = await this.devices(tool); if (canceled()) return this.snapshot();
       this.emit({ devices });
       const selected = devices.find(d => d.id === id);
-      if (!selected || selected.status !== 'device') throw new Error(selected?.status === 'unauthorized' ? 'Authorize USB debugging on your Android phone, then refresh devices.' : 'The selected USB Android device is not ready. Reconnect it and refresh devices.');
+      if (!selected || selected.status !== 'device') throw new Error(selected?.status === 'unauthorized' ? usbSerial(id) ? 'Authorize USB debugging on your Android phone, then refresh devices.' : 'Pair this Android phone over Wi-Fi, then connect and refresh devices.' : 'The selected Android device is not ready. Reconnect it and refresh devices.');
       this.native ||= new MirrorNative();
       const title = 'YutaMirror-' + crypto.randomBytes(16).toString('hex');
       const child = this.launch(tool.scrcpy, scrcpyArguments(id, title), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: path.dirname(tool.scrcpy), env: toolEnvironment(tool) });
@@ -153,8 +219,8 @@ class AndroidMirror {
       }
       if (canceled()) { await this.finish(session); return this.snapshot(); }
       if (session.processError) throw session.processError;
-      if (session.ended) throw new Error('Android mirroring could not start. Unlock your phone and check USB debugging.');
-      throw new Error('Timed out waiting for the Android display. Check the USB cable and unlock your phone.');
+      if (session.ended) throw new Error('Android mirroring could not start. Unlock your phone and check its debugging connection.');
+      throw new Error('Timed out waiting for the Android display. Check the phone connection and unlock your phone.');
     } catch (error) {
       if (session) await this.finish(session);
       if (!canceled()) this.emit({ phase: 'error', activeDevice: null, error: safeError(error) });
@@ -178,6 +244,7 @@ class AndroidMirror {
     return session.finishing;
   }
   async stop() {
+    this.cancelWireless();
     ++this.generation; ++this.scanGeneration; this.requestedHost = null;
     const session = this.session;
     await this.finish(session);
@@ -187,4 +254,4 @@ class AndroidMirror {
   async dispose() { if (this.disposed) return; this.disposed = true; await this.stop(); }
 }
 
-module.exports = { AndroidMirror, parseDevices, usbSerial, scrcpyArguments, toolEnvironment };
+module.exports = { AndroidMirror, parseDevices, usbSerial, deviceSerial, scrcpyArguments, toolEnvironment };

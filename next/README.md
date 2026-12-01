@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.7**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.8**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/Yuta-0.5.0-preview.7-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.7) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.7/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.8/Yuta-0.5.0-preview.8-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.8/Yuta-0.5.0-preview.8-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.8) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.8/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -77,10 +77,31 @@ Google Platform Tools package. Phone tools are not bundled in the portable downl
 Repeated device checks reuse successful verification while file identities and
 timestamps remain unchanged; every new mirror session fully checks the files.
 
+### USB
+
 1. Connect your Android phone with a USB **data** cable and unlock it.
 2. Turn on **USB debugging** in the phone's **Developer options**. If that menu is hidden, follow [Android's official instructions](https://developer.android.com/studio/debug/dev-options#Enable-debugging); the location varies by phone.
 3. Approve **Allow USB debugging** on the phone for this computer. Yuta cannot accept this prompt for you.
 4. Click **Refresh** in Yuta if needed, then select the **Ready** phone to mirror. Devices awaiting approval or offline cannot be started.
+
+### Same Wi-Fi
+
+Android 11 and later support Wireless debugging without a USB cable. Connect the
+phone and PC to the same Wi-Fi network, then use the wireless connection flow in
+**Tools > Phone mirror**. The Galaxy S24 uses **Settings > Developer options >
+Wireless debugging**. Enable that setting and accept any network confirmation on
+the phone yourself. [Android wireless-debugging guide](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi-android-11+).
+
+1. On the phone, tap **Pair device with pairing code**. Keep that dialog open.
+2. In Yuta's pairing form, enter the **IP address and pairing port** and the **six-digit pairing code** shown in that dialog, then pair.
+3. Return to the phone's main **Wireless debugging** screen. Copy its **IP address & port** into Yuta's connection form, then connect. This is the connection port, which is usually different from the pairing port.
+4. Select the connected phone to begin mirroring. The same detach, mouse and keyboard controls work over Wi-Fi.
+
+Pairing authorizes this PC; connecting opens the current session. If the code
+expires, open a new pairing dialog. If connection fails after pairing, use the
+address on the main Wireless debugging screen, not the pairing dialog. Android
+may change the connection port after restarting wireless debugging or changing
+networks. Guest Wi-Fi or network isolation can prevent the PC reaching the phone.
 
 Use **Open in its own window** to detach the live screen, or **Stop** to end the
 session. **Tools > Detach view** also detaches the phone while its panel is open.
@@ -88,8 +109,8 @@ Inside the phone screen, use the mouse and keyboard normally; **right-click** is
 Android **Back**, and **middle-click** is **Home**. A starting or live phone session
 keeps the notch open when the pointer moves away. Closing its owning window ends
 that mirror session.
-Phone audio and automatic clipboard sharing are disabled. Wireless pairing,
-remote network connections and automatic device authorization are not included.
+Phone audio and automatic clipboard sharing are disabled. Pairing and connecting
+require your explicit actions; Yuta does not authorize the phone automatically.
 USB mirroring does not need inbound network permission. It does not enable the
 separate Phone Link file-transfer service.
 
@@ -187,9 +208,9 @@ layout and native helper startup. Audio DSP self-tests measure silence, dynamic
 range and frequency separation without activating a microphone.
 
 Those checks do not establish physical Android behavior, every audio device,
-live call quality or Windows notification access on another PC. USB screen
+live call quality or Windows notification access on another PC. Android screen
 control and paired local file transfer are separate phone tools; the former
-requires an explicitly authorized Android debugging connection.
+requires an explicitly authorized USB or Wireless debugging connection.
 Lyrics depend on provider availability and matching metadata. Connected Darch
 work requires an authorized Darch account.
 

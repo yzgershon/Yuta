@@ -36,7 +36,7 @@ function fixture(options = {}) {
 
 test('device parser accepts authorized USB serials and reports unauthorized USB without exposing network devices', () => {
   const devices = parseDevices(ready + '192.168.1.6:5555 device model:Remote\nemulator-5554 device model:emulator\nadb-abc._adb-tls-connect._tcp device model:remote\nWAIT unauthorized transport_id:4\nOFF offline\n* daemon started successfully\n');
-  assert.deepEqual(devices, [{ id: 'ABC123', name: 'Pixel 9', status: 'device' }, { id: 'WAIT', name: 'WAIT', status: 'unauthorized' }, { id: 'OFF', name: 'OFF', status: 'offline' }]);
+  assert.deepEqual(devices, [{ id: 'ABC123', name: 'Pixel 9', status: 'device', transport: 'usb' }, { id: 'WAIT', name: 'WAIT', status: 'unauthorized', transport: 'usb' }, { id: 'OFF', name: 'OFF', status: 'offline', transport: 'usb' }]);
   for (const value of ['--tcpip=192.168.1.1', '', 'serial with spaces', ';echo', 'abc\n', 'emulator-5554', '192.168.2.2:5555', 'foo-adb-tls-connect']) assert.equal(usbSerial(value), false);
 });
 
