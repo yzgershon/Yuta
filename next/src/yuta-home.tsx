@@ -2,8 +2,7 @@
 // an inline clipboard and the companion file pocket. Everything shown comes from AppState; a null service is
 // shown as unavailable rather than guessed. Files dropped anywhere on Home go to the pocket (shelf).
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import type {AppState,ClipboardItem,Command,Tab} from './contract';
-import type {QuickApp} from './quick-apps';
+import type {AppState,ClipboardItem,Command,QuickApp,Tab} from './contract';
 import {I,IconButton,Seek} from './components';
 import type {IconName} from './components';
 import {Companion,type CompanionMood} from './companion';

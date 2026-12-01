@@ -171,7 +171,7 @@ function Cover({media,full,flip,setFlip,source,run}:{media:Media|null;full:boole
 }
 
 // ------------------------------------------------------------------------------------------------ room
-export function ListeningRoom({state:appState,run:anyRun,fullscreen=false}:{state:AppState;run:AnyRun;fullscreen?:boolean}){
+export function ListeningRoom({state:appState,run:anyRun,fullscreen=false,view='all'}:{state:AppState;run:AnyRun;fullscreen?:boolean;view?:'all'|'player'|'lyrics'}){
   const state=appState as RoomState;const run=anyRun as RoomRun;
   const media=state.media;const lyrics=state.lyrics;
   const prefs=useMemo(()=>readMediaPreferences(state.settings),[state.settings]);
@@ -208,7 +208,7 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false}:{stat
     }
     setCursor(c=>c.line===li&&c.word===wi?c:{line:li,word:wi});
   },[media,lines,offset]);
-  useFrameLoop(!!media?.playing,fps,tick);
+  useFrameLoop(!!media?.playing&&view!=='player',fps,tick);
   useEffect(()=>{tick(0,16);},[tick]);
 
   // Fullscreen: Esc exits (after closing a menu), chrome hides while idle during playback.
@@ -249,11 +249,11 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false}:{stat
     <Marquee className="mr-artist" text={media?.artist||(fullscreen?'Choose something you love':'Play something to see it here')} reduced={reduced}/>
     {fullscreen&&media?.album&&<span className="mr-album">{media.album}</span>}
   </div>;
-  const classes=['mr-room',fullscreen?'is-full':'is-compact',focus?'is-focus':'',prefs.lyricBackground==='dark'?'is-dark':'',reduced?'is-reduced':'',idle?'is-idle':'',media?.playing?'is-playing':'',media?.artwork?'has-art':''].filter(Boolean).join(' ');
+  const classes=['mr-room',fullscreen?'is-full':'is-compact',`mr-view-${view}`,focus?'is-focus':'',prefs.lyricBackground==='dark'?'is-dark':'',reduced?'is-reduced':'',idle?'is-idle':'',media?.playing?'is-playing':'',media?.artwork?'has-art':''].filter(Boolean).join(' ');
 
   if(!fullscreen)return <div ref={root} className={classes} style={style}>
     {media?.artwork&&<div className="mr-ambient" key={media.artwork} style={{backgroundImage:`url(${media.artwork})`}}/>}
-    <div className="mr-player">
+    {view!=='lyrics'&&<div className="mr-player">
       <div className="mr-track"><Cover media={media} full={false} flip={false} setFlip={setFlip} source={source} run={run}/>{track}</div>
       <MediaSeek media={media} run={run} full={false}/>
       <Transport media={media} run={run} full={false}/>
@@ -261,9 +261,10 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false}:{stat
         <OutputChip state={state} run={run} full={false}/>
         <button type="button" className="mr-fullscreen" aria-label="Fullscreen listening room" onClick={()=>void run('window.fullscreen')}><Maximize2 size={13} strokeWidth={2}/>Fullscreen</button>
       </div>
-    </div>
-    {stage}
-    {lyricsButton}
+    </div>}
+    {view==='lyrics'&&<div className="mr-widget-track">{track}<button type="button" className="mr-play is-mini" aria-label={media?.playing?'Pause':'Play'} disabled={!media} onClick={()=>void run('media.playPause')}>{media?.playing?<Pause size={15} fill="currentColor" strokeWidth={0}/>:<Play size={15} fill="currentColor" strokeWidth={0}/>}</button></div>}
+    {view!=='player'&&stage}
+    {view!=='player'&&lyricsButton}
   </div>;
 
   return <div ref={root} className={classes} style={style}>

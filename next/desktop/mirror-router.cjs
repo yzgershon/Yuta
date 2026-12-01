@@ -66,7 +66,7 @@ class MirrorRouter {
       case 'mirror.present': return this.host.present(source,args.value === true);
       case 'mirror.viewport': return this.host.viewport(source,args);
     }
-    if (widget && widget !== source) throw new Error('Use the detached phone window.');
+    if (widget && widget !== source) throw new Error('Use the open phone widget.');
     if (wirelessCommands.includes(name)) {
       if (!this.host.views.get(source)?.present) throw new Error('Open Phone mirror before setting up Wi-Fi.');
       if (name === 'mirror.cancel') { await this.mirror.cancelWireless(); return; }

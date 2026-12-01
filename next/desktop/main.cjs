@@ -23,7 +23,8 @@ const {Downloads}=require('./downloads.cjs');
 const {Morphs}=require('./morphs.cjs');
 const {MediaServices}=require('./media-services.cjs');
 const {CaptureService}=require('./capture.cjs');
-const {chooseDisplay,placement,inRect,triggerRect,shouldSuppress,shouldAvoid}=require('./placement.cjs');
+const {chooseDisplay,placement,shouldSuppress,shouldAvoid}=require('./placement.cjs');
+const {finiteRect,pointerRegion,pointerPresence}=require('./pointer-region.cjs');
 const {createForegroundReader}=require('./foreground.cjs');
 const foregroundReader=createForegroundReader(koffi,screen);
 const {HoverIntent}=require('./hover-intent.cjs');const hoverIntent=new HoverIntent();
@@ -83,6 +84,9 @@ function selectedDisplay(){return chooseDisplay(screen.getAllDisplays(),screen.g
 function position(){
  if(!island)return;const displays=screen.getAllDisplays();const primary=screen.getPrimaryDisplay();const result=placement(selectedDisplay(),store.data.settings);
  store.data.displays=displays.map(d=>({id:String(d.id),label:d.label||`Display ${d.id}`,primary:d.id===primary.id}));store.data.layout=result.layout;
+ // Old renderer coordinates belong to the prior viewport/monitor. Wait for a
+ // fresh report instead of leaving an invisible target at the old offset.
+ bounds={x:0,y:0,width:0,height:0,hoverOpen:true,mode:'closed'};hoverIntent.reset();
  island.setBounds(result.window);broadcast();
 }
 function reveal(){forceRevealUntil=Date.now()+2000;hidden=false;island?.showInactive();ui('visibility',true);ui('expand');}
@@ -122,24 +126,23 @@ async function showContextMenu(){
 }
 let mouseIgnored=true;
 function reconcileMouse(ignore,force=false){if(force||mouseIgnored!==ignore){mouseIgnored=ignore;island.setIgnoreMouseEvents(ignore,{forward:true});}}
-function pollPointer(){
- if(Date.now()-lastPointerPoll<(store?.data.performanceProfile==='saver'?80:40))return;lastPointerPoll=Date.now();
+function pollPointer(force=false){
+ if(!force&&Date.now()-lastPointerPoll<(store?.data.performanceProfile==='saver'?80:40))return;lastPointerPoll=Date.now();
  if(!island||island.isDestroyed()||nativeDialogDepth)return;
  const appWindow=foregroundReader.read(windows().map(handleOf));if(appWindow?.handle)lastExternal=appWindow.handle;lastApp=appWindow;const siteKey=appWindow?String(appWindow.handle)+'|'+appWindow.path:'';if(siteContext.key!==siteKey)siteContext={key:siteKey,host:null,at:0};if(visibility?.data.sites.length&&appWindow&&!appWindow.transient&&Date.now()-siteContext.at>1200)void readCurrentSite(appWindow);
  const point=screen.getCursorScreenPoint(),windowBounds=island.getBounds(),display=selectedDisplay(),settings=store.data.settings;
  const nextAvoiding=shouldAvoid(settings,appWindow,display,windowBounds.x+store.data.layout.anchor);if(nextAvoiding!==avoiding){avoiding=nextAvoiding;ui('avoidance',avoiding);}
  const flowActive=['listening','processing','complete','cancelled','error'].includes(store.data.flow?.phase);
- const within=inRect(point,{x:windowBounds.x+bounds.x,y:windowBounds.y+bounds.y,width:bounds.width,height:bounds.height},4);
- const strip=triggerRect(display,settings,store.data.layout);if(settings.position==='top-left'||settings.position==='top-right')strip.x=windowBounds.x+store.data.layout.anchor-strip.width/2;
- const atEdge=inRect(point,strip);const current=within&&!hidden||settings.hideUntilHover&&atEdge;
+ const region=pointerRegion({bounds,windowBounds,display,settings,layout:store.data.layout,avoiding,flowActive});
+ const {current}=pointerPresence(region,point,{hidden,hideUntilHover:settings.hideUntilHover});
  if(current&&forceRevealUntil>Date.now())forceRevealUntil=Date.now()+500;
  if(current){peekUntil=Date.now()+(settings.hideUntilHover?5000:350);}
  const suppressed=visibility?.suppressed(appWindow?.path,siteContext.host)||shouldSuppress(settings,appWindow,display,flowActive);
  const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!current&&Date.now()>peekUntil);
  if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);reconcileMouse(hidden||!current);if(hidden)ui('forceCollapse');}
- if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&!flowActive&&bounds.hoverOpen===true,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450}))ui('expand','hover');
+ if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&region.hoverOpen,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450,region:region.key}))ui('expand','hover');
  overlays?.pointer(point,current&&!hidden);
- reconcileMouse(hidden||!current,current&&!inside&&!hidden);
+ reconcileMouse(hidden||!current,current!==inside);
  if(current!==inside){inside=current;clearTimeout(collapseJob);if(!inside||hidden) collapseJob=setTimeout(()=>{if(!settings.keepOpen)ui('collapse','pointer');},settings.shape==='bar'?460:220);}
 }
 
@@ -225,9 +228,9 @@ async function command(name,args={},event){
  if(name==='apps.folder')return quickApps.folder(args.index);if(name==='apps.website')return quickApps.website(args.index,args.url);if(name==='apps.list')return quickApps.list(args.query);if(name==='apps.assign')return quickApps.assign(args.index,args.id);if(name==='apps.open')return quickApps.open(args.index);if(name==='apps.browse')return quickApps.browse(args.index);if(name==='apps.remove')return quickApps.remove(args.index);
  if(name.startsWith('lyrics.'))return mediaServices.command(name,args,store.data.media);
  if(name==='ui.audioInterest'){if(args.value===true)audioInterest.add(event.sender.id);else audioInterest.delete(event.sender.id);void bridge?.command('runtime.meter',{enabled:audioInterest.size>0}).catch(()=>{});return;}
- if(name==='ui.bounds'){if(['x','y','width','height'].some(k=>!Number.isFinite(args[k])))throw new Error('Invalid bounds');const windowSize=island?.getContentBounds()||{width:1800,height:1200};if(args.width<0||args.width>windowSize.width+30||args.height<0||args.height>windowSize.height+30)throw new Error('Invalid bounds');if(event.sender===island?.webContents)bounds=args;return;}
+ if(name==='ui.bounds'){if(!finiteRect(args))throw new Error('Invalid bounds');const windowSize=island?.getContentBounds()||{width:1800,height:1200};if(Math.abs(args.x)>windowSize.width+30||Math.abs(args.y)>windowSize.height+100||args.width>windowSize.width+30||args.height>windowSize.height+30)throw new Error('Invalid bounds');if(args.edgeRect&&(!finiteRect(args.edgeRect)||Math.abs(args.edgeRect.x)>windowSize.width+30||Math.abs(args.edgeRect.y)>windowSize.height+30||args.edgeRect.width>windowSize.width+30||args.edgeRect.height>windowSize.height+30))throw new Error('Invalid edge bounds');if(event.sender===island?.webContents){bounds=args;pollPointer(true);}return;}
  if(name==='teleprompter.voice'){if(typeof args.enabled!=='boolean')throw new Error('Invalid voice control');if(args.enabled)voiceInterest.add(event.sender.id);else voiceInterest.delete(event.sender.id);try{await bridge.command(name,{enabled:voiceInterest.size>0});}catch(e){voiceInterest.delete(event.sender.id);throw e;}return;}
- if(name==='ui.interactive'){if(event.sender===island?.webContents)pollPointer();return;}
+ if(name==='ui.interactive'){if(event.sender===island?.webContents)pollPointer(true);return;}
  if(name==='ui.contextMenu'){await showContextMenu();return;}
  if(name.startsWith('darch.'))return darch.command(name,args);
  if(name==='agents.dismiss'){store.data.agentCompletion=null;broadcast();return;}
@@ -317,7 +320,7 @@ app.whenReady().then(async()=>{
    try{store.save();}catch(e){error('storage',e);}
  },captureRestriction:source=>{
    if(store.data.settings.hideFromCapture)return 'Turn off Hide Notch in screen captures to mirror your phone.';
-   if(source===island&&['starting','recording','stopping'].includes(store.data.recording?.status))return 'Finish the Yuta recording or detach Phone mirror before starting it.';
+   if(source===island&&['starting','recording','stopping'].includes(store.data.recording?.status))return 'Finish the Yuta recording or open the phone widget to start mirroring.';
    return null;
  },publish:state=>{
    store.data.mirror=state;

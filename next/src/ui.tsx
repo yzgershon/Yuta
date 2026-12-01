@@ -1,13 +1,14 @@
+import {TabRail} from './tab-rail';
 import {darchClock} from './darch-clock';
 import {MirrorSurface} from './mirror-surface';
-import {ToolsMenu} from './tools-menu';
+import {mirrorNotchSize} from './mirror-geometry';
+import {ToolsMenu,widgetForPanel} from './tools-menu';
 import {connectAudioStream} from './live-audio';
 import {CompactSpectrum} from './spectrum';
 import {CompactMedia} from './compact';
 import {SensoryHalo} from './sensory';
 import {DarchPanel,DarchHost} from './darch';
 import {AgentBadge,AgentPreview,AgentCompletion} from './agents';
-import {QuickLaunch} from './quick-apps';
 import {MorphSurface,DownloadButton,ClosedIndicator,PrivacyDots} from './activity';
 import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
 import {motion,useReducedMotion,type Transition} from 'framer-motion';
@@ -46,7 +47,7 @@ export function App(){
  const flattened=slim&&!displayOpen&&!flowActive&&!agentActive&&!hudActive&&!notificationActive&&!morphActive;
  const nativeDialog=useRef(false);const darchDialog=useRef(false);const [darchMounted,setDarchMounted]=useState(false);useEffect(()=>{if(tab==='darch')setDarchMounted(true);},[tab]);
  const hoverTimer=useRef<ReturnType<typeof setTimeout>>();const hoverPoint=useRef({x:0,y:0});
- const wheelAt=useRef(0);const wheelSum=useRef(0);const wheelHudAt=useRef(0);const draggedTab=useRef<Tab|null>(null);
+ const wheelHudAt=useRef(0);
  const islandRef=useRef<HTMLDivElement>(null);const closeTimer=useRef<ReturnType<typeof setTimeout>>();const idleTimer=useRef<ReturnType<typeof setTimeout>>();const reduced=useReducedMotion();const route=location.hash;const settingsRoute=route==='#settings'||previewSettings;const fullscreen=route==='#fullscreen'||previewFullscreen;
  const run=useCallback(async(name:Command,args?:unknown)=>{try{return await act(name,args);}catch(e){
    // Wireless setup keeps recoverable errors beside the address and pairing fields.
@@ -58,7 +59,7 @@ export function App(){
  const mirrorInUse=mirrorOpen&&(wirelessSetup||state.mirror?.phase==='starting'||state.mirror?.phase==='live');
  useEffect(()=>{if(mirrorInUse)clearTimeout(closeTimer.current);},[mirrorInUse]);
  const collapse=useCallback(()=>{if(nativeDialog.current||darchDialog.current&&tab==='darch'&&!mirrorOpen||state.settings.keepOpen||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||''))return;setOpen(false);},[state.settings.keepOpen,tab,mirrorOpen]);
- useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
+ useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab)&&!initial.settings.hiddenTabs.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
  useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive&&!(e.value==='hover'&&(agentActive||hudActive||notificationActive||morphActive))){if(!state.settings.lastTab){setMirrorOpen(false);setTab('home');}clearTimeout(closeTimer.current);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='openMirror'){clearTimeout(closeTimer.current);setMirrorOpen(true);setOpen(true);setSlim(false);}if(e.type==='mirrorDetached'){setMirrorOpen(false);setOpen(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){setMirrorOpen(false);setTab(e.value as Tab);setOpen(true);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse')setOpen(false);if(e.type==='collapse'&&!flowActive&&!(e.value==='pointer'&&mirrorInUse))collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,mirrorInUse,state.settings.lastTab,flowActive,agentActive,hudActive,notificationActive,morphActive]);
  useEffect(()=>{const i=setInterval(()=>setNow(new Date()),1000);return()=>clearInterval(i);},[]);
  useEffect(()=>{const resize=()=>{setViewportWidth(window.innerWidth);setViewportHeight(window.innerHeight);};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
@@ -66,15 +67,24 @@ export function App(){
  useEffect(()=>{clearTimeout(idleTimer.current);setIdle(false);if(!open&&!state.media?.playing&&!state.timer.running)idleTimer.current=setTimeout(()=>setIdle(true),15000);return()=>clearTimeout(idleTimer.current);},[open,state.media?.playing,state.timer.running]);
  const tabs=state.settings.tabOrder.filter(t=>!state.settings.hiddenTabs.includes(t));
  useEffect(()=>{if(!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
- const lean=tabs.length<=4;
+ const previousHidden=useRef(state.settings.hiddenTabs);
+ useEffect(()=>{
+  if(state.settings.hiddenTabs.includes(tab)&&!previousHidden.current.includes(tab))setTab('home');
+  previousHidden.current=state.settings.hiddenTabs;
+ },[state.settings.hiddenTabs,tab]);
+ const widget=widgetForPanel(mirrorOpen?'mirror':tab);
  const select=(t:Tab)=>{setMirrorOpen(false);setTab(t);setOpen(true);setSlim(false);void run('settings.update',{activeTab:t});};
  const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&!mirrorOpen&&['media','teleprompter'].includes(tab)||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
  useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
  const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
  const sideHeights:Partial<Record<Tab,number>>={home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
- const width=side?400:mirrorOpen?640:dimensions[tab][0];
+ const mirrorSize=mirrorOpen?mirrorNotchSize(state.mirror,{
+  side,
+  maxHeight:Math.min(side?520:408,viewportHeight/s.scale-16)
+ }):null;
+ const width=mirrorSize?.width??(side?400:dimensions[tab][0]);
  const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
- const height=Math.min(mirrorOpen?(side?520:350):side?(sideHeights[tab]||480):dimensions[tab][1],viewportHeight/scale-16);
+ const height=Math.min(mirrorSize?.height??(side?(sideHeights[tab]||480):dimensions[tab][1]),viewportHeight/scale-16);
  const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?'rgba(28,28,32,.82)':'rgba(9,9,11,.985)';
  // Keep user-triggered movement brief in Saver. A settled tween does no idle work.
  let shellTransition: Transition = {type:'spring', stiffness:300, damping:28, mass:.75, restDelta:.001};
@@ -99,11 +109,41 @@ export function App(){
  const actualW=agentActive?(side?350:requestPeeking?420:580):notificationActive?(side?180:420):morphActive?morphWidth:flowActive?356:hudActive?(side?180:300):slim?(side?8:baseWidth):bar?(side?barW+(displayOpen?width:0):Math.max(barW,displayOpen?width:0)):displayOpen?width:side?(s.shape==='pill'?44:42):baseWidth;
  const actualH=agentActive?(side?150:requestPeeking?76:110):notificationActive?(side?150:72):morphActive?morphHeight:flowActive?132:hudActive?(side?100:54):slim?(side?120:4):bar?(side?Math.max(barH,displayOpen?height:0):barH+(displayOpen?height:0)):displayOpen?height:side?(canShrink?130:Math.max(180,s.notchLength)):s.shape==='pill'?(compactMedia?Math.max(40,s.notchThickness+4):canShrink?36:s.notchThickness+4):(compactMedia?Math.max(36,s.notchThickness):canShrink?28:s.notchThickness);
  const clampedAnchor=side?Math.max(actualH*scale/2,Math.min(viewportHeight-actualH*scale/2,state.layout?.anchor??viewportHeight/2)):Math.max(actualW*scale/2,Math.min(viewportWidth-actualW*scale/2,state.layout?.anchor??viewportWidth/2));
- const gap=s.shape==='pill'?s.pillGap:0;
+ const gap=!flattened&&s.shape==='pill'?s.pillGap:0;
  const positionStyle:React.CSSProperties=side?{top:clampedAnchor,left:s.position==='left'?gap:'auto',right:s.position==='right'?gap:'auto',transform:`translateY(-50%) scale(${scale})`,transformOrigin:s.position==='left'?'left center':'right center'}:{top:gap,left:clampedAnchor,transform:`translateX(-50%) scale(${scale})`,transformOrigin:'top center'};
  const corners=s.shape==='pill'?{borderTopLeftRadius:radius,borderTopRightRadius:radius,borderBottomLeftRadius:radius,borderBottomRightRadius:radius}:side?{borderTopLeftRadius:s.position==='left'?0:radius,borderBottomLeftRadius:s.position==='left'?0:radius,borderTopRightRadius:s.position==='right'?0:radius,borderBottomRightRadius:s.position==='right'?0:radius}:{borderTopLeftRadius:0,borderTopRightRadius:0,borderBottomLeftRadius:radius,borderBottomRightRadius:radius};
 
- useLayoutEffect(()=>{if(settingsRoute||fullscreen)return;const element=islandRef.current;if(!element)return;let previous='';const report=()=>{const r=element.getBoundingClientRect();const key=[r.x,r.y,r.width,r.height].map(v=>Math.round(v*10)).join(',');if(key===previous)return;previous=key;void bridge.command('ui.bounds',{x:r.x-(s.shape==='notch'&&!side?14*scale:0),y:r.y,width:r.width+(s.shape==='notch'&&!side?28*scale:0),height:r.height,hoverOpen:!displayOpen&&!flowActive&&!agentActive&&!hudActive&&!notificationActive&&!morphActive});};const observer=new ResizeObserver(report);observer.observe(element);report();const interval=setInterval(report,500);return()=>{observer.disconnect();clearInterval(interval);};},[open,tab,s.shape,scale,settingsRoute,fullscreen,actualW,actualH,displayOpen,flowActive,agentActive,hudActive,notificationActive,morphActive]);
+ const mode=displayOpen?'expanded':flattened?'flattened':flowActive||agentActive||hudActive||notificationActive||morphActive?'preview':'closed';
+ const stripWidth=(side?8:baseWidth)*scale,stripHeight=(side?120:4)*scale;
+ const axis=side?viewportHeight:viewportWidth,span=side?stripHeight:stripWidth;
+ const stripStart=Math.max(0,Math.min(axis-span,(state.layout?.anchor??axis/2)-span/2));
+ const stripX=side?(s.position==='left'?0:viewportWidth-stripWidth):stripStart;
+ const stripY=side?stripStart:0;
+ const acceptsPointer=(e:{clientX:number;clientY:number})=>!flattened||
+  e.clientX>=stripX&&e.clientX<stripX+stripWidth&&e.clientY>=stripY&&e.clientY<stripY+stripHeight;
+
+ useLayoutEffect(()=>{
+  const element=islandRef.current;
+  if(settingsRoute||fullscreen||!element)return;
+  let previous='';
+  const report=()=>{
+   const r=element.getBoundingClientRect();
+   const key=[mode,r.x,r.y,r.width,r.height,stripX,stripY,stripWidth,stripHeight].join(',');
+   if(key===previous)return;
+   previous=key;
+   const shoulder=s.shape==='notch'&&!side&&!flattened?14*scale:0;
+   void bridge.command('ui.bounds',{
+    x:r.x-shoulder,y:r.y,width:r.width+2*shoulder,height:r.height,mode,
+    edgeRect:{x:stripX,y:stripY,width:stripWidth,height:stripHeight},
+    hoverOpen:mode==='closed'||mode==='flattened'
+   });
+  };
+  const observer=new ResizeObserver(report);
+  observer.observe(element);
+  report();
+  const interval=setInterval(report,500);
+  return()=>{observer.disconnect();clearInterval(interval);};
+ },[mode,scale,side,s.shape,flattened,stripX,stripY,stripWidth,stripHeight,settingsRoute,fullscreen,actualW,actualH]);
  const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive)?material:s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
  const openAgents=()=>{setRequestPreviewUntil(0);if(agentDone)void run('agents.dismiss');select('agents');};
  const settingsButton=()=>{if(isPreview)setPreviewSettings(true);else void run('window.settings');};
@@ -116,23 +156,39 @@ export function App(){
  {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
  <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
  <motion.div ref={islandRef} className={`island ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={shellTransition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
- onDragEnterCapture={e=>{if(flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
- onDragOver={e=>{if(!flowActive&&Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';clearTimeout(closeTimer.current);}}}
- onWheel={e=>{if(displayOpen||flowActive||agentActive||notificationActive||morphActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}
+ onDragEnterCapture={e=>{if(!acceptsPointer(e)||flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
+ onDragOver={e=>{if(acceptsPointer(e)&&!flowActive&&Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';clearTimeout(closeTimer.current);}}}
+ onWheel={e=>{if(!acceptsPointer(e)||displayOpen||flowActive||agentActive||notificationActive||morphActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}
 
- onMouseEnter={e=>{clearTimeout(closeTimer.current);setIdle(false);void bridge.command('ui.interactive',{value:true});hoverPoint.current={x:e.clientX,y:e.clientY};if(isPreview&&s.hover&&!slim&&!flowActive&&!agentActive&&visible)hoverTimer.current=setTimeout(()=>setOpen(true),Number(s.hoverDelay)||450);}}
- onMouseMove={e=>{if(!isPreview||open||!s.hover)return;if(Math.hypot(e.clientX-hoverPoint.current.x,e.clientY-hoverPoint.current.y)>6){hoverPoint.current={x:e.clientX,y:e.clientY};clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(()=>setOpen(true),Number(s.hoverDelay)||450);}}}
+ onMouseEnter={e=>{if(!acceptsPointer(e))return;clearTimeout(closeTimer.current);setIdle(false);void bridge.command('ui.interactive',{value:true});hoverPoint.current={x:e.clientX,y:e.clientY};if(isPreview&&s.hover&&(mode==='closed'||mode==='flattened')&&visible)hoverTimer.current=setTimeout(()=>{setOpen(true);setSlim(false);},Number(s.hoverDelay)||450);}}
+ onMouseMove={e=>{if(!isPreview||open||!s.hover)return;if(!acceptsPointer(e)||!visible||mode==='preview'){clearTimeout(hoverTimer.current);return;}if(Math.hypot(e.clientX-hoverPoint.current.x,e.clientY-hoverPoint.current.y)>6){hoverPoint.current={x:e.clientX,y:e.clientY};clearTimeout(hoverTimer.current);hoverTimer.current=setTimeout(()=>{setOpen(true);setSlim(false);},Number(s.hoverDelay)||450);}}}
  onMouseLeave={()=>{clearTimeout(hoverTimer.current);if(!flowActive&&!mirrorInUse)closeTimer.current=setTimeout(collapse,bar?460:220);void bridge.command('ui.interactive',{value:false});}}
- onContextMenu={e=>{e.preventDefault();void bridge.command('ui.contextMenu');}}
- onDoubleClick={e=>{if((e.target as HTMLElement).closest('button:not(.closed-body),input,textarea'))return;setSlim(!slim);setOpen(false);}}
+ onContextMenu={e=>{if(!acceptsPointer(e))return;e.preventDefault();void bridge.command('ui.contextMenu');}}
+ onDoubleClick={e=>{if(!acceptsPointer(e))return;if((e.target as HTMLElement).closest('button:not(.closed-body),input,textarea'))return;setSlim(!slim);setOpen(false);}}
  >
  <SensoryHalo state={state} kind={!visible||flattened?'none':flowActive?(state.flow?.phase==='error'?'error':state.flow?.phase==='complete'?'complete':'voice'):agentActive&&requestPeeking?'attention':agentActive&&agentDone?'complete':hudActive?'system':notificationActive?'attention':morphActive?(state.morph?.kind==='power'?'power':'complete'):!open&&state.media?.playing?'media':'none'}/>
  <div className="island-clip">
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
- {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${lean?'lean-header':''}`}>{lean&&<div className="header-brand">{!mirrorOpen&&['home','darch','media'].includes(tab)?<>Yuta<span className="brand-dot"/></>:<><IconButton name="left" label="Back to Home" onClick={()=>select('home')}/><span>{mirrorOpen?'Phone mirror':tabNames[tab]}</span></>}</div>}<nav className="notch-tabs" role="tablist" aria-label="Notch panels" onWheel={e=>{e.stopPropagation();wheelSum.current+=e.deltaY;if(Math.abs(wheelSum.current)<40||Date.now()-wheelAt.current<180)return;const direction=wheelSum.current>0?1:-1;wheelSum.current=0;wheelAt.current=Date.now();const index=tabs.indexOf(tab);select(tabs[(index+direction+tabs.length)%tabs.length]);}}>{tabs.map(t=><button type="button" role="tab" aria-selected={!mirrorOpen&&t===tab} aria-label={tabNames[t]} title={tabNames[t]} className={!mirrorOpen&&tab===t?'active':''} key={t} draggable onDragStart={()=>{draggedTab.current=t;}} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=draggedTab.current;if(from&&from!==t){const order=s.tabOrder.filter(k=>k!==from);order.splice(order.indexOf(t),0,from);void run('settings.update',{tabOrder:order});}draggedTab.current=null;}} onClick={()=>select(t)}><I name={t}/>{lean&&<span>{tabNames[t]==='Now playing'?'Media':tabNames[t]}</span>}</button>)}</nav><div className="header-status"><PrivacyDots state={state}/>{!lean&&<DownloadButton state={state} run={run}/>}<AgentBadge state={state} open={openAgents}/>{!lean&&<QuickLaunch state={state} run={run}/>}<ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>{!lean&&<IconButton name="max" label="Detach current view" onClick={()=>void run('widget.open',{view:mirrorOpen?'mirror':tab==='home'?'now':['media','focus','stats','agents','teleprompter'].includes(tab)?tab:'now'})}/>}
-{!lean&&state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}{!lean&&state.stats?.battery!=null&&<span className="battery-short">{Math.round(state.stats.battery)}%<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}{!lean&&<IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>}<IconButton name="settings" label="Settings" onClick={settingsButton}/>{!lean&&<IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>}</div></header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={()=>{setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
- {darchMounted&&<DarchHost active={displayOpen&&!mirrorOpen&&tab==='darch'} layoutKey={`${s.position}|${s.shape}|${width}|${height}|${scale}|${lean}|${barW}|${barH}`}><DarchPanel state={state} run={run} active={displayOpen&&!mirrorOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></DarchHost>}
+ {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
+ { (mirrorOpen||!tabs.includes(tab))&&<IconButton className="context-back" name="left" label="Back to Home" onClick={()=>select('home')}/> }
+ <TabRail tabs={tabs} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
+  const order=s.tabOrder.filter(k=>k!==from);
+  order.splice(order.indexOf(to),0,from);
+  void run('settings.update',{tabOrder:order});
+ }}/><div className="header-status">
+  <PrivacyDots state={state}/>
+  <DownloadButton state={state} run={run}/>
+  <AgentBadge state={state} open={openAgents}/>
+  <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
+  {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
+  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}?</button>}
+  {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
+  <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
+  <IconButton name="settings" label="Settings" onClick={settingsButton}/>
+  <IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>
+ </div></header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
+ {darchMounted&&<DarchHost active={displayOpen&&!mirrorOpen&&tab==='darch'} layoutKey={`${s.position}|${s.shape}|${width}|${height}|${scale}|${tabs.length}|${barW}|${barH}`}><DarchPanel state={state} run={run} active={displayOpen&&!mirrorOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></DarchHost>}
  </div></motion.div></div>{notice&&<div className="toast" role="status">{notice}</div>}
  </div>;
 }

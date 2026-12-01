@@ -35,11 +35,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Verify hidden Windows pointer targeting
+        run: node scripts/verify-pointer-native.cjs
       - run: node scripts/verify-origin.cjs
       - run: node scripts/verify-lean.cjs
       - run: node scripts/verify-compact-status.cjs
       - run: node scripts/verify-shell-motion.cjs
       - run: node scripts/verify-input-interactions.cjs
+      - run: node scripts/verify-widget-layouts.cjs
       - run: node scripts/verify-mirror-shell.cjs
       - run: node scripts/verify-mirror-ui.cjs
       - run: node scripts/verify-mirror-wireless.cjs

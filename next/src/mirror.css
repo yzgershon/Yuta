@@ -1,6 +1,5 @@
 .mirror-panel{height:100%;min-height:0;container:mirror/size;color:#eeeef2;font-size:11px;position:relative}
 .mirror-layout{height:100%;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
-.mirror-layout.is-screen{grid-template-rows:minmax(0,1fr) auto}
 .mirror-rail{display:flex;flex-direction:column;gap:11px;min-width:0;min-height:0}
 .mirror-heading{display:flex;gap:11px;align-items:flex-start;min-width:0}
 .mirror-heading>div{min-width:0;display:flex;flex-direction:column;gap:4px;padding-top:1px}
@@ -79,18 +78,31 @@
 .mirror-wait{display:grid;place-items:center;min-height:56px}
 .mirror-wait .mirror-spinner{width:20px;height:20px}
 .mirror-spinner{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:var(--accent,#a69bdf);animation:mirror-turn .8s linear infinite;flex:none;box-sizing:border-box}
-/* The frame and the native letterbox share scrcpy's --background-color (101015), so the native rectangle blends into the rounded frame. */
-.mirror-screen{position:relative;height:100%;min-height:0;padding:5px;border-radius:14px;background:#101015;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+/* Live and starting. mirror-geometry.ts sizes the frame to the video's exact aspect ratio (video + 5 px padding each
+   side) and picks the layout: 'beside' puts a control rail next to the frame (an upright phone in a wide space),
+   'below' a toolbar under it (landscape video, tall space). The group is centred in whatever space the surface gives.
+   The frame and scrcpy's --background-color (101015) match, so any sub-pixel letterbox disappears into the frame. */
+.mirror-layout.is-screen{display:flex;align-items:center;justify-content:center;gap:12px}
+.mirror-layout.is-screen.is-below{flex-direction:column}
+.is-screen>.mirror-stage{flex:none;display:block}
+.mirror-screen{position:relative;box-sizing:border-box;flex:none;padding:5px;border-radius:14px;background:#101015;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .mirror-native{width:100%;height:100%;display:grid;place-items:center;background:#101015}
 .mirror-screen-note{display:flex;align-items:center;gap:8px;font-size:11px;color:rgba(255,255,255,.45);text-align:center;padding:12px}
-/* Tall views (side notch, detached widget): the screen first, a slim toolbar under it. */
-.is-screen>.mirror-rail{order:2;flex-direction:row;align-items:center;justify-content:space-between;gap:10px}
-.is-screen .mirror-heading{align-items:center;flex:1}
-.is-screen .mirror-heading small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.is-screen .mirror-actions{flex-wrap:nowrap}
-.is-screen>.mirror-rail{flex-wrap:wrap}
-.is-screen>.mirror-rail>.mirror-error{order:3;flex-basis:100%}
-.is-detached .is-screen>.mirror-rail{padding:0 12px 2px 2px}
+.is-beside>.mirror-rail{flex:none;box-sizing:border-box;justify-content:flex-start;gap:12px;padding:3px 0 1px 2px;overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff26 transparent}
+.is-beside .mirror-heading{flex:none;flex-direction:column;align-items:stretch;gap:10px}
+.is-beside .mirror-glyph{align-self:flex-start}
+.is-beside .mirror-heading small{white-space:normal}
+.mirror-hint{margin:auto 0 0;font-size:10px;line-height:1.45;color:rgba(255,255,255,.4)}
+.is-below>.mirror-rail{order:2;align-self:stretch;flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;min-height:40px}
+.is-below .mirror-heading{align-items:center;flex:1}
+.is-below .mirror-heading small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.is-below .mirror-actions{flex-wrap:nowrap}
+.is-below>.mirror-rail>.mirror-error{order:3;flex-basis:100%}
+.is-below .mirror-hint{display:none}
+/* Detached widget: keep the bottom-right resize grip clear of the phone and the controls. */
+.is-detached .is-below>.mirror-rail{padding:0 12px 0 2px}
+.is-detached .mirror-layout.is-screen.is-beside{flex-direction:row-reverse}
+.is-detached .is-beside>.mirror-rail{padding-bottom:16px}
 /* Wide views (top notch): an information rail beside the stage. */
 @container mirror (min-width:460px) and (min-aspect-ratio:5/4){
  .mirror-wireless{display:grid;grid-template-columns:minmax(0,41%) minmax(0,1fr);gap:18px}
@@ -100,11 +112,6 @@
  .mirror-layout{grid-template-columns:minmax(0,41%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:18px}
  .is-setup>.mirror-rail{justify-content:center;padding-left:2px}
  .is-setup>.mirror-stage{justify-content:center}
- .mirror-layout.is-screen{grid-template-columns:minmax(136px,27%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:14px}
- .is-screen>.mirror-rail{order:0;flex-direction:column;align-items:stretch;justify-content:space-between;padding:3px 0 1px 2px}
- .is-screen .mirror-heading{flex:none;align-items:flex-start;flex-direction:column;gap:10px}
- .is-screen .mirror-heading small{white-space:normal}
- .is-screen .mirror-actions{flex-wrap:wrap}
 }
 @keyframes mirror-in{from{opacity:0;transform:translateY(4px)}}
 @keyframes mirror-turn{to{transform:rotate(360deg)}}

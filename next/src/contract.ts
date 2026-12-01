@@ -1,10 +1,10 @@
 import type {AgentState,AgentSession} from './agents';
 import type {NotificationPreview} from './notifications';
-import type {QuickApp} from './quick-apps';
 import type {DownloadItem,Morph} from './activity';
 import type {LyricsState} from './media/types';
 import type {PhoneState} from './phone';
 // Renderer/native boundary. Missing live data is null, never fabricated.
+export interface QuickApp {id:string;name:string;icon:string|null;kind?:'app'|'folder'|'website';available?:boolean;}
 export type Tab = 'home'|'darch'|'media'|'controls'|'mixer'|'bluetooth'|'shelf'|'clipboard'|'focus'|'weather'|'teleprompter'|'capture'|'stopwatch'|'stats'|'agents';
 export interface Settings {
   position:'top'|'top-left'|'top-right'|'left'|'right';displayId:string;edgeOffset:number;notchThickness:number;notchLength:number;barThickness:number;barLength:number;hideUntilHover:boolean;hideMaximized:boolean;hideFullscreen:boolean;lockPosition:boolean;activeTab:Tab;wheelControl:'volume'|'brightness'|'off';systemHud:boolean;
@@ -22,6 +22,7 @@ export interface Task {id:string;text:string;done:boolean;createdAt:number;}
 export interface FlowState {connected:boolean;ready:boolean;phase:'disconnected'|'idle'|'loading'|'disabled'|'unavailable'|'listening'|'processing'|'complete'|'cancelled'|'error';text:string;level:number;elapsed:number;captureId:number;owner:'hotkey'|'composer';hotkey:string;error:string;hosted?:boolean;}
 export interface Timer {mode:'focus'|'break';focusMinutes:number;breakMinutes:number;remaining:number;running:boolean;deadline:number|null;tasks:Task[];activeTaskId?:string|null;}
 export interface MirrorState {
+  video?:{width:number;height:number}|null;
   phase:'idle'|'checking'|'missing'|'installing'|'ready'|'starting'|'live'|'error';
   tools?:{status:string;progress:number};
   devices:{id:string;name:string;status:string;transport?:'usb'|'wifi'}[];

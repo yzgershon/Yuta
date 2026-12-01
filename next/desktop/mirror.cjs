@@ -34,6 +34,18 @@ function scrcpyArguments(id, title) {
   if (!deviceSerial(id) || !/^YutaMirror-[a-f0-9]{32}$/.test(title)) throw new Error('Invalid mirror launch');
   return [`--serial=${id}`, `--window-title=${title}`, '--window-borderless', '--window-x=-30000', '--window-y=-30000', '--window-width=320', '--window-height=480', '--no-window-aspect-ratio-lock', '--render-fit=letterbox', '--background-color=101015', '--max-size=1600', '--max-fps=60', '--video-bit-rate=8M', '--video-buffer=0', '--no-audio', '--no-clipboard-autosync', '--no-power-on', '--no-mouse-hover', '--no-terminal-title'];
 }
+// scrcpy logs the decoded video size at INFO level each time it (re)creates its
+// texture: on the first frame and after every rotation or encoder size change.
+// Only this exact line is read; nothing else from the client's log is published.
+// Forms seen in the pinned 5.0.1 client: "Texture: WxH" (software interop) and
+// "Texture (D3D11VA): WxH" (hardware interop).
+const TEXTURE_LINE = /^(?:INFO:\s+)?Texture(?: \([A-Za-z0-9]{1,16}\))?: (\d{1,5})x(\d{1,5})$/;
+function textureSize(line) {
+  const match = TEXTURE_LINE.exec(String(line).trim());
+  if (!match) return null;
+  const width = Number(match[1]), height = Number(match[2]);
+  return width >= 16 && height >= 16 && width <= 16384 && height <= 16384 && width <= height * 8 && height <= width * 8 ? { width, height } : null;
+}
 function command(file, args, options) {
   return new Promise((resolve, reject) => execFile(file, args, options, (error, stdout) => error ? reject(error) : resolve(String(stdout))));
 }
@@ -49,14 +61,31 @@ class AndroidMirror {
   constructor({ tools, onUpdate = () => {}, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
     if (!tools?.inspect) throw new Error('Android mirror tools are required');
     Object.assign(this, { tools, onUpdate, native, run, wirelessRun, launch, wait, now, startupTimeout, pollInterval });
-    this.state = { phase: 'idle', devices: [], activeDevice: null, error: '', wireless: { phase: 'idle', address: null, error: '' } };
+    this.state = { phase: 'idle', devices: [], activeDevice: null, error: '', video: null, wireless: { phase: 'idle', address: null, error: '' } };
     this.wirelessOperation = null; this.wirelessGeneration = 0;
     this.allowedWireless = new Set(); if (isWirelessAddress(restoredEndpoint)) this.allowedWireless.add(restoredEndpoint);
     this.generation = 0; this.scanGeneration = 0; this.disposed = false; this.session = null; this.host = null; this.requestedHost = null; this.listeners = [];
     this.rect = { x: 0, y: 0, width: 0, height: 0, visible: false }; this.timer = null;
   }
-  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })), wireless: { ...this.state.wireless } }; }
-  emit(patch) { Object.assign(this.state, patch); const state = this.snapshot(); try { this.onUpdate(state); } catch {} return state; }
+  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })), video: this.state.video ? { ...this.state.video } : null, wireless: { ...this.state.wireless } }; }
+  emit(patch) {
+    Object.assign(this.state, patch);
+    // The video size belongs to the running session only.
+    if (this.state.phase !== 'starting' && this.state.phase !== 'live') this.state.video = null;
+    const state = this.snapshot(); try { this.onUpdate(state); } catch {} return state;
+  }
+  readVideo(session, stream, chunk) {
+    // Bounded line assembly per stream; a partial line never grows past 512 characters.
+    const lines = (session.partial[stream] + String(chunk)).split(/\r?\n/);
+    session.partial[stream] = lines.pop().slice(-512);
+    for (const line of lines) {
+      const size = textureSize(line); if (!size) continue;
+      session.video = size;
+      if (this.session !== session || session.closing || this.disposed) continue;
+      const current = this.state.video;
+      if (!current || current.width !== size.width || current.height !== size.height) this.emit({ video: { ...size } });
+    }
+  }
   alive() { if (this.disposed) throw new Error('Android mirror is closed'); }
   async available(options) {
     const tool = await this.tools.inspect(options);
@@ -181,7 +210,7 @@ class AndroidMirror {
     await this.finish(this.session); if (canceled()) return this.snapshot();
     if (!this.validHost(this.requestedHost)) return this.emit({ phase: 'error', activeDevice: null, error: 'The mirror host is no longer available' });
     this.bind(this.requestedHost);
-    this.emit({ phase: 'starting', activeDevice: id, error: '' });
+    this.emit({ phase: 'starting', activeDevice: id, error: '', video: null });
     let session;
     try {
       const tool = await this.available({ force: true }); if (canceled()) return this.snapshot();
@@ -193,13 +222,14 @@ class AndroidMirror {
       this.native ||= new MirrorNative();
       const title = 'YutaMirror-' + crypto.randomBytes(16).toString('hex');
       const child = this.launch(tool.scrcpy, scrcpyArguments(id, title), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: path.dirname(tool.scrcpy), env: toolEnvironment(tool) });
-      session = { child, id, title, tool, attached: false, ended: false, closing: false, processError: null, log: '', generation };
+      session = { child, id, title, tool, attached: false, ended: false, closing: false, processError: null, log: '', partial: { stdout: '', stderr: '' }, video: null, generation };
       this.session = session;
       child.once('error', error => { session.processError = error; session.ended = true; if (this.session === session && session.attached && !session.closing) this.failedSession(session, safeError(error)); });
       child.once('exit', code => { session.ended = true; if (this.session === session && session.attached && !session.closing) this.failedSession(session, code === 0 ? 'The Android mirror was closed.' : 'The Android device disconnected. Reconnect it and start mirroring again.'); });
       // Drain bounded diagnostic output. Do not retain or relay phone contents.
-      const output = chunk => { session.log = (session.log + String(chunk)).slice(-4096); };
-      child.stdout?.on('data', output); child.stderr?.on('data', output);
+      // The only value read from it is the decoded video size (see textureSize).
+      const output = stream => chunk => { session.log = (session.log + String(chunk)).slice(-4096); this.readVideo(session, stream, chunk); };
+      child.stdout?.on('data', output('stdout')); child.stderr?.on('data', output('stderr'));
       const deadline = this.now() + this.startupTimeout;
       while (!canceled() && !session.ended && this.now() < deadline) {
         if (child.pid) {
@@ -254,4 +284,4 @@ class AndroidMirror {
   async dispose() { if (this.disposed) return; this.disposed = true; await this.stop(); }
 }
 
-module.exports = { AndroidMirror, parseDevices, usbSerial, deviceSerial, scrcpyArguments, toolEnvironment };
+module.exports = { AndroidMirror, parseDevices, usbSerial, deviceSerial, scrcpyArguments, toolEnvironment, textureSize };

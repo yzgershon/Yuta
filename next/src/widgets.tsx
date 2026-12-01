@@ -8,16 +8,57 @@ import {ListeningRoom} from './media/ListeningRoom';
 import {FocusWorkspace} from './focus';
 import './widgets.css';
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
-const views=[['now','Now','home'],['media','Music','media'],['focus','Focus','focus'],['checklist','Tasks','list'],['lyrics','Lyrics','musicNotes'],['stats','System','stats'],['network','Network','network'],['agents','Work','agents'],['teleprompter','Script','teleprompter']] as const;
+const views=[['now','Now'],['media','Music'],['focus','Focus'],['checklist','Tasks'],['lyrics','Lyrics'],['stats','System'],['network','Network'],['agents','Work'],['teleprompter','Teleprompter']] as const;
+const validView=(value:string)=>value==='mirror'||views.some(([key])=>key===value)?value:'now';
+
 export function DetachedWidget({initialView,state,run}:{initialView:string;state:AppState;run:Run}){
- const[view,setView]=useState(initialView),[pinned,setPinned]=useState(true);
- useEffect(()=>setView(initialView),[initialView]);
- useEffect(()=>bridge.onUi(e=>{if(e.type==='widgetView'&&typeof e.value==='string')setView(e.value);}),[]);
- useEffect(()=>{void bridge.command('widget.state').then(r=>{const data=r.data as {pinned?:boolean}|undefined;if(typeof data?.pinned==='boolean')setPinned(data.pinned);});},[]);
+ const [view,setView]=useState(()=>validView(initialView)),[pinned,setPinned]=useState(true);
+ useEffect(()=>setView(validView(initialView)),[initialView]);
+ useEffect(()=>bridge.onUi(event=>{if(event.type==='widgetView'&&typeof event.value==='string')setView(validView(event.value));}),[]);
+ useEffect(()=>{let live=true;void bridge.command('widget.state').then(result=>{const data=result.data as {pinned?:boolean}|undefined;if(live&&typeof data?.pinned==='boolean')setPinned(data.pinned);}).catch(()=>{});return()=>{live=false;};},[view]);
  const resize=useRef<{x:number;y:number;w:number;h:number;last:number}|null>(null);
- const title=view==='mirror'?'Phone mirror':views.find(v=>v[0]===view)?.[1]||'Now';const stats=state.stats;
+ const stats=state.stats;
  const navigate=(tab:Tab)=>void run('widget.navigate',{view:tab==='home'?'now':tab});
- return <div className={`detached-widget widget-${view}`}><header className="widget-header"><span className="widget-mark" aria-hidden="true"><i/><i/></span><strong>{title}</strong><IconButton name="pin" label={pinned?'Unpin widget':'Keep widget on top'} active={pinned} onClick={()=>void run('widget.pin').then(r=>setPinned(!!(r as {data:boolean}).data))}/><IconButton name="home" label="Return to notch" onClick={()=>void run('widget.dock')}/><IconButton name="close" label="Close widget" onClick={()=>void run('widget.close')}/></header><main className="widget-content">
- {view==='mirror'?<MirrorSurface state={state} run={run} detached/>:view==='now'?<><MediaCard state={state} run={run}/><div className="widget-metrics">{stats?<><button onClick={()=>navigate('stats')}><I name="cpu"/><strong>{Math.round(stats.cpu)}%</strong><span>CPU</span></button><button onClick={()=>navigate('stats')}><I name="memory"/><strong>{Math.round(stats.memoryUsed/stats.memoryTotal*100)}%</strong><span>Memory</span></button><button onClick={()=>void run('widget.navigate',{view:'network'})}><I name="network"/><strong>{bytes(stats.down)}/s</strong><span>Download</span></button></>:<Empty icon="stats" title="Waiting for Windows"/>}</div><div className="widget-now-footer">{stats?.battery!=null&&<span><BatteryRing percent={stats.battery} charging={stats.charging}/>{stats.battery}%</span>}<button className="small-button" onClick={()=>void run('edgeLight.toggle')}><I name="brightness"/>{state.overlays?.edgeLight?'Light off':'Edge Light'}</button></div></>:view==='media'||view==='lyrics'?<ListeningRoom state={state} run={run}/>:view==='focus'||view==='checklist'?<><FocusWorkspace state={state} run={run}/>{view==='focus'&&<div className="widget-time-adjust"><button onClick={()=>void run('timer.adjust',{minutes:-5})}>−5 min</button><button onClick={()=>void run('timer.adjust',{minutes:5})}>+5 min</button></div>}</>:view==='network'?<div className="widget-network"><I name="network" size={30}/><span>Network activity</span><div><strong>{stats?bytes(stats.down):'—'}<small>/s</small></strong><span>Download</span></div><div><strong>{stats?bytes(stats.up):'—'}<small>/s</small></strong><span>Upload</span></div></div>:<Panel state={state} run={run} select={navigate} tab={view as Tab}/>}
- </main>{view!=='mirror'&&<nav className="widget-nav" aria-label="Widget views">{views.filter(([key])=>!['lyrics','network','checklist'].includes(key)).map(([key,label,icon])=><button key={key} title={label} aria-label={label} aria-pressed={view===key} onClick={()=>void run('widget.navigate',{view:key})}><I name={icon} size={16}/></button>)}</nav>}<button className="widget-resize" aria-label="Resize widget" title="Drag to resize · arrow keys adjust size" onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);resize.current={x:e.screenX,y:e.screenY,w:innerWidth,h:innerHeight,last:0};}} onPointerMove={e=>{const r=resize.current;if(!r||performance.now()-r.last<32)return;r.last=performance.now();void run('widget.resize',{width:r.w+e.screenX-r.x,height:r.h+e.screenY-r.y});}} onPointerUp={e=>{const r=resize.current;resize.current=null;if(r)void run('widget.resize',{width:r.w+e.screenX-r.x,height:r.h+e.screenY-r.y});}} onLostPointerCapture={()=>{resize.current=null;}} onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();void run('widget.resize',{width:innerWidth+(e.key==='ArrowRight'?20:e.key==='ArrowLeft'?-20:0),height:innerHeight+(e.key==='ArrowDown'?20:e.key==='ArrowUp'?-20:0)});}}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 10 7-7M7 10l3-3"/></svg></button></div>;
+ let content:React.ReactNode;
+ if(view==='mirror')content=<MirrorSurface state={state} run={run} detached/>;
+ else if(view==='media'||view==='lyrics')content=<ListeningRoom state={state} run={run} view={view==='lyrics'?'lyrics':'player'}/>;
+ else if(view==='focus'||view==='checklist')content=<>
+  <FocusWorkspace state={state} run={run} view={view==='focus'?'timer':'tasks'}/>
+  {view==='focus'&&<div className="widget-time-adjust"><button onClick={()=>void run('timer.adjust',{minutes:-5})}>−5 min</button><button onClick={()=>void run('timer.adjust',{minutes:5})}>+5 min</button></div>}
+ </>;
+ else if(view==='now')content=<>
+  <MediaCard state={state} run={run}/>
+  <div className="widget-metrics">{stats?<>
+   <button onClick={()=>navigate('stats')}><I name="cpu"/><strong>{Math.round(stats.cpu)}%</strong><span>CPU</span></button>
+   <button onClick={()=>navigate('stats')}><I name="memory"/><strong>{stats.memoryTotal>0?Math.round(stats.memoryUsed/stats.memoryTotal*100)+'%':'—'}</strong><span>Memory</span></button>
+   <button onClick={()=>void run('widget.navigate',{view:'network'})}><I name="network"/><strong>{bytes(stats.down)}/s</strong><span>Download</span></button>
+  </>:<Empty icon="stats" title="Waiting for Windows"/>}</div>
+  <div className="widget-now-footer">
+   {stats?.battery!=null&&<span className="widget-battery" title={`${stats.battery}%${stats.charging?' · charging':''}`}><BatteryRing percent={stats.battery} charging={stats.charging}/>{state.settings.batteryPercent&&<span className="widget-battery-percent">{stats.battery}%</span>}</span>}
+   <button className="small-button" onClick={()=>void run('edgeLight.toggle')}><I name="brightness"/>{state.overlays?.edgeLight?'Light off':'Screen light'}</button>
+  </div>
+ </>;
+ else if(view==='network')content=<section className="network-widget-content" aria-label="Network activity">
+  <div><I name="down" size={19}/><span>Download</span><strong>{stats?bytes(stats.down):'—'}<small>/s</small></strong></div>
+  <div><I name="up" size={19}/><span>Upload</span><strong>{stats?bytes(stats.up):'—'}<small>/s</small></strong></div>
+ </section>;
+ else content=<Panel state={state} run={run} select={navigate} tab={view as Tab}/>;
+
+ return <div className={`detached-widget widget-${view}`} data-widget-view={view}>
+  <header className="widget-header">
+   {view==='mirror'?<strong>Phone mirror</strong>:<select className="widget-select" aria-label="Widget view" value={view} onChange={event=>void run('widget.navigate',{view:event.target.value})}>{views.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>}
+   <IconButton name="pin" label={pinned?'Unpin widget':'Keep widget on top'} active={pinned} onClick={()=>void run('widget.pin').then(result=>setPinned(!!(result as {data:boolean}).data))}/>
+   <IconButton name="home" label="Return to notch" onClick={()=>void run('widget.dock')}/>
+   <IconButton name="close" label="Close widget" onClick={()=>void run('widget.close')}/>
+  </header>
+  <main className="widget-content" key={view}>{content}</main>
+  <button className="widget-resize" aria-label="Resize widget" title="Drag to resize · arrow keys adjust size"
+   onPointerDown={event=>{event.currentTarget.setPointerCapture(event.pointerId);resize.current={x:event.screenX,y:event.screenY,w:innerWidth,h:innerHeight,last:0};}}
+   onPointerMove={event=>{const start=resize.current;if(!start||performance.now()-start.last<32)return;start.last=performance.now();void run('widget.resize',{width:start.w+event.screenX-start.x,height:start.h+event.screenY-start.y});}}
+   onPointerUp={event=>{const start=resize.current;resize.current=null;if(start)void run('widget.resize',{width:start.w+event.screenX-start.x,height:start.h+event.screenY-start.y});}}
+   onLostPointerCapture={()=>{resize.current=null;}}
+   onKeyDown={event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();void run('widget.resize',{width:innerWidth+(event.key==='ArrowRight'?20:event.key==='ArrowLeft'?-20:0),height:innerHeight+(event.key==='ArrowDown'?20:event.key==='ArrowUp'?-20:0)});}}>
+   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 10 7-7M7 10l3-3"/></svg>
+  </button>
+ </div>;
 }

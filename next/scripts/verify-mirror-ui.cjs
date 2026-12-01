@@ -1,10 +1,14 @@
 'use strict';
 // Phone mirror renderer regression: every phase in the top notch, the side notch and the detached widget, the native
 // viewport reports (placement, motion, overlays, resize, unmount, present ordering), auto-scan/polling, keyboard and
-// reduced motion. Fake native bridge only: no adb, scrcpy, phone, account or desktop input.
+// reduced motion, and framing: the drawn frame matches the reported video size in portrait and landscape, follows a
+// rotation and wraps the detached widget around it. Fake native bridge only: no adb, scrcpy, phone, account or desktop input.
 //   node scripts/verify-mirror-ui.cjs [--dist <built renderer>] [--out <folder>]
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {StateStore}=require('../desktop/state.cjs');
+const ts=require('typescript'),vm=require('node:vm');
+// The same pure geometry the renderer uses, to check that the layout mode it shows is the predicted one.
+const geometry=(()=>{const box={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/mirror-geometry.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,box);return box.exports;})();
 const arg=name=>{const i=process.argv.indexOf(name);return i>0?process.argv[i+1]:null;};
 const root=path.resolve(__dirname,'..'),dist=path.resolve(arg('--dist')||path.join(root,'dist')),out=path.resolve(arg('--out')||path.join(root,'artifacts/verification/mirror-ui'));
 fs.mkdirSync(out,{recursive:true});
@@ -12,11 +16,14 @@ const failures=[],passes=[],shots=[];
 const expect=(ok,label,detail)=>{(ok?passes:failures).push(detail===undefined?label:`${label}: ${typeof detail==='string'?detail:JSON.stringify(detail)}`);};
 const phone={id:'38021FDH2000AB',name:'Pixel 8 Pro',status:'device'},serialOnly={id:'R58N12ABCDEF',name:'R58N12ABCDEF',status:'unauthorized'},galaxy={id:'RFCX1234567',name:'SM_S918B',status:'device'};
 const M=(phase,extra={})=>({phase,devices:[],activeDevice:null,error:'',...extra});
+// Synthetic decoded sizes as scrcpy reports them with --max-size=1600 (upright and rotated). Sizes only, no screen contents.
+const portrait={width:736,height:1600},landscape={width:1600,height:736};
 const fixtures={
  idle:M('idle'),checking:M('checking'),missing:M('missing'),missingError:M('missing',{error:'Phone tools download timed out. Check your connection and retry.'}),
  installing:M('installing'),installingProgress:M('installing',{tools:{status:'downloading',progress:.42}}),
  none:M('ready'),unauthorized:M('ready',{devices:[serialOnly]}),choose:M('ready',{devices:[phone,serialOnly,galaxy]}),
- starting:M('starting',{devices:[phone],activeDevice:phone.id}),startingUnknown:M('starting',{devices:[phone]}),live:M('live',{devices:[phone],activeDevice:phone.id}),
+ starting:M('starting',{devices:[phone],activeDevice:phone.id}),startingUnknown:M('starting',{devices:[phone]}),live:M('live',{devices:[phone],activeDevice:phone.id,video:portrait}),
+ liveLandscape:M('live',{devices:[phone],activeDevice:phone.id,video:landscape}),liveNoSize:M('live',{devices:[phone],activeDevice:phone.id}),
  disconnected:M('error',{devices:[phone],error:'The Android device disconnected. Reconnect it and start mirroring again.'}),
  ended:M('idle',{devices:[phone]}),
 };
@@ -47,7 +54,27 @@ const fixtures={
  const shot=async(page,name)=>{await page.waitForTimeout(350);await page.screenshot({path:path.join(out,name+'.png')});shots.push(name);};
  const setMirror=async(page,mirror)=>{await page.evaluate(m=>window.__fixture({mirror:m}),mirror);await page.waitForTimeout(80);};
  const heading=page=>page.locator('.mirror-heading strong').textContent();
- const expected={idle:'Looking for your phone',checking:'Looking for your phone',missing:'Phone tools needed',missingError:'Phone tools needed',installing:'Setting up phone tools',installingProgress:'Setting up phone tools',none:'No phone found',unauthorized:'Allow this computer',choose:'Choose a phone',starting:'Pixel 8 Pro',startingUnknown:'Android phone',live:'Pixel 8 Pro',disconnected:'Phone disconnected'};
+ const expected={idle:'Looking for your phone',checking:'Looking for your phone',missing:'Phone tools needed',missingError:'Phone tools needed',installing:'Setting up phone tools',installingProgress:'Setting up phone tools',none:'No phone found',unauthorized:'Allow this computer',choose:'Choose a phone',starting:'Pixel 8 Pro',startingUnknown:'Android phone',live:'Pixel 8 Pro',liveLandscape:'Pixel 8 Pro',liveNoSize:'Pixel 8 Pro',disconnected:'Phone disconnected'};
+ // Framing: frame = video + 5 px each side at the video's exact aspect, the mode is the one mirror-geometry predicts, and
+ // the space is used (the frame fills one side of the panel; in the notch the island wraps the content).
+ const framing=async(page,label,video,mode,{notch=false,minWidth=0}={})=>{
+  const m=await page.evaluate(()=>{const q=s=>document.querySelector(s),r=e=>{if(!e)return null;const b=e.getBoundingClientRect();return {l:b.left,t:b.top,r:b.right,b:b.bottom,width:b.width,height:b.height};};
+   const panel=q('.mirror-panel'),layout=q('.mirror-layout');
+   return {mode:layout?.classList.contains('is-beside')?'beside':layout?.classList.contains('is-below')?'below':null,panel:panel&&{width:panel.clientWidth,height:panel.clientHeight},screen:r(q('.mirror-screen')),native:r(q('.mirror-native')),rail:r(q('.mirror-rail')),island:r(q('.island-clip')),video:panel?.dataset.video||null};});
+  if(!m.screen||!m.native||!m.rail||!m.panel){expect(false,label+': framing elements present',m);return m;}
+  const aspect=video.width/video.height,predicted=geometry.mirrorFit(m.panel,aspect).mode;
+  const used={width:Math.max(m.screen.r,m.rail.r)-Math.min(m.screen.l,m.rail.l),height:Math.max(m.screen.b,m.rail.b)-Math.min(m.screen.t,m.rail.t)};
+  const left={width:Math.round(m.panel.width-used.width),height:Math.round(m.panel.height-used.height)};
+  expect(m.video===`${video.width}x${video.height}`,label+': panel carries the reported video size',m.video);
+  expect(m.mode===mode&&predicted===mode,label+': layout '+mode,{shown:m.mode,predicted});
+  expect(Math.abs(m.native.height*aspect-m.native.width)<=1,label+': native view has the video aspect (no stretch or crop)',{native:[m.native.width,m.native.height],aspect});
+  expect(Math.abs(m.screen.width-m.native.width-10)<=1&&Math.abs(m.screen.height-m.native.height-10)<=1,label+': frame hugs the video',{screen:[m.screen.width,m.screen.height],native:[m.native.width,m.native.height]});
+  if(mode==='beside')expect(m.rail.r<=m.screen.l+.5||m.rail.l>=m.screen.r-.5,label+': rail beside the frame',m.rail);
+  else expect(m.rail.t>=m.screen.b-.5,label+': toolbar under the frame',{rail:m.rail.t,screen:m.screen.b});
+  expect(left.width>=-1&&left.height>=-1&&Math.min(left.width,left.height)<=4,label+': frame fills the panel along its limiting side',{panel:m.panel,left});
+  if(notch)expect(left.height<=4&&(left.width<=4||Math.round(m.island.width)<=minWidth+1),label+': island wraps the content (no empty letterbox or rail)',{island:[m.island.width,m.island.height],left});
+  return m;
+ };
  try{
   // ---------- Top notch, opened from Tools like a user ----------
   {
@@ -89,6 +116,23 @@ const fixtures={
    // Idle cost while live and settled: no animation frames.
    await page.evaluate(()=>{window.__raf=0;});await page.waitForTimeout(1500);const idleFrames=await page.evaluate(()=>window.__raf);
    expect(idleFrames===0,'top live: no animation frames while settled',idleFrames);
+   // Framing and rotation: upright video sits beside the rail; a rotation re-wraps the island around landscape video with
+   // the toolbar under it, hiding the phone while the island moves and placing it once on the new frame.
+   await framing(page,'top portrait',portrait,'beside',{notch:true,minWidth:geometry.TOP_MIN_WIDTH});
+   for(const [key,video,mode] of [['liveLandscape',landscape,'below'],['live',portrait,'beside']]){
+    const n=(await calls(page,'mirror.viewport')).length;await setMirror(page,fixtures[key]);await page.waitForTimeout(1300);
+    const reports=(await calls(page,'mirror.viewport')).slice(n).map(c=>c.args),rect=await nativeRect(page);
+    await framing(page,`top rotated to ${key==='live'?'portrait':'landscape'}`,video,mode,{notch:true,minWidth:geometry.TOP_MIN_WIDTH});
+    expect(reports.some(a=>a.visible===false)&&reports.at(-1)?.visible===true&&same(reports.at(-1),rect),`top rotation to ${key}: hidden while moving, then placed on the new frame`,{reports:reports.length,last:reports.at(-1),rect});
+    if(key==='liveLandscape')await shot(page,'top-live-landscape');
+   }
+   await page.evaluate(()=>{window.__raf=0;});await page.waitForTimeout(1200);
+   expect(await page.evaluate(()=>window.__raf)===0,'top live: no animation frames after a rotation settles');
+   expect((await calls(page,'widget.resize')).length===0,'top: the notch never resizes a widget');
+   // Live before the first frame reports a size: the upright default, no layout error.
+   await setMirror(page,fixtures.liveNoSize);await page.waitForTimeout(900);
+   expect(await page.evaluate(()=>document.querySelector('.mirror-layout')?.classList.contains('is-beside')&&!document.querySelector('.mirror-panel').dataset.video),'top live without a size: upright default layout');
+   await setMirror(page,fixtures.live);await page.waitForTimeout(900);
    // Starting -> live keeps the same native element (no remount, no extra report churn).
    await setMirror(page,fixtures.starting);await page.evaluate(()=>{document.querySelector('.mirror-native').dataset.tag='kept';});
    await setMirror(page,fixtures.live);expect(await page.locator('.mirror-native[data-tag=kept]').count()===1,'top: starting to live keeps the native element');
@@ -96,7 +140,7 @@ const fixtures={
    await page.getByRole('button',{name:'Stop',exact:true}).click();expect((await calls(page,'mirror.stop')).length===1,'top live: Stop sends mirror.stop');
    await setMirror(page,fixtures.ended);expect(((await heading(page))||'')==='Mirroring ended','top: ended view after Stop',await heading(page));await shot(page,'top-ended');
    await setMirror(page,fixtures.live);await page.waitForTimeout(300);
-   await page.getByRole('button',{name:'Open in its own window',exact:true}).click();const opened=(await calls(page,'widget.open')).at(-1)?.args;
+   await page.getByRole('button',{name:'Open phone widget',exact:true}).click();const opened=(await calls(page,'widget.open')).at(-1)?.args;
    expect(opened?.view==='mirror','top: detach opens the mirror widget',opened);
    await page.getByRole('button',{name:'Back to Home',exact:true}).or(page.getByRole('tab',{name:'Home',exact:true})).first().click();await page.waitForTimeout(250);
    expect((await lastViewport(page))?.visible===false,'top: leaving the view hides the native window');
@@ -167,9 +211,11 @@ const fixtures={
    const {page,context}=await open({settings:{position:'left'},viewport:{width:900,height:820}});await page.evaluate(()=>window.__ui({type:'openMirror'}));await page.locator('.mirror-panel').waitFor();
    for(const key of ['missing','choose','starting','live','disconnected']){await setMirror(page,fixtures[key]);await shot(page,'side-'+key);}
    await setMirror(page,fixtures.live);await page.waitForTimeout(500);
-   const geo=await page.evaluate(()=>{const g=s=>document.querySelector(s).getBoundingClientRect();const rail=g('.mirror-rail'),screen=g('.mirror-screen');return {railTop:rail.top,screenBottom:screen.bottom,screenH:screen.height,screenW:screen.width};});
-   expect(geo.railTop>=geo.screenBottom,'side live: toolbar under the screen',geo);
+   await framing(page,'side portrait',portrait,'beside',{notch:true});
    const v=await lastViewport(page);expect(v?.visible===true&&same(v,await nativeRect(page)),'side live: viewport report equals the native element',v);
+   await setMirror(page,fixtures.liveLandscape);await page.waitForTimeout(1300);await shot(page,'side-live-landscape');
+   await framing(page,'side landscape',landscape,'below',{notch:true});
+   const vl=await lastViewport(page);expect(vl?.visible===true&&same(vl,await nativeRect(page)),'side landscape: viewport report equals the native element',vl);
    await context.close();
   }
   // ---------- Detached widget ----------
@@ -181,14 +227,39 @@ const fixtures={
    const all=await page.evaluate(()=>window.__calls.map(c=>({name:c.name,args:c.args})));
    const presentAt=all.findIndex(c=>c.name==='mirror.present'&&c.args?.value===true);const visibleAfter=all.findIndex((c,i)=>i>presentAt&&c.name==='mirror.viewport'&&c.args?.visible===true);
    expect(presentAt>=0&&visibleAfter>presentAt,'widget: a visible placement arrives after mirror.present',{presentAt,visibleAfter});
-   expect(await page.getByRole('button',{name:'Open in its own window'}).count()===0,'widget: no detach button inside the widget');
+   expect(await page.getByRole('button',{name:'Open phone widget'}).count()===0,'widget: no detach button inside the widget');
    const v=await lastViewport(page);expect(v?.visible===true&&same(v,await nativeRect(page)),'widget live: viewport equals the native element',v);
-   const grip=await page.evaluate(()=>{const g=document.querySelector('.widget-resize')?.getBoundingClientRect(),n=document.querySelector('.mirror-native').getBoundingClientRect(),s=document.querySelector('.mirror-stop').getBoundingClientRect();const hit=(a,b)=>a&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {native:hit(g,n),stop:hit(g,s)};});
-   expect(!grip.native&&!grip.stop,'widget live: resize grip clear of the screen and Stop',grip);
+   const gripClear=async label=>{const grip=await page.evaluate(()=>{const g=document.querySelector('.widget-resize')?.getBoundingClientRect(),n=document.querySelector('.mirror-screen').getBoundingClientRect(),s=document.querySelector('.mirror-stop').getBoundingClientRect();const hit=(a,b)=>!!a&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {grip:!!g,frame:hit(g,n),stop:hit(g,s)};});
+    expect(grip.grip&&!grip.frame&&!grip.stop,label+': resize grip clear of the frame and Stop',grip);};
+   await gripClear('widget live');
+   // First frame: a clearly oversized window shrinks once to wrap the upright phone. The fake bridge does not move
+   // windows, so apply the request the way widget.resize does (top-left anchored, widget minimum 320x220).
+   const resizes=async()=>(await calls(page,'widget.resize')).map(c=>c.args);
+   const apply=async target=>{await page.setViewportSize({width:Math.max(320,Math.round(target.width)),height:Math.max(220,Math.round(target.height))});await page.waitForTimeout(300);};
+   const first=await resizes();
+   expect(first.length===1&&first[0].automatic===true&&first[0].width<400&&first[0].height<=642,'widget: first frame wraps the window around the phone once (shrink only, marked automatic)',first);
+   if(first[0])await apply(first[0]);
+   await framing(page,'widget portrait (wrapped)',portrait,'below');await gripClear('widget wrapped');await shot(page,'widget-live-wrapped');
    // A user resize follows every step without hiding.
    const sizes=[[420,660],[460,700],[500,720],[380,560]];const steps=[];
    for(const [w,h] of sizes){const n=(await calls(page,'mirror.viewport')).length;await page.setViewportSize({width:w,height:h});await page.waitForTimeout(120);const added=(await calls(page,'mirror.viewport')).slice(n).map(c=>c.args);steps.push({w,h,reports:added.length,last:added.at(-1),rect:await nativeRect(page)});}
    expect(steps.every(s=>s.last?.visible===true&&same(s.last,s.rect)&&s.reports>=1),'widget: resize steps each re-place the screen while visible',steps.map(s=>[s.w,s.h,s.reports,s.last?.visible]));
+   expect((await resizes()).length===1,'widget: manual resizes never trigger an automatic refit',await resizes());
+   await framing(page,'widget portrait (after manual resize)',portrait,'below');
+   // Rotation: one automatic refit per rotation, keeping the phone's long side like scrcpy's own window.
+   for(const [key,video,name] of [['liveLandscape',landscape,'landscape'],['live',portrait,'portrait']]){
+    const before=(await resizes()).length,longBefore=await page.evaluate(()=>{const b=document.querySelector('.mirror-native').getBoundingClientRect();return Math.max(b.width,b.height);});
+    await setMirror(page,fixtures[key]);await page.waitForTimeout(200);
+    const added=(await resizes()).slice(before);
+    expect(added.length===1&&added[0].automatic===true,`widget rotation to ${name}: one automatic refit`,added);
+    if(added[0])await apply(added[0]);
+    const m=await framing(page,`widget rotated to ${name}`,video,'below');
+    const longAfter=m.native?Math.max(m.native.width,m.native.height):0;
+    expect(Math.abs(longAfter-longBefore)<=2,`widget rotation to ${name}: the phone keeps its long side`,{longBefore,longAfter});
+    const last=await lastViewport(page);expect(last?.visible===true&&same(last,await nativeRect(page)),`widget rotation to ${name}: native window placed on the new frame`,last);
+    await gripClear(`widget ${name}`);await shot(page,'widget-live-'+name);
+    expect((await resizes()).length===before+1,`widget rotation to ${name}: the resulting resize does not refit again`);
+   }
    await page.waitForTimeout(500);await page.evaluate(()=>{window.__raf=0;});await page.waitForTimeout(1500);const frames=await page.evaluate(()=>window.__raf);
    expect(frames===0,'widget live: no animation frames while settled',frames);
    await setMirror(page,fixtures.disconnected);await page.waitForTimeout(150);expect((await lastViewport(page))?.visible===false,'widget: leaving live hides the native window');await shot(page,'widget-disconnected');
@@ -197,7 +268,10 @@ const fixtures={
   }
   // ---------- Moving a live session: the surface and the screen mount in the same commit ----------
   // MirrorSurface (parent) sends mirror.present after MirrorPanel's own first report, so a placement must follow it.
-  const presentOrder=async page=>{await page.waitForTimeout(500);const all=await page.evaluate(()=>window.__calls.map(c=>({name:c.name,args:c.args})));const presentAt=all.findIndex(c=>c.name==='mirror.present'&&c.args?.value===true);return {presentAt,visibleAfter:all.findIndex((c,i)=>i>presentAt&&c.name==='mirror.viewport'&&c.args?.visible===true),first:all.findIndex(c=>c.name==='mirror.viewport')};};
+  const presentOrder=async page=>{
+   await page.waitForFunction(()=>{const calls=window.__calls;const present=calls.findIndex(c=>c.name==='mirror.present'&&c.args?.value===true);return present>=0&&calls.some((c,i)=>i>present&&c.name==='mirror.viewport'&&c.args?.visible===true);},null,{timeout:5000});
+   const all=await page.evaluate(()=>window.__calls.map(c=>({name:c.name,args:c.args})));const presentAt=all.findIndex(c=>c.name==='mirror.present'&&c.args?.value===true);return {presentAt,visibleAfter:all.findIndex((c,i)=>i>presentAt&&c.name==='mirror.viewport'&&c.args?.visible===true),first:all.findIndex(c=>c.name==='mirror.viewport')};
+  };
   {
    const {page,context}=await open({route:'/#widget/mirror',viewport:{width:400,height:640},mirror:fixtures.live});await page.locator('.mirror-native').waitFor();
    const o=await presentOrder(page);expect(o.presentAt>=0&&o.visibleAfter>o.presentAt,'detach while live: widget places the screen after mirror.present',o);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-preview.10 - 2026-12-01
+
+- Use icon tabs across the header, with Tools and a widget action for the current function. Home pins replace the separate Quick launch shortcut.
+- Preserve existing tab choices and preferences; battery text follows its visibility setting.
+- Limit collapsed pointer targeting to the visible notch or edge strip, leaving the space below it available to the underlying app.
+- Fit the phone video to its stream aspect ratio and give each detached function its own remembered size.
+
 ## 0.5.0-preview.9 - 2026-12-01
 
 - Accept Android Wireless debugging addresses on shared-address networks, while retaining explicit pairing and connection controls.

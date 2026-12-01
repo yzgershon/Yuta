@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.9**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.10**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.9/Yuta-0.5.0-preview.9-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.9/Yuta-0.5.0-preview.9-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.9) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.9/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/Yuta-0.5.0-preview.10-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/Yuta-0.5.0-preview.10-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.10) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -27,6 +27,11 @@ an installed package identity; the portable ZIP cannot provide that access.
 - **Media** combines Windows playback controls, artwork colors, lyrics and live
   audio visualization. There is no separate lyrics tab.
 
+Tabs use icons throughout the header. The wrench opens Tools; the widget button
+opens a separate widget for the current function. Pinned apps remain on Home,
+so there is no separate Quick launch rocket. Your existing tabs and preferences
+are preserved; battery text follows the existing visibility setting.
+
 Occasional tools live in one menu. Flow dictation, notification previews, agent
 requests and system feedback appear temporarily in the notch.
 
@@ -43,6 +48,8 @@ Move away to close it. Right-click to hide Yuta in the current app or website,
 or pause it for one hour. The tray menu can restore hidden items. When Chrome, Edge or GatedSpace's top chrome is underneath,
 the closed notch flattens to a four-pixel strip. Windows shell flyouts retain the
 underlying app context, so opening notifications does not undo that decision.
+Pointer activation follows the visible collapsed shape or flattened edge strip;
+space below the strip stays available to the app underneath.
 
 Flow uses the existing GatedVoice engine and profile. Its **Ctrl + Space** shortcut
 is separate from opening Yuta. Microphone capture starts only from an explicit
@@ -109,6 +116,9 @@ Inside the phone screen, use the mouse and keyboard normally; **right-click** is
 Android **Back**, and **middle-click** is **Home**. A starting or live phone session
 keeps the notch open when the pointer moves away. Closing its owning window ends
 that mirror session.
+The phone viewport follows the stream aspect ratio in both the notch and its
+widget, with room for the controls. Widgets remember a separate size for each
+function; manually chosen phone sizes are kept when its orientation changes.
 Phone audio and automatic clipboard sharing are disabled. Pairing and connecting
 require your explicit actions; Yuta does not authorize the phone automatically.
 USB mirroring does not need inbound network permission. It does not enable the

@@ -37,7 +37,7 @@ test('Wi-Fi actions require the visible phone panel and its current top-level ho
     f.router.mirror[method] = async args => { calls.push([method,args]); return {wireless:{phase},privateResult:pairing}; };
   for (const name of ['mirror.pair','mirror.connect','mirror.cancel','mirror.disconnect']) assert.ok(commands.includes(name));
   await assert.rejects(f.router.command('mirror.pair',pairing,{}),/Open Phone mirror/);
-  await assert.rejects(f.router.command('mirror.pair',pairing,f.island),/detached/);
+  await assert.rejects(f.router.command('mirror.pair',pairing,f.island),/open phone widget/);
   await assert.rejects(f.router.command('mirror.connect',endpoint,widget),/Open Phone mirror/);
   assert.equal(calls.length,0);
   f.router.host.views.set(widget,{present:true});

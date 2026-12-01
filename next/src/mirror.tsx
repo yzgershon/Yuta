@@ -2,6 +2,7 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {bridge,isPreview} from './bridge';
 import type {AppState,Command,MirrorState} from './contract';
 import {I,IconButton} from './components';
+import {BAR,mirrorAspect,mirrorFit,mirrorWidgetSize,type MirrorFit,type Size} from './mirror-geometry';
 import './mirror.css';
 
 // Android phone mirror: setup, device choice and the live view. The live phone picture is never drawn here:
@@ -10,11 +11,10 @@ import './mirror.css';
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
 type Device=MirrorState['devices'][number];
 type Phase=MirrorState['phase'];
-// Optional fields the main process may add later. Everything works without them.
-type MirrorView=MirrorState&{tools?:null|{status?:string;progress?:number}};
+type IconName=React.ComponentProps<typeof I>['name'];
 type Rect={x:number;y:number;width:number;height:number};
 type Screen='shown'|'moving'|'covered'|'hidden';
-const idle:MirrorView={phase:'idle',devices:[],activeDevice:null,error:''};
+const idle:MirrorState={phase:'idle',devices:[],activeDevice:null,error:''};
 const hiddenRect={x:0,y:0,width:0,height:0,visible:false};
 const round=(value:number)=>Math.round(value*100)/100;
 // While waiting for a phone to be plugged in or authorized, the view looks again every 3 s. The 60 s budget starts when the
@@ -53,7 +53,7 @@ function useNativeViewport(ref:React.RefObject<HTMLElement>,detached:boolean,onS
  const report=useRef(onScreen);report.current=onScreen;
  useLayoutEffect(()=>{
   const element=ref.current;if(!element)return;
-  let raf=0,deadline=0,previous='',stable=0,sent='',confirmed=false,disposed=false,shown:Screen|null=null;
+  let raf=0,deadline=0,previous:Rect|null=null,stable=0,sent='',confirmed=false,disposed=false,shown:Screen|null=null;
   const tell=(value:Screen)=>{if(value!==shown){shown=value;report.current(value);}};
   const send=(rect:Rect|null,force=false)=>{
    const key=rect?`${rect.x}|${rect.y}|${rect.width}|${rect.height}`:'hidden';
@@ -71,8 +71,11 @@ function useNativeViewport(ref:React.RefObject<HTMLElement>,detached:boolean,onS
   const measure=()=>{
    raf=0;if(disposed)return;
    const r=element.getBoundingClientRect(),rect={x:round(r.left),y:round(r.top),width:round(r.width),height:round(r.height)};
-   const key=`${rect.x}|${rect.y}|${rect.width}|${rect.height}`;
-   if(key===previous)stable++;else{previous=key;stable=0;}
+   // A spring can settle on either side of a fractional CSS pixel. Keep an
+   // already aligned native screen visible during that subpixel movement.
+   if(previous&&Math.max(Math.abs(rect.x-previous.x),Math.abs(rect.y-previous.y),
+    Math.abs(rect.width-previous.width),Math.abs(rect.height-previous.height))<.25)stable++;
+   else{previous=rect;stable=0;}
    const clip=element.closest('.island-clip')?.getBoundingClientRect();
    const inside=element.isConnected&&r.width>=40&&r.height>=40&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&(!clip||r.left>=clip.left-1&&r.top>=clip.top-1&&r.right<=clip.right+1&&r.bottom<=clip.bottom+1);
    const still=detached||stable>=2;
@@ -104,15 +107,52 @@ function useNativeViewport(ref:React.RefObject<HTMLElement>,detached:boolean,onS
  },[detached]);
 }
 
-function NativeScreen({label,starting,detached}:{label:string;starting:boolean;detached:boolean}){
+function NativeScreen({label,starting,detached,frame}:{label:string;starting:boolean;detached:boolean;frame:Size}){
  const host=useRef<HTMLDivElement>(null);const [screen,setScreen]=useState<Screen>('moving');
  useNativeViewport(host,detached,setScreen);
  const note=starting?'Waiting for the phone screen':screen==='covered'?'Paused while a menu is open':screen==='hidden'?'Phone screen hidden':'';
- return <div className="mirror-screen" data-screen={screen}>
-  <div ref={host} className="mirror-native" role="region" aria-label={starting?`Starting ${label}`:`${label} screen. Use your mouse and keyboard here to control the phone.`}>
+ // The frame is sized to the video's exact aspect ratio (mirror-geometry.ts), so the native window fills it.
+ return <div className="mirror-screen" data-screen={screen} style={{width:frame.width,height:frame.height}}>
+  <div ref={host} className="mirror-native" role="region" aria-label={starting?`Starting ${label}`:`${label} screen. Use your mouse and keyboard here to control the phone. Right-click goes back, middle-click goes home.`}>
    {note&&<span className="mirror-screen-note">{starting&&<i className="mirror-spinner" aria-hidden="true"/>}{note}</span>}
   </div>
  </div>;
+}
+
+// The panel's layout size (unaffected by the island's scale transform) and, in the toolbar-below layout, the toolbar's
+// real height. Resize-driven only: no animation frames.
+type PanelBox=Size&{bar:number};
+function usePanelBox(panel:React.RefObject<HTMLElement>,rail:React.RefObject<HTMLElement>,live:boolean){
+ const [box,setBox]=useState<PanelBox|null>(null);
+ useLayoutEffect(()=>{
+  const element=panel.current;if(!element)return;
+  const read=()=>{
+   const bar=rail.current?.parentElement?.classList.contains('is-below')?Math.max(BAR,Math.ceil(rail.current.offsetHeight)):null;
+   setBox(b=>{const next={width:element.clientWidth,height:element.clientHeight,bar:bar??b?.bar??BAR};return b&&b.width===next.width&&b.height===next.height&&b.bar===next.bar?b:next;});
+  };
+  read();const observer=new ResizeObserver(read);observer.observe(element);if(live&&rail.current)observer.observe(rail.current);
+  return()=>observer.disconnect();
+ },[live]);
+ return box;
+}
+
+// Detached widget: wrap the window around the video once it is known (only shrinking a clearly oversized window), and
+// again after every rotation keeping the video's long side, like scrcpy's own window. Manual resizes are left alone.
+function useWidgetRefit(detached:boolean,video:Size|null,aspect:number,box:PanelBox|null,run:Run){
+ const fitted=useRef<{key:string;aspect:number}|null>(null);
+ const key=video?`${video.width}x${video.height}`:'';
+ useEffect(()=>{
+  if(!detached||!key){fitted.current=null;return;}
+  if(!box||box.width<40||box.height<40)return;
+  const previous=fitted.current;if(previous?.key===key)return;
+  fitted.current={key,aspect};
+  const panel={width:box.width,height:box.height},window={width:innerWidth,height:innerHeight};
+  const before=previous&&Math.abs(previous.aspect-aspect)/aspect>.03?mirrorFit(panel,previous.aspect,box.bar).video:null;
+  if(previous&&!before)return;
+  const target=mirrorWidgetSize(aspect,window,panel,before?Math.max(before.width,before.height):null,box.bar);
+  const shrinkOnly=!before&&target.width<=window.width+2&&target.height<=window.height+2&&target.width*target.height<window.width*window.height*.85;
+  if((before&&(Math.abs(target.width-window.width)>2||Math.abs(target.height-window.height)>2))||shrinkOnly)void Promise.resolve().then(()=>run('widget.resize',{...target,automatic:true})).catch(()=>{});
+ },[detached,key,box?.width,box?.height]);
 }
 
 // Pairing and connection use different ports. Normalize only copied typography here;
@@ -197,13 +237,13 @@ function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wi
 }
 
 export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{state:AppState;run:Run;detached?:boolean;onWirelessSetupChange?:(open:boolean)=>void}){
- const m:MirrorView=state.mirror||idle;
+ const m:MirrorState=state.mirror||idle;
  const [busy,setBusy]=useState('');const [failure,setFailure]=useState('');const [target,setTarget]=useState<string|null>(null);const [ended,setEnded]=useState(false);
  const [wirelessOpen,setWirelessOpen]=useState(false),[wirelessBusy,setWirelessBusy]=useState(false);
  useEffect(()=>{onWirelessSetupChange?.(wirelessOpen);return()=>onWirelessSetupChange?.(false);},[wirelessOpen,onWirelessSetupChange]);
  const busyRef=useRef('');busyRef.current=busy||(wirelessOpen?'wireless':'');
  // A refresh briefly publishes 'checking'. Keep showing the settled list while it runs, so the panel does not flash.
- const settled=useRef<MirrorView>(m);if(m.phase!=='checking')settled.current=m;
+ const settled=useRef<MirrorState>(m);if(m.phase!=='checking')settled.current=m;
  const refreshing=m.phase==='checking'&&['ready','missing'].includes(settled.current.phase);
  const phase:Phase=refreshing?settled.current.phase:m.phase;
  const call=(name:Command,args?:unknown)=>{
@@ -236,7 +276,15 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
  const scan=()=>{keepLooking();void call('mirror.scan');};
  const chosen=m.devices.find(d=>d.id===(m.activeDevice||target));
  const label=deviceLabel(chosen);
- const detach=!detached&&<IconButton name="max" label="Open in its own window" onClick={()=>void call('widget.open',{view:'mirror'})}/>;
+ const detach=!detached&&<IconButton name="widget" label="Open phone widget" onClick={()=>void call('widget.open',{view:'mirror'})}/>;
+ // Live framing: the frame takes the video's exact aspect ratio and the controls sit beside it (upright phone in a wide
+ // space) or under it (landscape video, tall space), whichever shows the larger picture (mirror-geometry.ts).
+ const live=phase==='live'||phase==='starting';
+ const panelRef=useRef<HTMLElement>(null),railRef=useRef<HTMLDivElement>(null);
+ const box=usePanelBox(panelRef,railRef,live);
+ const aspect=mirrorAspect(m),video=live&&m.video?m.video:null;
+ const fit:MirrorFit|null=live&&box?mirrorFit(box,aspect,box.bar):null;
+ useWidgetRefit(detached,video,aspect,box,run);
  // Errors are shown once. Phase 'error' carries its message as the detail; other phases show the published error (e.g. a
  // failed tools setup under 'missing', a live-session warning) and a rejected action's message when it differs.
  const errorDetail=phase==='error'?m.error||failure||'Something went wrong.':'';
@@ -254,7 +302,7 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
  if(phase==='live'||phase==='starting'){
   const starting=phase==='starting';tone=starting?'busy':'live';title=label;detail=starting?'Starting… Unlock your phone if it asks.':chosen?.transport==='wifi'?'Live over Wi-Fi':'Live over USB';
   actions=<>{detach}<button className="mirror-stop" onClick={stop}><span aria-hidden="true"/>{starting?'Cancel':'Stop'}</button></>;
-  stage=<NativeScreen label={label} starting={starting} detached={detached}/>;
+  stage=fit&&<NativeScreen label={label} starting={starting} detached={detached} frame={fit.frame}/>;
  }else if(phase==='missing'){
   tone='attention';glyph='download';title='Phone tools needed';detail='Mirroring uses scrcpy and the Android platform tools. Yuta sets them up once, in its own folder.';
   actions=<button className="mirror-primary" onClick={()=>void call('mirror.install')} disabled={!!busy}><I name="download" size={13}/>Set up phone tools</button>;
@@ -287,21 +335,21 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
   }
   actions=refresh;
  }
- const live=phase==='live'||phase==='starting';
  const canWireless=!live&&!['missing','installing'].includes(phase);
  if(wirelessOpen&&canWireless){
   tone=wirelessBusy?'busy':'idle';glyph='network';title='Mirror over Wi-Fi';detail='Pair once. Connect when you need it.';actions=null;
   stage=<WirelessSetup wireless={m.wireless} lastAddress={m.lastWirelessAddress} run={run} onClose={()=>setWirelessOpen(false)} onBusy={setWirelessBusy} onConnected={()=>{setWirelessOpen(false);keepLooking();}}/>;
  }
- return <section className={`mirror-panel ${detached?'is-detached':''} ${wirelessOpen&&canWireless?'is-wireless':''}`} aria-label="Phone mirror" data-phase={phase}>
-  <div className={`mirror-layout ${live?'is-screen':'is-setup'}`}>
-   {!(wirelessOpen&&canWireless)&&<div className="mirror-rail">
+ return <section ref={panelRef} className={`mirror-panel ${detached?'is-detached':''} ${wirelessOpen&&canWireless?'is-wireless':''}`} aria-label="Phone mirror" data-phase={phase} data-video={video?`${video.width}x${video.height}`:undefined}>
+  <div key={wirelessOpen&&canWireless?'wireless':'mirror'} className={`mirror-layout ${live?`is-screen is-${fit?.mode||'below'}`:'is-setup'}`}>
+   {!(wirelessOpen&&canWireless)&&<div ref={railRef} className="mirror-rail" style={fit?.mode==='beside'?{width:fit.rail,height:fit.frame.height}:undefined}>
     <div className="mirror-heading" role="status" aria-live="polite">
      <span className={`mirror-glyph tone-${tone}`} aria-hidden="true"><I name={glyph} size={17}/>{tone==='live'&&<i/>}</span>
      <div><strong title={title}>{title}</strong>{detail&&<small>{detail}</small>}</div>
     </div>
     {alerts.length>0&&<div className="mirror-error" role="alert">{alerts.map(text=><p key={text}>{text}</p>)}</div>}
     {(actions||(!live&&!wirelessOpen&&detach))&&<div className="mirror-actions">{actions}{!live&&!wirelessOpen&&detach}</div>}
+    {phase==='live'&&<p className="mirror-hint">Right-click: Back · Middle-click: Home</p>}
     {canWireless&&!wirelessOpen&&<button className="mirror-wireless-entry" onClick={()=>setWirelessOpen(true)} disabled={!!busy}><I name="network" size={14}/><span>Set up Wi-Fi<small>New or previously paired phone</small></span><I name="arrow" size={13}/></button>}
    </div>}
    {stage&&<div className="mirror-stage" key={live?'screen':wirelessOpen?'wireless':phase}>{stage}</div>}
