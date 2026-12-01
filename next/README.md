@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.4**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.5**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.4/Yuta-0.5.0-preview.4-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.4/Yuta-0.5.0-preview.4-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.4) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.4/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/Yuta-0.5.0-preview.5-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/Yuta-0.5.0-preview.5-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.5) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.5/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -46,6 +46,24 @@ underlying app context, so opening notifications does not undo that decision.
 Flow uses the existing GatedVoice engine and profile. Its **Ctrl + Space** shortcut
 is separate from opening Yuta. Microphone capture starts only from an explicit
 dictation action or a started voice-follow teleprompter session.
+
+## Power and compact status
+
+Settings > Power offers 45-minute, 2-hour, 4-hour, 8-hour and custom keep-awake sessions.
+The session works on battery or plugged in and ends automatically, without
+changing the Windows sleep plan. End it early at any time. The display may turn
+off, and explicit Sleep still works. A separate lid switch applies Do Nothing to
+both supplies and restores saved actions when turned off. Windows policy can
+prevent a lid change; Yuta reports that instead of claiming success.
+
+The closed notch shows artwork, a short track title and thin purple-blue bars
+from actual audio. Charging, Bluetooth connections and Windows notifications get
+brief previews. A device battery percentage appears only when Windows or the
+connected device supplies one; unsupported battery reporting stays blank.
+
+System counters run in the native helper, without recurring PowerShell workers.
+Speech model weights load when dictation needs them and release after two quiet
+minutes. Hidden visualizers stop capturing audio, and silent waveforms stop drawing.
 
 ## GatedSpace
 

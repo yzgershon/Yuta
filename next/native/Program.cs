@@ -21,6 +21,7 @@ internal static class Program
     private static string ArtworkKey="";
     private static string? Artwork;
     private static readonly BluetoothService Bluetooth = new();
+    private static readonly SystemStats Stats = new();
     private static volatile int MeterInterval=50;
     private static volatile int ServiceMultiplier=1;
     private static volatile bool MicrophoneActive;
@@ -36,13 +37,15 @@ internal static class Program
         try { MediaManager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); }
         catch(Exception e) { Emit(new {type="error",service="media",error=e.Message}); }
         var fast=Loop(250,async ()=> { Emit(new {type="audio",data=Audio.Read()}); await Task.CompletedTask; });
+        var stats=Loop(2000,()=>{Emit(new{type="stats",data=Stats.Read()});return Task.CompletedTask;});
         var levels=Task.Run(async()=>{while(!Stop.IsCancellationRequested){if(MeterEnabled||Audio.PrompterVoiceActive)Emit(new{type="levels",data=Audio.ReadLevels(),voice=Audio.ReadVoiceLevel(MicrophoneActive)});await Task.Delay(MeterEnabled||Audio.PrompterVoiceActive?MeterInterval:250,Stop.Token);}});
         var media=Loop(800,ReadMedia);
         var notifications=Loop(1500,Notifications.Poll);
         var wifi=Loop(5000,async()=>Emit(new{type="wifi",data=await WifiService.Read()}));
         var privacy=Loop(2000,()=>{var state=PrivacyState.Read();MicrophoneActive=state.Microphone;Emit(new{type="privacy",data=state});return Task.CompletedTask;});
         var mixer=Loop(2000,()=> { Emit(new {type="mixer",data=Audio.ReadMixer()}); return Task.CompletedTask; });
-        var slow=Loop(15000,async ()=> { ReadBrightness(); await ReadBluetooth(); });
+        var slow=Loop(15000,()=> { ReadBrightness();return Task.CompletedTask; });
+        var bluetooth=Loop(1000,async()=>{if(Bluetooth.NeedsRead)await ReadBluetooth();});
         Emit(new {type="ready"});
         string? line;
         while((line=await Console.In.ReadLineAsync())!=null)
@@ -63,7 +66,7 @@ internal static class Program
             catch(Exception e) { Emit(new {type="reply",id,ok=false,error=e.Message}); }
         }
         Stop.Cancel();
-        try { await Task.WhenAll(fast,levels,media,slow,mixer,privacy,notifications,wifi); } catch(OperationCanceledException) {}
+        try { await Task.WhenAll(fast,levels,media,slow,mixer,privacy,notifications,wifi,stats,bluetooth); } catch(OperationCanceledException) {}
         Notifications.Dispose();Bluetooth.Dispose();Audio.Dispose();
     }
 

@@ -1,6 +1,6 @@
 {
   "name": "yuta-next",
-  "version": "0.5.0-preview.4",
+  "version": "0.5.0-preview.5",
   "private": true,
   "description": "A personal Windows notch for Darch, media, files and agents",
   "main": "desktop/main.cjs",
@@ -17,8 +17,7 @@
     "lucide-react": "0.468.0",
     "qrcode": "1.5.4",
     "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "systeminformation": "5.33.31"
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

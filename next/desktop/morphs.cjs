@@ -5,7 +5,7 @@ class Morphs{
  observe(name,data){const old=this.prior[name];this.prior[name]=data;
   if(name==='media'&&old!==undefined&&data?.playing&&(!old?.playing||data.title!==old.title||data.artist!==old.artist))this.push('music',{title:data.title,detail:data.artist,artwork:data.artwork},2000);
   if(name==='stats'&&old&&data?.battery!=null){if(data.charging!==old.charging)this.push('power',{title:data.charging?'Charging':'On battery',detail:`${Math.round(data.battery)}%`,value:data.battery,charging:data.charging},3500);else if(!data.charging&&data.battery<=20&&(old.battery>20||data.battery<=10&&old.battery>10))this.push('batteryCritical',{title:'Battery low',detail:`${Math.round(data.battery)}% remaining`,value:data.battery},6000);}
-  if(name==='bluetooth'&&old?.devices&&data?.devices){const before=new Map(old.devices.map(d=>[d.id,d]));for(const d of data.devices){const previous=before.get(d.id);if(previous&&d.connected!==previous.connected)this.push('device',{title:d.name,detail:d.connected?'Connected':'Disconnected',connected:d.connected,battery:d.battery},3000);}}
+  if(name==='bluetooth'&&old?.devices&&data?.devices){const before=new Map(old.devices.map(d=>[d.id,d]));for(const d of data.devices){const previous=before.get(d.id);if((!previous&&d.connected)||(previous&&d.connected!==previous.connected))this.push('device',{title:d.name,deviceId:d.id,detail:d.connected?'Connected':'Disconnected',connected:d.connected,battery:d.battery},4500);else if(d.connected&&this.state?.kind==='device'&&this.state.deviceId===d.id&&this.state.expires>this.now()&&d.battery!=null&&this.state.battery!==d.battery){this.state={...this.state,battery:d.battery};this.onUpdate(this.state);}}}
  }
  dismiss(){this.state=null;this.onUpdate(null);}
 }

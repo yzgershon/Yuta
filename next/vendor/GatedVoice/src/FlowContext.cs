@@ -72,7 +72,7 @@ public sealed class FlowContext : ApplicationContext
         BuildMenu();
         _tray.DoubleClick += (_, _) => OpenMain();
 
-        _overlay.Prime();
+        if (!_notchHost) _overlay.Prime();
         _overlay.LevelSource = () => _recorder.Level;
         _overlay.Theme = PillThemes.Get(_settings.Theme);
         if (Array.IndexOf(Environment.GetCommandLineArgs(), "--no-hotkeys") < 0) InstallHotkeys();

@@ -9,13 +9,16 @@ using Whisper.net;
 namespace Flow;
 
 /// <summary>
-/// Wraps a loaded Whisper model. The factory (and model weights) stay in memory;
-/// each call builds a lightweight processor. Serialized so overlapping dictations
-/// can't collide.
+/// Loads Whisper on first use and releases weights after two quiet minutes.
+/// Serialized so overlapping dictations and model disposal cannot collide.
 /// </summary>
 public sealed class Transcriber : IDisposable
 {
-    private readonly WhisperFactory _factory;
+    private WhisperFactory? _factory;
+    private readonly string _modelPath;
+    private System.Threading.Timer? _idleRelease;
+    private DateTime _lastUse=DateTime.UtcNow;
+    private volatile bool _disposed;
     private readonly string _language;
     private readonly int _threads;
     private readonly int _audioContextSize;
@@ -28,7 +31,8 @@ public sealed class Transcriber : IDisposable
         int threads = 4, int audioContextSize = 0,
         bool adaptiveAudioContext = false, bool singleSegment = false)
     {
-        _factory = WhisperFactory.FromPath(modelPath);
+        if(!File.Exists(modelPath))throw new FileNotFoundException("Speech model is unavailable",modelPath);
+        _modelPath = modelPath;
         _language = string.IsNullOrWhiteSpace(language) ? "en" : language;
         _threads = Math.Clamp(threads, 1, Math.Max(1, Environment.ProcessorCount));
         _audioContextSize = Math.Max(0, audioContextSize);
@@ -48,6 +52,14 @@ public sealed class Transcriber : IDisposable
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_disposed,this);
+            // Capture can start immediately; only load model weights once speech
+            // actually needs transcription. Release them after two quiet minutes.
+            _factory ??= await Task.Run(()=>WhisperFactory.FromPath(_modelPath),cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_disposed,this);
+            _lastUse=DateTime.UtcNow;
+            _idleRelease ??= new System.Threading.Timer(_=>ReleaseIdle(),null,30000,30000);
             using (var writer = new WaveFileWriter(_tmpWav, new WaveFormat(16000, 16, 1)))
             {
                 writer.Write(pcm16kMono, 0, pcm16kMono.Length);
@@ -89,6 +101,8 @@ public sealed class Transcriber : IDisposable
         }
         finally
         {
+            _lastUse=DateTime.UtcNow;
+            if(_disposed){_idleRelease?.Dispose();_idleRelease=null;_factory?.Dispose();_factory=null;}
             _gate.Release();
         }
     }
@@ -107,7 +121,14 @@ public sealed class Transcriber : IDisposable
 
     public void Dispose()
     {
-        _factory.Dispose();
-        _gate.Dispose();
+        _disposed=true;_idleRelease?.Dispose();_idleRelease=null;
+        // An active transcription owns its factory until its finally block.
+        if(_gate.Wait(0))try{_factory?.Dispose();_factory=null;}finally{_gate.Release();}
+    }
+    private void ReleaseIdle()
+    {
+        if(_disposed||DateTime.UtcNow-_lastUse<TimeSpan.FromMinutes(2)||!_gate.Wait(0))return;
+        try{if(_disposed||DateTime.UtcNow-_lastUse<TimeSpan.FromMinutes(2))return;_factory?.Dispose();_factory=null;_idleRelease?.Dispose();_idleRelease=null;}
+        finally{_gate.Release();}
     }
 }
