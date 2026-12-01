@@ -1,5 +1,6 @@
 'use strict';
 const {app,globalShortcut,BrowserWindow,ipcMain,screen,Tray,Menu,nativeImage,shell,clipboard,safeStorage,dialog,desktopCapturer,Notification,protocol}=require('electron');
+const clipApi=require('./clipboard-api.cjs').clipboardApi(require('electron'));let clipboardBusy=false;
 const fs=require('node:fs');const path=require('node:path');const os=require('node:os');const crypto=require('node:crypto');
 const si=require('systeminformation');const koffi=require('koffi');
 const {StateStore,pruneClipboard,validSettings}=require('./state.cjs');const {NativeBridge}=require('./native.cjs');const {WeatherService}=require('./weather.cjs');let weatherService;
@@ -113,6 +114,8 @@ async function showContextMenu(){
  const rules=[...visibility.data.sites.map(site=>({label:'Show on '+site,click:()=>{visibility.removeSite(site);reveal();}})),...visibility.data.apps.map(a=>({label:'Show in '+a.name,click:()=>{visibility.removeApp(a.path);reveal();}}))];
  if(rules.length)items.push({label:'Hidden apps and websites',submenu:rules});items.push({type:'separator'},{label:'Quit Yuta',click:()=>app.quit()});Menu.buildFromTemplate(items).popup({window:island});
 }
+let mouseIgnored=true;
+function reconcileMouse(ignore){if(mouseIgnored!==ignore){mouseIgnored=ignore;island.setIgnoreMouseEvents(ignore,{forward:true});}}
 function pollPointer(){
  if(Date.now()-lastPointerPoll<(store?.data.performanceProfile==='saver'?80:40))return;lastPointerPoll=Date.now();
  if(!island||island.isDestroyed()||nativeDialogDepth)return;
@@ -127,18 +130,20 @@ function pollPointer(){
  if(current){peekUntil=Date.now()+(settings.hideUntilHover?5000:350);}
  const suppressed=visibility?.suppressed(appWindow?.path,siteContext.host)||shouldSuppress(settings,appWindow,display,flowActive);
  const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!current&&Date.now()>peekUntil);
- if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);island.setIgnoreMouseEvents(hidden||!current,{forward:true});if(hidden)ui('forceCollapse');}
+ if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);reconcileMouse(hidden||!current);if(hidden)ui('forceCollapse');}
  if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&!flowActive&&bounds.hoverOpen===true,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450}))ui('expand','hover');
  overlays?.pointer(point,current&&!hidden);
- if(current!==inside){inside=current;island.setIgnoreMouseEvents(hidden||!inside,{forward:true});clearTimeout(collapseJob);if(!inside||hidden) collapseJob=setTimeout(()=>{if(!settings.keepOpen)ui('collapse');},settings.shape==='bar'?460:220);}
+ reconcileMouse(hidden||!current);
+ if(current!==inside){inside=current;clearTimeout(collapseJob);if(!inside||hidden) collapseJob=setTimeout(()=>{if(!settings.keepOpen)ui('collapse');},settings.shape==='bar'?460:220);}
 }
 
 function clipboardThumbnail(image){const {width,height}=image.getSize(),factor=Math.min(1,240/Math.max(width,height));return image.resize({width:Math.max(1,Math.round(width*factor)),height:Math.max(1,Math.round(height*factor))}).toDataURL();}
-function pollClipboard(){
+async function pollClipboard(){
  if(Date.now()-lastClipboardPoll<(store?.data.performanceProfile==='saver'?1500:750))return;lastClipboardPoll=Date.now();
- if(verificationMode||!store.data.settings.clipboardCapture)return;
+ if(verificationMode&&!process.argv.includes('--verify-clipboard')||!store.data.settings.clipboardCapture||clipboardBusy)return;
+ clipboardBusy=true;
  try{
-  const image=clipboard.readImage();const text=clipboard.readText();let item,hash;
+  const entry=await clipApi.read();if(!entry)return;const {image,text}=entry;let item,hash;delete store.data.errors.clipboard;
   if(!image.isEmpty()){
    const png=image.toPNG();if(png.length>12_000_000)return;hash=crypto.createHash('sha256').update(png).digest('hex');if(hash===lastClipboard)return;
    const {width,height}=image.getSize();item={kind:'image',text:'',preview:imageAssets.add('clip:'+hash,clipboardThumbnail(image)),width,height};
@@ -148,12 +153,12 @@ function pollClipboard(){
   lastClipboard=hash;
   const existing=store.data.clipboard.find(x=>x.id===hash);store.data.clipboard=store.data.clipboard.filter(x=>x.id!==hash);store.data.clipboard.unshift({...item,id:hash,createdAt:Date.now(),pinned:existing?.pinned||false});
   store.data.clipboard=pruneClipboard(store.data.clipboard);saveClipboard();broadcast();
- }catch(e){error('clipboard',e);}
+ }catch(e){error('clipboard',e);}finally{clipboardBusy=false;}
 }
 function saveClipboard(){imageAssets.retainClips(store.data.clipboard.map(item=>item.id));if(!safeStorage.isEncryptionAvailable())throw new Error('Windows data protection is unavailable');const file=path.join(app.getPath('userData'),'clipboard.bin');fs.writeFileSync(file+'.tmp',safeStorage.encryptString(JSON.stringify(store.data.clipboard.map(item=>({...item,preview:imageAssets.persist(item.preview)})))));fs.renameSync(file+'.tmp',file);const folder=path.join(app.getPath('userData'),'clipboard');if(fs.existsSync(folder)){const live=new Set(store.data.clipboard.filter(x=>x.kind==='image').map(x=>x.id+'.bin'));for(const name of fs.readdirSync(folder))if(/^[a-f0-9]{64}\.bin$/.test(name)&&!live.has(name))fs.rmSync(path.join(folder,name),{force:true});}}
 function loadClipboard(){try{const file=path.join(app.getPath('userData'),'clipboard.bin');if(fs.existsSync(file)){store.data.clipboard=pruneClipboard(JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))).map(item=>({...item,preview:imageAssets.add('clip:'+item.id,item.kind==='image'&&item.preview?.startsWith('data:image/')?clipboardThumbnail(nativeImage.createFromDataURL(item.preview)):item.preview)}));}}catch(e){error('clipboard',e);}}
 function findClip(id){if(typeof id!=='string'||! /^[a-f0-9]{64}$/.test(id))throw new Error('Invalid clipboard item');const item=store.data.clipboard.find(x=>x.id===id);if(!item)throw new Error('Clipboard item no longer exists');return item;}
-function copyClip(item){if(item.kind==='image'){const file=path.join(app.getPath('userData'),'clipboard',item.id+'.bin');const image=nativeImage.createFromBuffer(Buffer.from(safeStorage.decryptString(fs.readFileSync(file)),'base64'));if(image.isEmpty())throw new Error('Image could not be restored');clipboard.writeImage(image);}else clipboard.writeText(item.text);lastClipboard=item.id;}
+async function copyClip(item){if(item.kind==='image'){const file=path.join(app.getPath('userData'),'clipboard',item.id+'.bin');const image=nativeImage.createFromBuffer(Buffer.from(safeStorage.decryptString(fs.readFileSync(file)),'base64'));if(image.isEmpty())throw new Error('Image could not be restored');await clipApi.writeImage(image);}else await clipApi.writeText(item.text);lastClipboard=item.id;}
 let legacyImportBusy=false;
 async function importLegacyClipboard(){
  const pending=path.join(app.getPath('userData'),'legacy-import-pending.json');
@@ -219,7 +224,7 @@ async function command(name,args={},event){
  if(name==='ui.audioInterest'){if(args.value===true)audioInterest.add(event.sender.id);else audioInterest.delete(event.sender.id);void bridge?.command('runtime.meter',{enabled:audioInterest.size>0}).catch(()=>{});return;}
  if(name==='ui.bounds'){if(['x','y','width','height'].some(k=>!Number.isFinite(args[k])))throw new Error('Invalid bounds');const windowSize=island?.getContentBounds()||{width:1800,height:1200};if(args.width<0||args.width>windowSize.width+30||args.height<0||args.height>windowSize.height+30)throw new Error('Invalid bounds');if(event.sender===island?.webContents)bounds=args;return;}
  if(name==='teleprompter.voice'){if(typeof args.enabled!=='boolean')throw new Error('Invalid voice control');if(args.enabled)voiceInterest.add(event.sender.id);else voiceInterest.delete(event.sender.id);try{await bridge.command(name,{enabled:voiceInterest.size>0});}catch(e){voiceInterest.delete(event.sender.id);throw e;}return;}
- if(name==='ui.interactive'){if(event.sender===island?.webContents&&typeof args.value==='boolean')island.setIgnoreMouseEvents(hidden||!args.value,{forward:true});return;}
+ if(name==='ui.interactive'){if(event.sender===island?.webContents)pollPointer();return;}
  if(name==='ui.contextMenu'){await showContextMenu();return;}
  if(name.startsWith('darch.'))return darch.command(name,args);
  if(name==='agents.dismiss'){store.data.agentCompletion=null;broadcast();return;}
@@ -239,7 +244,7 @@ async function command(name,args={},event){
  case 'phone.approve':if(typeof args.allow!=='boolean')throw new Error('Choose Allow or Decline');phone.approve(args.id,args.allow);break;
  case 'phone.revoke':phone.revoke(args.id);break;
  case 'phone.cancel':phone.cancel(args.id);break;
- case 'phone.copyLink':if(!phone.state.urls.includes(args.url))throw new Error('Pairing link expired');clipboard.writeText(args.url);lastClipboard=crypto.createHash('sha256').update(args.url).digest('hex');break;
+ case 'phone.copyLink':if(!phone.state.urls.includes(args.url))throw new Error('Pairing link expired');await clipApi.writeText(args.url);lastClipboard=crypto.createHash('sha256').update(args.url).digest('hex');break;
  case 'phone.offer':{if(!Array.isArray(args.ids))throw new Error('Select files to send');const files=args.ids.map(id=>{const item=store.data.shelf.find(f=>f.id===id);if(!item)throw new Error('File no longer on the shelf');return item;});await phone.start();phone.offer(files);break;}
  case 'shelf.copy':case 'shelf.copyAll':{const items=name==='shelf.copyAll'?store.data.shelf:store.data.shelf.filter(f=>f.id===args.id);if(!items.length)throw new Error('No files selected');await bridge.command('files.copy',{paths:items.map(f=>f.path)});break;}
  case 'shelf.save':{const item=store.data.shelf.find(f=>f.id===args.id);if(!item||!fs.existsSync(item.path))throw new Error('File is no longer available');const result=await appDialogs.showSaveDialog({title:'Save a copy',defaultPath:path.join(app.getPath('downloads'),item.name)});if(!result.canceled&&result.filePath&&path.resolve(result.filePath)!==path.resolve(item.path))await fs.promises.copyFile(item.path,result.filePath);break;}
@@ -257,11 +262,11 @@ async function command(name,args={},event){
  case 'stats.optimize':await bridge.command('stats.optimize');break;
  case 'bluetooth.settings': await shell.openExternal('ms-settings:bluetooth');break;
  case 'clipboard.snippet':{if(typeof args.text!=='string'||!args.text.trim()||args.text.length>200000)throw new Error('Enter up to 200,000 characters');const text=args.text.trim(),id=crypto.createHash('sha256').update(text).digest('hex');if(store.data.clipboard.filter(x=>x.pinned&&x.id!==id).length>=50)throw new Error('Unpin an item before adding another snippet');store.data.clipboard=pruneClipboard([{id,kind:clipKind(text),text,createdAt:Date.now(),pinned:true},...store.data.clipboard.filter(x=>x.id!==id)]);saveClipboard();broadcast();break;}
- case 'clipboard.action':{const item=findClip(args.id);if(args.action==='open'){if(item.kind!=='link')throw new Error('This item is not a link');const u=new URL(item.text);if(!['http:','https:'].includes(u.protocol))throw new Error('Unsupported link');await shell.openExternal(u.href);break;}const text=args.action==='clean'&&item.kind==='link'?cleanLink(item.text):['hex','rgb','hsl'].includes(args.action)?colorFormats(item.text)?.[args.action]:null;if(!text)throw new Error('This action is unavailable for the item');clipboard.writeText(text);lastClipboard=crypto.createHash('sha256').update(text).digest('hex');break;}
- case 'clipboard.copy':copyClip(findClip(args.id));break;
+ case 'clipboard.action':{const item=findClip(args.id);if(args.action==='open'){if(item.kind!=='link')throw new Error('This item is not a link');const u=new URL(item.text);if(!['http:','https:'].includes(u.protocol))throw new Error('Unsupported link');await shell.openExternal(u.href);break;}const text=args.action==='clean'&&item.kind==='link'?cleanLink(item.text):['hex','rgb','hsl'].includes(args.action)?colorFormats(item.text)?.[args.action]:null;if(!text)throw new Error('This action is unavailable for the item');await clipApi.writeText(text);lastClipboard=crypto.createHash('sha256').update(text).digest('hex');break;}
+ case 'clipboard.copy':await copyClip(findClip(args.id));break;
  case 'clipboard.paste':{
   if(!lastExternal||!isWindow(lastExternal))throw new Error('Select a destination before pasting');
-  copyClip(findClip(args.id));ui('collapse');island.blur();if(!setForeground(lastExternal))throw new Error('Windows could not focus the destination. The item is on your clipboard.');await new Promise(r=>setTimeout(r,100));if(BigInt(getForeground())!==lastExternal)throw new Error('The destination lost focus. The item is on your clipboard.');await bridge.command('clipboard.paste');break;
+  await copyClip(findClip(args.id));ui('collapse');island.blur();if(!setForeground(lastExternal))throw new Error('Windows could not focus the destination. The item is on your clipboard.');await new Promise(r=>setTimeout(r,100));if(BigInt(getForeground())!==lastExternal)throw new Error('The destination lost focus. The item is on your clipboard.');await bridge.command('clipboard.paste');break;
  }
  case 'clipboard.remove':{const item=findClip(args.id);store.data.clipboard=store.data.clipboard.filter(x=>x.id!==item.id);saveClipboard();if(item.kind==='image')fs.rmSync(path.join(app.getPath('userData'),'clipboard',item.id+'.bin'),{force:true});broadcast();break;}
  case 'clipboard.pin':{const item=findClip(args.id);if(!item.pinned&&store.data.clipboard.filter(x=>x.pinned).length>=50)throw new Error('Pinned item limit reached');item.pinned=!item.pinned;saveClipboard();broadcast();break;}
@@ -281,7 +286,7 @@ async function command(name,args={},event){
    const size={width:Math.round(display.size.width*display.scaleFactor),height:Math.round(display.size.height*display.scaleFactor)};
    const sources=await desktopCapturer.getSources({types:['screen'],thumbnailSize:size});const source=sources.find(x=>x.display_id===String(display.id));if(!source)throw new Error('Display capture unavailable');
    let picture=source.thumbnail;if(region){const actual=picture.getSize();picture=picture.crop({x:Math.round(region.x*actual.width/display.bounds.width),y:Math.round(region.y*actual.height/display.bounds.height),width:Math.round(region.width*actual.width/display.bounds.width),height:Math.round(region.height*actual.height/display.bounds.height)});}
-   const folder=path.join(app.getPath('pictures'),'Notch Screenshots');fs.mkdirSync(folder,{recursive:true});const file=path.join(folder,new Date().toISOString().replace(/[:.]/g,'-')+'.png');fs.writeFileSync(file,picture.toPNG());clipboard.writeImage(picture);return{file};
+   const folder=path.join(app.getPath('pictures'),'Notch Screenshots');fs.mkdirSync(folder,{recursive:true});const file=path.join(folder,new Date().toISOString().replace(/[:.]/g,'-')+'.png');fs.writeFileSync(file,picture.toPNG());await clipApi.writeImage(picture);return{file};
   }finally{island.showInactive();}
  }
  case 'capture.record':await capture.start(args);break;
