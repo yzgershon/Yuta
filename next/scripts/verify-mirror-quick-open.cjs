@@ -165,9 +165,12 @@ const wifi = {id: choices[1].address, name: choices[1].name, status: 'device', t
     await publish(unavailable, {phase: 'idle', devices: [], wireless: {phase: 'error', address: null, error: 'No phone found on this network.'}});
     await unavailable.getByText('Phone unavailable', {exact: true}).waitFor();
     check(await unavailable.getByRole('button', {name: 'Try again', exact: true}).isVisible(), 'Idle discovery failure offers a direct retry');
-    const usbStep = unavailable.locator('.mirror-steps li').filter({hasText: 'Connect a USB cable'});
+    const usbStep = unavailable.locator('.mirror-usb-help summary').filter({hasText: 'Connect with a USB cable'});
     await usbStep.waitFor();
     check(await unavailable.getByRole('button', {name: /Set up Wi-Fi/}).isVisible() && await usbStep.isVisible(), 'Unavailable phone explains both Wi-Fi setup and USB fallback');
+    await usbStep.click();
+    check(await unavailable.locator('.mirror-usb-help p').isVisible()
+      && (await unavailable.locator('.mirror-usb-help p').innerText()).includes('USB debugging'), 'USB fallback expands into actionable phone-side instructions');
     await shot(unavailable, 'phone-unavailable');
     const missing = await open({mirror: {phase: 'missing'}});
     await missing.getByRole('button', {name: 'Mirror phone', exact: true}).click();
