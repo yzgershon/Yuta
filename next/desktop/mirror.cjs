@@ -35,18 +35,22 @@ function toolEnvironment(tool, inherited = process.env) {
   // This affects newly started servers; never restart a shared user-owned server.
   return { ...env, ADB: tool.adb, SCRCPY_SERVER_PATH: tool.server || path.join(path.dirname(tool.scrcpy), 'scrcpy-server'), ADB_MDNS: '0', ADB_MDNS_AUTO_CONNECT: '0' };
 }
-function scrcpyArguments(id, title) {
+function scrcpyArguments(id, title, smoothWifiVideo = true) {
   if (!deviceSerial(id) || !/^YutaMirror-[a-f0-9]{32}$/.test(title)) throw new Error('Invalid mirror launch');
   // On Wi-Fi a large encoded frame can queue behind older video on the ADB
   // connection. Keep motion smooth by spending fewer bits per frame.
-  const video = usbSerial(id)
+  const usb = usbSerial(id);
+  // Pace Wi-Fi frames by their Android timestamps. USB and the lowest-delay
+  // preference present frames immediately.
+  const bufferMs = !usb && smoothWifiVideo ? 32 : 0;
+  const video = usb
     ? ['--max-size=1600', '--video-bit-rate=8M']
     : ['--max-size=1024', '--video-bit-rate=2500K'];
   return [
     `--serial=${id}`, `--window-title=${title}`, '--window-borderless',
     '--window-x=-30000', '--window-y=-30000', '--window-width=320', '--window-height=480',
     '--no-window-aspect-ratio-lock', '--render-fit=letterbox', '--background-color=101015',
-    ...video, '--max-fps=60', '--video-buffer=0', '--no-audio',
+    ...video, '--max-fps=60', `--video-buffer=${bufferMs}`, '--no-audio',
     '--no-clipboard-autosync', '--no-power-on', '--no-mouse-hover', '--no-terminal-title'
   ];
 }
@@ -74,9 +78,9 @@ function safeError(error) {
 }
 
 class AndroidMirror {
-  constructor({ tools, onUpdate = () => {}, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, restoredIdentity, discovery = discoverWireless, knownDiscovery = knownPhoneDiscovery, knownHosts = readKnownHosts, neighbors = new NeighborHints(), launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
+  constructor({ tools, onUpdate = () => {}, smoothWifiVideo = () => true, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, restoredIdentity, discovery = discoverWireless, knownDiscovery = knownPhoneDiscovery, knownHosts = readKnownHosts, neighbors = new NeighborHints(), launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
     if (!tools?.inspect) throw new Error('Android mirror tools are required');
-    Object.assign(this, { tools, onUpdate, native, run, wirelessRun, discovery, knownDiscovery, knownHosts, neighbors, launch, wait, now, startupTimeout, pollInterval });
+    Object.assign(this, { tools, onUpdate, smoothWifiVideo, native, run, wirelessRun, discovery, knownDiscovery, knownHosts, neighbors, launch, wait, now, startupTimeout, pollInterval });
     this.state = { phase: 'idle', devices: [], activeDevice: null, error: '', video: null, wireless: { phase: 'idle', address: null, error: '' } };
     this.wirelessOperation = null; this.wirelessGeneration = 0;
     this.allowedWireless = new Set(); if (isWirelessAddress(restoredEndpoint)) this.allowedWireless.add(restoredEndpoint);
@@ -389,7 +393,7 @@ class AndroidMirror {
       if (!selected || selected.status !== 'device') throw new Error(selected?.status === 'unauthorized' ? usbSerial(id) ? 'Authorize USB debugging on your Android phone, then refresh devices.' : 'Pair this Android phone over Wi-Fi, then connect and refresh devices.' : 'The selected Android device is not ready. Reconnect it and refresh devices.');
       this.native ||= new MirrorNative();
       const title = 'YutaMirror-' + crypto.randomBytes(16).toString('hex');
-      const child = this.launch(tool.scrcpy, scrcpyArguments(selected.adbSerial || id, title), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: path.dirname(tool.scrcpy), env: toolEnvironment(tool) });
+      const child = this.launch(tool.scrcpy, scrcpyArguments(selected.adbSerial || id, title, this.smoothWifiVideo()), { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], cwd: path.dirname(tool.scrcpy), env: toolEnvironment(tool) });
       session = { child, id, title, tool, attached: false, ended: false, closing: false, processError: null, log: '', partial: { stdout: '', stderr: '' }, video: null, generation };
       this.session = session;
       child.once('error', error => { session.processError = error; session.ended = true; if (this.session === session && session.attached && !session.closing) this.failedSession(session, safeError(error)); });

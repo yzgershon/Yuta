@@ -14,6 +14,19 @@ test('a paired phone identity survives restart in the main process only',t=>{
   assert.equal(repaired.mirrorIdentity,null);
   assert.equal(repaired.data.settings.scale,1.2);
 });
+test('older profiles enable smooth Wi-Fi video and remember a later opt-out',t=>{
+  const store=make(t), directory=path.dirname(store.file);
+  store.save();
+  const saved=JSON.parse(fs.readFileSync(store.file,'utf8'));
+  delete saved.settings.smoothWifiVideo;
+  fs.writeFileSync(store.file,JSON.stringify(saved));
+  const upgraded=new StateStore(directory);
+  assert.equal(upgraded.data.settings.smoothWifiVideo,true);
+  upgraded.updateSettings({smoothWifiVideo:false});
+  assert.equal(new StateStore(directory).data.settings.smoothWifiVideo,false);
+  assert.throws(()=>upgraded.updateSettings({smoothWifiVideo:'false'}),/Invalid/);
+});
+
 test('only the saved wireless connection endpoint survives restarting Yuta',t=>{
   const s=make(t), endpoint='192.168.0.21:37005';
   s.data.mirrorEndpoint=endpoint;

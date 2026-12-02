@@ -52,14 +52,15 @@ test('launch arguments are fixed, USB-selected, letterboxed, quiet and do not ch
 
 test('Wi-Fi endpoints and discovered aliases use the smaller stream while USB retains full detail', () => {
   const title = 'YutaMirror-' + 'a'.repeat(32);
-  for (const [device, size, bitrate] of [
-    ['ABC123', 1600, '8M'],
-    ['192.168.1.7:42100', 1024, '2500K'],
-    ['100.78.1.3:43000', 1024, '2500K'],
-    ['adb-ABC123-abcdef._adb-tls-connect._tcp', 1024, '2500K']
+  for (const [device, size, bitrate, smooth, buffer] of [
+    ['ABC123', 1600, '8M', true, 0],
+    ['192.168.1.7:42100', 1024, '2500K', true, 32],
+    ['192.168.1.7:42100', 1024, '2500K', false, 0],
+    ['100.78.1.3:43000', 1024, '2500K', true, 32],
+    ['adb-ABC123-abcdef._adb-tls-connect._tcp', 1024, '2500K', true, 32]
   ]) {
-    const args = scrcpyArguments(device, title);
-    for (const value of [`--serial=${device}`, `--max-size=${size}`, `--video-bit-rate=${bitrate}`, '--max-fps=60', '--video-buffer=0']) {
+    const args = scrcpyArguments(device, title, smooth);
+    for (const value of [`--serial=${device}`, `--max-size=${size}`, `--video-bit-rate=${bitrate}`, '--max-fps=60', `--video-buffer=${buffer}`]) {
       assert.deepEqual(args.filter(arg => arg.split('=')[0] === value.split('=')[0]), [value]);
     }
   }
