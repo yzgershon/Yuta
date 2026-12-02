@@ -1,0 +1,112 @@
+﻿name: Recover preview.10 x64 release asset
+on:
+  push:
+    branches: [release/preview10-upload-recovery]
+    paths: [.github/workflows/preview10-upload-recovery.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: preview10-x64-asset-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 7955f91b0c26decd77eb64571a814c32751d7e69
+          persist-credentials: false
+      - id: guard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh api repos/yzgershon/Yuta/releases/465600079 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$release.draft -or $release.tag_name -ne 'v0.5.0-preview.10' -or $release.target_commitish -ne '7955f91b0c26decd77eb64571a814c32751d7e69') { throw 'Unexpected release' }
+          $arm = $release.assets | Where-Object name -eq 'Yuta-0.5.0-preview.10-win-arm64.zip'
+          if ($arm.state -ne 'uploaded' -or $arm.size -ne 249073757 -or $arm.digest -ne 'sha256:deb647c02c81809b97c4057645ac80db4687196512f493d422bbc119f5a8fbee') { throw 'ARM64 asset differs from verified package' }
+          $x64 = $release.assets | Where-Object name -eq 'Yuta-0.5.0-preview.10-win-x64.zip'
+          if ($x64) {
+            if ($x64.state -ne 'uploaded' -or $x64.digest -ne 'sha256:ea6aef90e3b41daed02322108c6188fc00dcb044a0a647a2247b1e3f7812f1ed') { throw 'Unexpected existing x64 asset' }
+            'recover=false' >> $env:GITHUB_OUTPUT
+            Write-Output 'The verified local x64 archive finished before recovery; no replacement needed.'
+            exit 0
+          }
+          $run = gh api repos/yzgershon/Yuta/actions/runs/46769741554 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.conclusion -ne 'success' -or $run.head_sha -ne '7955f91b0c26decd77eb64571a814c32751d7e69') { throw 'Trusted source run is not green' }
+          $artifact = gh api repos/yzgershon/Yuta/actions/artifacts/15552495698 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.name -ne 'Yuta-preview-x64' -or $artifact.digest -ne 'sha256:6a92a629fb82dd436716f571ccfea0e052cf634dc843e222359e71dc7fbce310') { throw 'Trusted artifact identity changed' }
+          'recover=true' >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: steps.guard.outputs.recover == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: next/package-lock.json
+      - if: steps.guard.outputs.recover == 'true'
+        working-directory: next
+        run: npm ci
+      - if: steps.guard.outputs.recover == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $jobPath = Join-Path $env:RUNNER_TEMP 'yuta-preview10-recovery'
+          $artifactPath = Join-Path $jobPath 'artifact'
+          $outputPath = Join-Path $jobPath 'output'
+          New-Item -ItemType Directory -Path $artifactPath,$outputPath -Force | Out-Null
+          gh run download 46769741554 -R yzgershon/Yuta -n Yuta-preview-x64 -D $artifactPath
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $metadataFiles = @(Get-ChildItem -LiteralPath $artifactPath -Filter release-info.json -File -Recurse)
+          if ($metadataFiles.Count -ne 1) { throw 'Ambiguous package root' }
+          $payloadPath = $metadataFiles[0].Directory.FullName
+          $meta = Get-Content -LiteralPath $metadataFiles[0].FullName -Raw | ConvertFrom-Json
+          if ($meta.version -ne '0.5.0-preview.10' -or $meta.runtime -ne 'win-x64' -or $meta.sourceCommit -ne '7955f91b0c26decd77eb64571a814c32751d7e69') { throw 'Package source or architecture differs' }
+          $receipts = @(Get-ChildItem -LiteralPath $artifactPath -Filter package-receipt.json -File -Recurse)
+          if ($receipts.Count -ne 1) { throw 'Missing package receipt' }
+          $receipt = Get-Content -LiteralPath $receipts[0].FullName -Raw | ConvertFrom-Json
+          if ($receipt.version -ne $meta.version -or $receipt.architecture -ne 'x64') { throw 'Receipt identity mismatch' }
+          $files = @(Get-ChildItem -LiteralPath $payloadPath -File -Recurse)
+          if ($files.Count -ne $receipt.manifest.Count) { throw 'Unexpected packaged files' }
+          foreach ($entry in $receipt.manifest) {
+            $filePath = [IO.Path]::GetFullPath((Join-Path $payloadPath $entry.file))
+            if (!$filePath.StartsWith($payloadPath + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe manifest path' }
+            $file = Get-Item -LiteralPath $filePath
+            if ($file.Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw ('Manifest mismatch: ' + $entry.file) }
+          }
+          node next/scripts/verify-packaged.cjs $payloadPath x64 --startup-only
+          if ($LASTEXITCODE -ne 0) { throw 'Native x64 startup verification failed' }
+          $stagePath = Join-Path $jobPath 'Yuta'
+          Copy-Item -LiteralPath $payloadPath -Destination $stagePath -Recurse
+          if (!(Test-Path -LiteralPath (Join-Path $stagePath 'Yuta.exe'))) { throw 'Incorrect archive layout' }
+          $zipPath = Join-Path $outputPath 'Yuta-0.5.0-preview.10-win-x64.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($stagePath,$zipPath,[IO.Compression.CompressionLevel]::Optimal,$true)
+          $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            if (!$zip.GetEntry('Yuta/Yuta.exe') -or !$zip.GetEntry('Yuta/release-info.json')) { throw 'ZIP root is incorrect' }
+          } finally { $zip.Dispose() }
+          $digest = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          gh release upload v0.5.0-preview.10 $zipPath -R yzgershon/Yuta
+          if ($LASTEXITCODE -ne 0) { throw 'Release archive upload failed' }
+          $release = gh api repos/yzgershon/Yuta/releases/465600079 | ConvertFrom-Json
+          $uploaded = $release.assets | Where-Object name -eq 'Yuta-0.5.0-preview.10-win-x64.zip'
+          if (!$release.draft -or $uploaded.digest -ne ('sha256:' + $digest) -or $uploaded.size -ne (Get-Item -LiteralPath $zipPath).Length) { throw 'Uploaded digest mismatch' }
+          $sumPath = Join-Path $outputPath 'SHA256SUMS.txt'
+          $sums = "deb647c02c81809b97c4057645ac80db4687196512f493d422bbc119f5a8fbee  Yuta-0.5.0-preview.10-win-arm64.zip`n$digest  Yuta-0.5.0-preview.10-win-x64.zip`n"
+          [IO.File]::WriteAllText($sumPath,$sums,[Text.UTF8Encoding]::new($false))
+          gh release upload v0.5.0-preview.10 $sumPath -R yzgershon/Yuta --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'Checksum upload failed' }
+          [pscustomobject]@{version=$meta.version;architecture='x64';sourceCommit=$meta.sourceCommit;sourceRun=46769741554;sourceArtifact=15552495698;artifactDigest='sha256:6a92a629fb82dd436716f571ccfea0e052cf634dc843e222359e71dc7fbce310';manifestFiles=$files.Count;nativeStartup='passed';name=$uploaded.name;bytes=$uploaded.size;sha256=$digest;url=$uploaded.browser_download_url} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $outputPath 'recovery.json') -Encoding utf8
+          Get-Content -LiteralPath (Join-Path $outputPath 'recovery.json') -Raw
+      - if: steps.guard.outputs.recover == 'true' && always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: preview10-x64-recovery-receipt
+          path: |
+            ${{ runner.temp }}/yuta-preview10-recovery/output/recovery.json
+            ${{ runner.temp }}/yuta-preview10-recovery/output/SHA256SUMS.txt
+          retention-days: 14
