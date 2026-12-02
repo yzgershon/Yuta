@@ -250,7 +250,12 @@ test('forty unanswered resolves cancel without any final native callback and nev
 
 test('stale cached endpoint fallback has a five-second connection deadline', async () => {
   let timeout; const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: identity, discovery: async () => [], wirelessRun: async (_file, _args, options) => { timeout = options.timeout; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); } });
-  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'error'); assert.equal(timeout, 5000); await f.mirror.dispose();
+  const result = await f.mirror.resolveWireless();
+  assert.equal(result.wireless.phase, 'error'); assert.equal(timeout, 5000);
+  assert.match(result.wireless.error, /Already paired/);
+  assert.equal(f.mirror.lastWirelessAddress, oldAddress);
+  assert.equal(f.mirror.identity.serial, identity.serial);
+  await f.mirror.dispose();
 });
 
 test('a verified direct QU result skips unavailable multicast and still verifies Android identity', async () => {
