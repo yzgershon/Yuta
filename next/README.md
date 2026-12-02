@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.14**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.15**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.14/Yuta-0.5.0-preview.14-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.14/Yuta-0.5.0-preview.14-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.14) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.14/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/Yuta-0.5.0-preview.15-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/Yuta-0.5.0-preview.15-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.15) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -75,6 +75,11 @@ Speech model weights load when dictation needs them and release after two quiet
 minutes. Hidden visualizers stop capturing audio, and silent waveforms stop drawing.
 
 ## Android phone mirror
+
+**Smooth Wi-Fi video** is on by default in **Settings > Tools > Phone mirror**.
+It uses a 32 ms buffer to space out frames that arrive together. Turn it off for
+the lowest display delay; the change applies on your next connection. USB always
+uses zero buffering and retains its existing video quality.
 
 Wi-Fi mirroring uses a 2.5 Mbps video bitrate and a 1024-pixel maximum dimension
 at up to 60 fps to reduce network load. USB retains its 8 Mbps / 1600-pixel quality.

@@ -11,7 +11,7 @@ const commands = ['mirror.open','mirror.quickOpen','mirror.quickSelect','mirror.
 
 class MirrorRouter {
   constructor({directory, publish, getIsland, widgets, reveal, ui, captureRestriction = () => null,
-    restoredEndpoint, restoredIdentity, rememberEndpoint = () => {}}) {
+    restoredEndpoint, restoredIdentity, smoothWifiVideo, rememberEndpoint = () => {}}) {
     Object.assign(this, {publish, getIsland, widgets, reveal, ui, captureRestriction, rememberEndpoint});
     this.lastWirelessAddress = isWirelessAddress(restoredEndpoint) ? restoredEndpoint : undefined;
     this.lastIdentity = restoredIdentity;
@@ -24,7 +24,7 @@ class MirrorRouter {
         this.update({...this.state,tools:{status,progress:percent}});
       }
     });
-    this.mirror = new AndroidMirror({tools:this.tools,restoredEndpoint:this.lastWirelessAddress,restoredIdentity,onUpdate:state => this.update(state)});
+    this.mirror = new AndroidMirror({tools:this.tools,smoothWifiVideo,restoredEndpoint:this.lastWirelessAddress,restoredIdentity,onUpdate:state => this.update(state)});
     this.host = new MirrorHost(this.mirror, window => {
       if (this.quick?.window === window) this.cancelQuick();
       else if (window === this.wirelessOwner) this.mirror.cancelWireless();

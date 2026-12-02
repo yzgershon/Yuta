@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.15 - 2026-12-02
+
+- Pace Wi-Fi mirror frames with a 32 ms buffer, enabled by default.
+- Add Settings > Tools > Phone mirror > Smooth Wi-Fi video. Turn it off for zero buffering on the next connection.
+- Keep USB video quality and immediate presentation unchanged.
+
 ## 0.5.0-preview.14 - 2026-12-02
 
 - Reduce Wi-Fi mirror video from 8 Mbps / 1600 pixels to 2.5 Mbps / 1024 pixels at up to 60 fps, while retaining the existing USB quality.

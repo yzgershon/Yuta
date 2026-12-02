@@ -11,7 +11,7 @@ export interface Settings {
   shape:'notch'|'pill'|'bar'; scale:number; corner:'squared'|'rounded'; material:'dark-glass'|'glass'|'solid';
   accent:string; restingColor:string; expandedColor:string; cardTone:'light'|'dark'|'darker';
   clockFormat:'12'|'24'; clockDate:'day'|'date'|'both'|'off'; clockSize:'small'|'default'|'large'; clockWeight:number;
-  hover:boolean; keepOpen:boolean; lastTab:boolean; startup:boolean; pillGap:number; performance:'auto'|'saver'|'balanced'|'best';
+  smoothWifiVideo:boolean; hover:boolean; keepOpen:boolean; lastTab:boolean; startup:boolean; pillGap:number; performance:'auto'|'saver'|'balanced'|'best';
   tabOrder:Tab[]; hiddenTabs:Tab[]; theme:string; edgeGlow:'off'|'subtle'|'strong';
   weatherCity:string; weatherUnits:'c'|'f'; clipboardCapture:boolean; musicVisualizer:boolean; batteryPercent:boolean;
   [key:string]:unknown;
