@@ -50,6 +50,21 @@ test('launch arguments are fixed, USB-selected, letterboxed, quiet and do not ch
   assert.equal(toolEnvironment(kit).ADB, kit.adb);
 });
 
+test('Wi-Fi endpoints and discovered aliases use the smaller stream while USB retains full detail', () => {
+  const title = 'YutaMirror-' + 'a'.repeat(32);
+  for (const [device, size, bitrate] of [
+    ['ABC123', 1600, '8M'],
+    ['192.168.1.7:42100', 1024, '2500K'],
+    ['100.78.1.3:43000', 1024, '2500K'],
+    ['adb-ABC123-abcdef._adb-tls-connect._tcp', 1024, '2500K']
+  ]) {
+    const args = scrcpyArguments(device, title);
+    for (const value of [`--serial=${device}`, `--max-size=${size}`, `--video-bit-rate=${bitrate}`, '--max-fps=60', '--video-buffer=0']) {
+      assert.deepEqual(args.filter(arg => arg.split('=')[0] === value.split('=')[0]), [value]);
+    }
+  }
+});
+
 test('ADB uses its default local server and strips inherited remote endpoints and executable overrides', () => {
   const env = toolEnvironment(kit, { PATH: 'fixture', ADB_SERVER_SOCKET: 'tcp:example.invalid:5037', android_adb_server_port: '5038', ANDROID_ADB_SERVER_ADDRESS: 'example.invalid', ANDROID_SERIAL: '192.168.0.1:5555', Adb: 'wrong.exe', adb_mdns: '1', Adb_Mdns_Auto_Connect: 'all', SCRCPY_SERVER_PATH: 'wrong-server' });
   assert.equal(env.PATH, 'fixture'); assert.equal(env.ADB, kit.adb); assert.equal(env.SCRCPY_SERVER_PATH, kit.server);

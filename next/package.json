@@ -1,6 +1,6 @@
 {
   "name": "yuta-next",
-  "version": "0.5.0-preview.13",
+  "version": "0.5.0-preview.14",
   "private": true,
   "description": "A personal Windows notch for Darch, media, files and agents",
   "main": "desktop/main.cjs",

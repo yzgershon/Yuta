@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-preview.14 - 2026-12-02
+
+- Reduce Wi-Fi mirror video from 8 Mbps / 1600 pixels to 2.5 Mbps / 1024 pixels at up to 60 fps, while retaining the existing USB quality.
+- Explain how to use Already paired recovery when a remembered handset cannot be reached.
+
 ## 0.5.0-preview.13 - 2026-12-02
 
 - Fit the phone setup panel to its content: a normal top notch with one ready phone is 600 by 185 logical pixels, down from 640 by 350.

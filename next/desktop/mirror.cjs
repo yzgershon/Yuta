@@ -37,7 +37,18 @@ function toolEnvironment(tool, inherited = process.env) {
 }
 function scrcpyArguments(id, title) {
   if (!deviceSerial(id) || !/^YutaMirror-[a-f0-9]{32}$/.test(title)) throw new Error('Invalid mirror launch');
-  return [`--serial=${id}`, `--window-title=${title}`, '--window-borderless', '--window-x=-30000', '--window-y=-30000', '--window-width=320', '--window-height=480', '--no-window-aspect-ratio-lock', '--render-fit=letterbox', '--background-color=101015', '--max-size=1600', '--max-fps=60', '--video-bit-rate=8M', '--video-buffer=0', '--no-audio', '--no-clipboard-autosync', '--no-power-on', '--no-mouse-hover', '--no-terminal-title'];
+  // On Wi-Fi a large encoded frame can queue behind older video on the ADB
+  // connection. Keep motion smooth by spending fewer bits per frame.
+  const video = usbSerial(id)
+    ? ['--max-size=1600', '--video-bit-rate=8M']
+    : ['--max-size=1024', '--video-bit-rate=2500K'];
+  return [
+    `--serial=${id}`, `--window-title=${title}`, '--window-borderless',
+    '--window-x=-30000', '--window-y=-30000', '--window-width=320', '--window-height=480',
+    '--no-window-aspect-ratio-lock', '--render-fit=letterbox', '--background-color=101015',
+    ...video, '--max-fps=60', '--video-buffer=0', '--no-audio',
+    '--no-clipboard-autosync', '--no-power-on', '--no-mouse-hover', '--no-terminal-title'
+  ];
 }
 // scrcpy logs the decoded video size at INFO level each time it (re)creates its
 // texture: on the first frame and after every rotation or encoder size change.
@@ -222,6 +233,12 @@ class AndroidMirror {
         const context = { operation, sequence, expected, service: row.service, bootstrapAlias, requireIdentity: true, keepOperation: true, timeout: row.cached ? 5000 : 15000 };
         const result = await this.wirelessAction('connect', row.address, undefined, context);
         if (canceled() || result.wireless.phase === 'connected' || !['timeout', 'unreachable', 'refused'].includes(context.failureReason)) return result;
+        if (row.cached && expected) {
+          return this.emit({ wireless: {
+            phase: 'error', address: null,
+            error: 'Your saved phone did not answer. In Set up Wi-Fi, choose Already paired and enter the current IP address & Port from Wireless debugging. Some shared Wi-Fi networks block connections between devices.'
+          } });
+        }
       }
       return this.snapshot();
     } catch (error) {
