@@ -54,13 +54,17 @@ export function App(){
    if(name!=='mirror.pair'&&name!=='mirror.connect')setNotice((e as Error).message);
    throw e;
  }},[]);
+ // Only the primary surface grants preview time. Waiting for an open menu or a
+ // higher-priority transient must not consume the notification offscreen.
+ const notificationSurfaceAvailable=!open&&!flowActive&&!agentActive&&!hudActive&&!settingsRoute&&!fullscreen;
+ useEffect(()=>{if(!isPreview&&!location.hash)void bridge.command('ui.notificationAvailability',{available:notificationSurfaceAvailable});},[notificationSurfaceAvailable]);
  // Button handlers may intentionally discard promises. Display their errors here without console noise.
  useEffect(()=>{const reject=(event:PromiseRejectionEvent)=>{event.preventDefault();setNotice(event.reason?.message||'The action could not be completed');};window.addEventListener('unhandledrejection',reject);return()=>window.removeEventListener('unhandledrejection',reject);},[]);
  const mirrorInUse=mirrorOpen&&(wirelessSetup||state.mirror?.phase==='starting'||state.mirror?.phase==='live'||['discovering','connecting','choosing'].includes(state.mirror?.wireless?.phase||''));
  useEffect(()=>{if(mirrorInUse)clearTimeout(closeTimer.current);},[mirrorInUse]);
  const collapse=useCallback(()=>{if(nativeDialog.current||darchDialog.current&&tab==='darch'&&!mirrorOpen||state.settings.keepOpen||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||''))return;setOpen(false);},[state.settings.keepOpen,tab,mirrorOpen]);
  useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab)&&!initial.settings.hiddenTabs.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
- useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive&&!(e.value==='hover'&&(agentActive||hudActive||notificationActive||morphActive))){if(!state.settings.lastTab){setMirrorOpen(false);setTab('home');}clearTimeout(closeTimer.current);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='openMirror'){clearTimeout(closeTimer.current);setMirrorOpen(true);setOpen(true);setSlim(false);}if(e.type==='mirrorDetached'){setMirrorOpen(false);setOpen(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){setMirrorOpen(false);setTab(e.value as Tab);setOpen(true);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse')setOpen(false);if(e.type==='collapse'&&!flowActive&&!(e.value==='pointer'&&mirrorInUse))collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,mirrorInUse,state.settings.lastTab,flowActive,agentActive,hudActive,notificationActive,morphActive]);
+ useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive&&!(e.value==='hover'&&(agentActive||hudActive||notificationActive||morphActive))){if(!state.settings.lastTab){setMirrorOpen(false);setTab('home');}clearTimeout(closeTimer.current);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='openMirror'){clearTimeout(closeTimer.current);setMirrorOpen(true);setOpen(true);setSlim(false);}if(e.type==='mirrorDetached'){setMirrorOpen(false);setOpen(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){clearTimeout(closeTimer.current);setMirrorOpen(false);setTab(e.value as Tab);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse')setOpen(false);if(e.type==='collapse'&&!flowActive&&!(e.value==='pointer'&&mirrorInUse))collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,mirrorInUse,state.settings.lastTab,flowActive,agentActive,hudActive,notificationActive,morphActive]);
  // Edge avoidance and visibility are native state. Their first change may
  // precede this document's listener, including after a renderer reload.
  useEffect(()=>{if(!isPreview&&!location.hash)void bridge.command('ui.syncVisibility');},[]);
@@ -115,6 +119,21 @@ export function App(){
  const clampedAnchor=side?Math.max(actualH*scale/2,Math.min(viewportHeight-actualH*scale/2,state.layout?.anchor??viewportHeight/2)):Math.max(actualW*scale/2,Math.min(viewportWidth-actualW*scale/2,state.layout?.anchor??viewportWidth/2));
  const gap=!flattened&&s.shape==='pill'?s.pillGap:0;
  const positionStyle:React.CSSProperties=side?{top:clampedAnchor,left:s.position==='left'?gap:'auto',right:s.position==='right'?gap:'auto',transform:`translateY(-50%) scale(${scale})`,transformOrigin:s.position==='left'?'left center':'right center'}:{top:gap,left:clampedAnchor,transform:`translateX(-50%) scale(${scale})`,transformOrigin:'top center'};
+ // CSS zoom lets Chromium rasterize the embedded document and its scrolling
+ // layers at the final density. A transform scales their already-painted pixels.
+ const darchVisible=displayOpen&&!mirrorOpen&&tab==='darch';
+ if(darchVisible){
+  positionStyle.zoom=scale;
+  if(side){
+   positionStyle.top=clampedAnchor/scale;
+   positionStyle[s.position==='left'?'left':'right']=gap/scale;
+   positionStyle.transform='translateY(-50%)';
+  }else{
+   positionStyle.left=clampedAnchor/scale;
+   positionStyle.top=gap/scale;
+   positionStyle.transform='translateX(-50%)';
+  }
+ }
  const corners=s.shape==='pill'?{borderTopLeftRadius:radius,borderTopRightRadius:radius,borderBottomLeftRadius:radius,borderBottomRightRadius:radius}:side?{borderTopLeftRadius:s.position==='left'?0:radius,borderBottomLeftRadius:s.position==='left'?0:radius,borderTopRightRadius:s.position==='right'?0:radius,borderBottomRightRadius:s.position==='right'?0:radius}:{borderTopLeftRadius:0,borderTopRightRadius:0,borderBottomLeftRadius:radius,borderBottomRightRadius:radius};
 
  const mode=displayOpen?'expanded':flattened?'flattened':flowActive||agentActive||hudActive||notificationActive||morphActive?'preview':'closed';
@@ -159,7 +178,7 @@ export function App(){
  return <div className={`stage ${isPreview?'preview':''}`} style={style}>
  {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
  <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
- <motion.div ref={islandRef} className={`island ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={shellTransition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
+ <motion.div ref={islandRef} className={`island ${darchVisible?'darch-visible':''} ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={shellTransition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
  onDragEnterCapture={e=>{if(!acceptsPointer(e)||flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
  onDragOver={e=>{if(acceptsPointer(e)&&!flowActive&&Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';clearTimeout(closeTimer.current);}}}
  onWheel={e=>{if(!acceptsPointer(e)||displayOpen||flowActive||agentActive||notificationActive||morphActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}
@@ -170,6 +189,7 @@ export function App(){
  onContextMenu={e=>{if(!acceptsPointer(e))return;e.preventDefault();void bridge.command('ui.contextMenu');}}
  onDoubleClick={e=>{if(!acceptsPointer(e))return;if((e.target as HTMLElement).closest('button:not(.closed-body),input,textarea'))return;setSlim(!slim);setOpen(false);}}
  >
+ {darchVisible&&s.edgeGlow!=='off'&&<div className="darch-shell-glow" aria-hidden="true"/>}
  <SensoryHalo state={state} kind={!visible||flattened?'none':flowActive?(state.flow?.phase==='error'?'error':state.flow?.phase==='complete'?'complete':'voice'):agentActive&&requestPeeking?'attention':agentActive&&agentDone?'complete':hudActive?'system':notificationActive?'attention':morphActive?(state.morph?.kind==='power'?'power':'complete'):!open&&state.media?.playing?'media':'none'}/>
  <div className="island-clip">
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}

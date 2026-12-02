@@ -56,6 +56,10 @@ jobs:
       - run: node scripts/verify-mirror-wireless.cjs
       - run: node scripts/verify-mirror-quick-open.cjs
       - run: node scripts/verify-darch-layout.cjs
+      - run: node scripts/verify-clipboard-history.cjs
+      - run: node scripts/verify-notifications.cjs
+      - run: node studio/build.mjs
+      - run: node studio/verify.mjs
       - run: node scripts/verify-flow-window.cjs
 
   native:
@@ -81,6 +85,10 @@ jobs:
       - run: npm run build
       - shell: pwsh
         run: ./scripts/build-native.ps1 -Architecture ${{ matrix.architecture }}
+      - name: Verify native notification policy
+        if: matrix.architecture == 'x64'
+        shell: pwsh
+        run: ./artifacts/payload/win-x64/native/Notch.Native.exe --notification-policy-self-test
       - run: node scripts/package.cjs ${{ matrix.architecture }}
       - name: Verify x64 packaged startup
         if: matrix.architecture == 'x64'
