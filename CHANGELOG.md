@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-preview.16 - 2026-12-02
+
+- Keep a week of clipboard history, retain pinned items, and add a configurable Alt + Shift + V clipboard shortcut.
+- Improve brief notification previews with Windows policy checks, menu deferral and clear access/status explanations.
+- Render Darch more sharply at reduced Yuta scales without changing Darch's interface.
+- Add a standalone Motion studio with 26 simulated scenes and explicitly labeled concept integrations.
+
 ## 0.5.0-preview.15 - 2026-12-02
 
 - Pace Wi-Fi mirror frames with a 32 ms buffer, enabled by default.

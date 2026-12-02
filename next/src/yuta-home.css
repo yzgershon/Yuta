@@ -79,10 +79,11 @@
 .yh-clips>header{display:flex;align-items:center;gap:6px;height:20px;flex:0 0 20px;padding-right:6px}
 .yh-clips h2{margin:0;font-size:12px;font-weight:600;line-height:15px}
 .yh-clips header small{font-size:10px;line-height:12px;color:var(--yh-muted);background:rgba(255,255,255,.08);border-radius:99px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.yh-clip-retention{margin-left:auto;font-size:9.5px;color:var(--yh-muted);white-space:nowrap}
 .yh-clip-list{list-style:none;margin:6px 0 0;padding:0 4px 6px 0;flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 calc(100% - 12px),transparent);mask-image:linear-gradient(#000 calc(100% - 12px),transparent)}
 .yh-clip{position:relative;flex:0 0 auto;border-radius:10px}
 .yh-clip:hover,.yh-clip:focus-within{background:rgba(255,255,255,.06)}
-.yh-clip-main{width:100%;display:flex;align-items:center;gap:8px;min-height:40px;padding:5px 6px;text-align:left;border-radius:10px}
+.yh-clip-main{width:100%;display:flex;align-items:center;gap:8px;min-height:40px;padding:5px 34px 5px 6px;text-align:left;border-radius:10px}
 .yh-thumb{flex:0 0 32px;width:32px;height:32px;border-radius:7px;overflow:hidden;display:grid;place-items:center;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);color:var(--yh-muted)}
 .yh-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .yh-swatch{flex-basis:22px;width:22px;height:22px;border-radius:50%;margin:0 5px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
@@ -93,11 +94,16 @@
 .yh-clip-text>b{font-size:11px;font-weight:500;line-height:14px;color:rgba(255,255,255,.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .yh-clip-text>small{display:flex;align-items:center;gap:3px;font-size:9.5px;line-height:12px;color:var(--yh-faint);white-space:nowrap;overflow:hidden}
 .yh-clip.is-pasted .yh-clip-text>small{color:#6ee7b7}
-.yh-clip-actions{position:absolute;right:4px;top:50%;transform:translateY(-50%);display:flex;gap:1px;padding:2px;border-radius:9px;background:rgba(36,36,42,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 4px 14px #0007;opacity:0;transition:opacity .12s}
-.yh-clip:hover .yh-clip-actions,.yh-clip:focus-within .yh-clip-actions{opacity:1}
-.yh-clip-actions>.icon-button{width:24px;height:24px;color:rgba(255,255,255,.75)}
-.yh-clip-actions>.icon-button svg{width:13px;height:13px}
+.yh-clip-actions{position:absolute;right:2px;top:50%;transform:translateY(-50%);display:flex;gap:1px;padding:2px;border-radius:9px;pointer-events:none}
+.yh-clip:hover .yh-clip-actions,.yh-clip:focus-within .yh-clip-actions{background:rgba(36,36,42,.96);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 4px 14px #0007}
+.yh-clip-actions>.icon-button{width:26px;height:26px;color:rgba(255,255,255,.68);pointer-events:auto}
+.yh-clip-actions>.icon-button svg{width:14px;height:14px}
+.yh-clip-actions>.yh-clip-pin.active{color:#c8bcff;background:#a69bdf20}
+.yh-clip-actions>.yh-delete{opacity:0;pointer-events:none}
+.yh-clip:hover .yh-delete,.yh-clip:focus-within .yh-delete{opacity:1;pointer-events:auto}
 .yh-clip-actions>.yh-delete:hover{color:#fca5a5;background:#f871711f}
+.yh-clip-more{flex:0 0 auto;text-align:center;padding:4px 0 8px}
+.yh-clip-more button{min-height:28px;border-radius:7px;padding:4px 8px;font-size:10px;color:var(--yh-muted);background:#ffffff08}
 .yh-clips-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;color:var(--yh-faint);padding:0 12px 14px}
 .yh-clips-empty strong{font-size:11.5px;font-weight:500;color:rgba(255,255,255,.62)}
 .yh-clips-empty span{font-size:10.5px;line-height:14px}

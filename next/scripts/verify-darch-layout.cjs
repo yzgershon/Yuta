@@ -91,8 +91,12 @@ function installProbe(){
     overlapHeader:overlap(g.host,rect(head)),overlapBar:overlap(g.host,bar&&rect(bar)),barUnderContent:overlap(rect(content),bar&&rect(bar)),covered,coveredBar,tested,
     retained:document.querySelector('.darch-host iframe')?.__mark==='retained'};
   },name);
+  const referenceDensity=await darch().evaluate(()=>devicePixelRatio);
   const check=async(name,extra={})=>{
    const m=await inspect(name);m.draft=await draftText();m.sameDocument=(await docId())===firstDoc;Object.assign(m,extra);report.cases.push(m);
+   m.documentDensity=await darch().evaluate(()=>devicePixelRatio);
+   expect(Math.abs(m.documentDensity-referenceDensity*m.scale)<.02,'raster',`${name}: iframe density tracks displayed scale`);
+   expect(await page.locator('.island').evaluate(el=>getComputedStyle(el).filter==='none'),'raster',`${name}: the glow does not filter the embedded document`);
    expect(m.visible&&m.ariaHidden==='false','host',`${name}: host visible`);
    expect(m.delta<=TOLERANCE,'host',`${name}: host matches panel body (delta ${m.delta}px)`);
    for(const k of ['left','top','width','height'])expect(Math.abs(m.local[k]-m.formula[k])<=TOLERANCE,'host',`${name}: ${k} ${m.local[k]} vs shell formula ${m.formula[k]}`);
@@ -139,6 +143,7 @@ function installProbe(){
   await track('top-to-left',{position:'left'});await track('left-to-left-bar',{shape:'bar'});await track('left-bar-to-right-bar',{position:'right'});
   await track('right-bar-wider',{barThickness:170});await track('right-bar-to-top-bar',{position:'top',barThickness:base.barThickness});
   await track('top-bar-thicker',{barThickness:100});await track('top-bar-shorter',{barLength:35});await track('top-bar-to-notch',{shape:'notch',barThickness:base.barThickness,barLength:base.barLength});
+  await track('laptop-glass',{scale:.9,material:'glass',edgeGlow:'subtle'});
   await track('scale-down',{scale:.75});await track('scale-up',{scale:1.25});await track('scale-reset',{scale:1});
   await track('full-header',{hiddenTabs:[]});await track('default-tabs',{hiddenTabs:base.hiddenTabs});
   for(const [label,layout] of [['top',{}],['left',{position:'left'}],['right-bar',{position:'right',shape:'bar'}]]){

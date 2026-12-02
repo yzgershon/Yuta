@@ -12,7 +12,7 @@ import './yuta-home.css';
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
 export type YutaHomeProps={state:AppState;run:Run;select:(tab:Tab)=>void};
 
-const CLIP_LIMIT=40;
+const CLIP_PAGE_SIZE=40;
 const CHEW_MS=1320,HAPPY_MS=1700;
 
 export function YutaHome({state,run,select}:YutaHomeProps){
@@ -115,16 +115,19 @@ function PinnedApps({apps,run}:{apps:AppState['quickApps'];run:Run}){
 
 /* ---------- clipboard ---------- */
 // The row itself pastes into the composer that was focused before the island opened (clipboard.paste copies the
-// item, collapses, refocuses that window and sends Ctrl+V). The hover/focus chip repeats Paste next to Delete.
+// item, collapses, refocuses that window and sends Ctrl+V). Pin is always visible;
+// Delete appears on hover/focus. Render older history in batches while scrolling.
 function InlineClipboard({state,run}:{state:AppState;run:Run}){
-  const items=state.clipboard.slice(0,CLIP_LIMIT);
+  const [visibleCount,setVisibleCount]=useState(CLIP_PAGE_SIZE);
+  const items=state.clipboard.slice(0,visibleCount);
   const [pasted,setPasted]=useState('');const timer=useRef<ReturnType<typeof setTimeout>>();
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   const paste=useCallback((item:ClipboardItem)=>{void run('clipboard.paste',{id:item.id}).then(()=>{setPasted(item.id);clearTimeout(timer.current);timer.current=setTimeout(()=>setPasted(''),1300);});},[run]);
   return <section className="yh-clips card" aria-labelledby="yh-clips-title">
-    <header><h2 id="yh-clips-title">Clipboard</h2>{state.clipboard.length>0&&<small>{state.clipboard.length}</small>}</header>
-    {items.length?<ul className="yh-clip-list scroll" aria-label="Recent clipboard items">
+    <header title="Copies stay for 7 days. Pinned items stay until you unpin them."><h2 id="yh-clips-title">Clipboard</h2>{state.clipboard.length>0&&<small>{state.clipboard.length}</small>}<span className="yh-clip-retention">7 days</span></header>
+    {items.length?<ul className="yh-clip-list scroll" aria-label="Recent clipboard items" onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<80)setVisibleCount(count=>Math.min(state.clipboard.length,count+CLIP_PAGE_SIZE));}}>
       {items.map(item=><ClipRow key={item.id} item={item} pasted={pasted===item.id} paste={paste} run={run}/>)}
+      {items.length<state.clipboard.length&&<li className="yh-clip-more"><button type="button" onClick={()=>setVisibleCount(count=>count+CLIP_PAGE_SIZE)}>Show older copies</button></li>}
     </ul>:<div className="yh-clips-empty"><I name="clipboard" size={18}/><strong>Copy something</strong><span>{state.settings.clipboardCapture===false?'Clipboard capture is paused.':'It appears here, ready to paste.'}</span></div>}
   </section>;
 }
@@ -133,7 +136,7 @@ function ClipRow({item,pasted,paste,run}:{item:ClipboardItem;pasted:boolean;past
   const short=item.kind==='image'?'image':item.kind==='color'?item.text.toUpperCase():text.length>40?`${text.slice(0,40)}…`:text||'empty text';
   const kind=item.kind==='image'?`Image${item.width&&item.height?` · ${item.width}×${item.height}`:''}`:item.kind==='link'?linkHost(item.text):item.kind==='color'?'Color':'Text';
   const pasteLabel=`Paste ${item.kind==='image'?'image':item.kind==='text'?short:`${item.kind} ${short}`} into the previous app`;
-  return <li className={`yh-clip kind-${item.kind} ${pasted?'is-pasted':''}`}>
+  return <li data-clip={item.id} className={`yh-clip kind-${item.kind} ${item.pinned?'is-pinned':''} ${pasted?'is-pasted':''}`}>
     <button type="button" className="yh-clip-main" onClick={()=>paste(item)} aria-label={pasteLabel} title="Paste into the previous app">
       {item.kind==='image'?<span className="yh-thumb">{item.preview?<img src={item.preview} alt=""/>:<I name="image" size={15}/>}</span>
         :item.kind==='color'?<span className="yh-thumb yh-swatch" style={{background:item.text}}/>
@@ -144,8 +147,8 @@ function ClipRow({item,pasted,paste,run}:{item:ClipboardItem;pasted:boolean;past
       </span>
     </button>
     <div className="yh-clip-actions">
-      <IconButton name="clipboard" label={pasteLabel} onClick={()=>paste(item)}/>
       <IconButton name="delete" label={`Delete ${short} from clipboard history`} className="yh-delete" onClick={()=>void run('clipboard.remove',{id:item.id})}/>
+      <button type="button" className={`icon-button yh-clip-pin ${item.pinned?'active':''}`} aria-label={`${item.pinned?'Unpin':'Pin'} ${short}`} aria-pressed={item.pinned} title={item.pinned?'Unpin — expires 7 days after copying':'Pin — keep until unpinned'} onClick={()=>void run('clipboard.pin',{id:item.id})}><I name="pin" size={14}/></button>
     </div>
   </li>;
 }

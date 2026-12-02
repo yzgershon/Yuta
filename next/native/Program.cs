@@ -32,6 +32,8 @@ internal static class Program
     {
         if(startupArgs.Contains("--audio-self-test")) { SpectrumMeter.Verify(); return; }
         if(startupArgs.Contains("--migration-self-test")) { LegacyProfile.Verify();return; }
+        if(startupArgs.Contains("--notification-policy-self-test")) { NotificationPolicy.Verify();return; }
+        if(startupArgs.Contains("--notification-policy-read")) { Emit(NotificationPolicy.Read());return; }
         Console.InputEncoding=System.Text.Encoding.UTF8;
         Console.OutputEncoding=new System.Text.UTF8Encoding(false);
         try { MediaManager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); }

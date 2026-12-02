@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.15**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.16**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/Yuta-0.5.0-preview.15-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/Yuta-0.5.0-preview.15-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.15) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.15/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/Yuta-0.5.0-preview.16-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/Yuta-0.5.0-preview.16-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.16) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -55,6 +55,20 @@ space below the strip stays available to the app underneath.
 Flow uses the existing GatedVoice engine and profile. Its **Ctrl + Space** shortcut
 is separate from opening Yuta. Microphone capture starts only from an explicit
 dictation action or a started voice-follow teleprompter session.
+
+## Clipboard and notification previews
+
+Clipboard history keeps the previous seven days, with pinned items retained until
+you unpin or remove them. Home scrolls through the full history and shows image
+thumbnails. Press **Alt + Shift + V** to open the clipboard directly; change or
+disable that shortcut in **Settings > General > Shortcuts**. The main Yuta shortcut
+and Flow shortcut stay separate.
+
+Brief notification previews require an installed Windows package identity and
+notification access. Yuta respects Windows Do Not Disturb and presentation state.
+When the menu is open, eligible previews wait until it closes; suppressed items
+are not replayed later. Settings explains when Windows is preventing previews.
+The portable ZIP cannot grant notification-listener access.
 
 ## Power and compact status
 
@@ -269,3 +283,21 @@ work requires an authorized Darch account.
 
 All rights reserved for Yuta source and assets, except the separately licensed
 components listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Standalone Motion studio
+
+The studio is a separate interactive design-review surface, not a new app tab.
+From the `next` directory after `npm ci`, build it with:
+
+```sh
+node studio/build.mjs
+python -m http.server 5195 --bind 127.0.0.1 --directory artifacts/motion-studio
+```
+
+Open `http://127.0.0.1:5195/` to try 26 simulated scenes across audio, messages,
+connections, voice, system feedback and activity. Stop the local server with
+Ctrl + C. To run its browser checks, use `node studio/verify.mjs` (Microsoft Edge
+is required). The studio uses generated fixture content and the app's renderers;
+it does not capture your notifications, microphone or other personal content.
+**USB accessory** and **app-specific incoming call** signals are labeled concepts,
+not claims that those integrations are implemented in the installed app.
