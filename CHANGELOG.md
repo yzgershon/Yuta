@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-preview.12 - 2026-12-02
+
+- Recover a paired phone's changed Wireless debugging port with directed discovery when multicast is unavailable.
+- Use Windows' record of the previously connected phone on physical network adapters to recover a changed local address. Recheck Android identity before streaming, with manual entry when a match is unavailable or ambiguous.
+
 ## 0.5.0-preview.11 - 2026-12-02
 
 - Add a phone shortcut in the header for reconnecting a previously paired Android phone.

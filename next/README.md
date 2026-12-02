@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.11**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.12**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/Yuta-0.5.0-preview.11-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/Yuta-0.5.0-preview.11-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.11) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/Yuta-0.5.0-preview.12-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/Yuta-0.5.0-preview.12-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.12) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -119,11 +119,16 @@ identity for later reconnects; when discovery is available, no address typing
 is needed.
 
 On the same local network, mDNS discovery can find the phone's current connection
-address and port, including after Android changes the port. If discovery is
-blocked by a guest network, device isolation or multicast filtering, use the
-manual connection form with the **IP address & port** on the phone's main
+address and port, including after Android changes the port. If the network blocks
+multicast announcements, Yuta can ask the remembered phone directly for its
+current connection port. When its local address changes, Windows' record of the
+previously connected phone can help locate it on the current local network.
+Yuta checks Android's paired-device identity again before starting the screen.
+
+If the phone cannot be identified unambiguously or the network isolates devices,
+use the manual connection form with the **IP address & port** on the phone's main
 **Wireless debugging** screen. A working saved address is still usable without
-LAN discovery; first-time pairing is not bypassed.
+discovery; first-time pairing is not bypassed.
 
 Pairing authorizes this PC; connecting opens the current session. If the code
 expires, open a new pairing dialog. If connection fails after pairing, use the

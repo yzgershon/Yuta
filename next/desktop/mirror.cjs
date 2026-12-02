@@ -6,6 +6,8 @@ const { execFile, spawn } = require('node:child_process');
 const { MirrorNative } = require('./mirror-native.cjs');
 const { wirelessAddress, isWirelessAddress, wirelessCommand, wirelessFailure, wirelessErrorMessage } = require('./mirror-wireless.cjs');
 const { discoverWireless, validIdentity, sameIdentity, matchesService, uniqueCandidates, readKnownHosts, serviceAlias, serviceGuid } = require('./mirror-discovery.cjs');
+const { knownPhoneDiscovery } = require('./mirror-unicast.cjs');
+const { NeighborHints } = require('./mirror-neighbor.cjs');
 
 // Never choose an implicit default device. Wi-Fi devices must have an explicit
 // numeric local endpoint, and wireless connection actions are always user-led.
@@ -61,9 +63,9 @@ function safeError(error) {
 }
 
 class AndroidMirror {
-  constructor({ tools, onUpdate = () => {}, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, restoredIdentity, discovery = discoverWireless, knownHosts = readKnownHosts, launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
+  constructor({ tools, onUpdate = () => {}, native, run = command, wirelessRun = wirelessCommand, restoredEndpoint, restoredIdentity, discovery = discoverWireless, knownDiscovery = knownPhoneDiscovery, knownHosts = readKnownHosts, neighbors = new NeighborHints(), launch = spawn, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), now = () => Date.now(), startupTimeout = 15000, pollInterval = 60 } = {}) {
     if (!tools?.inspect) throw new Error('Android mirror tools are required');
-    Object.assign(this, { tools, onUpdate, native, run, wirelessRun, discovery, knownHosts, launch, wait, now, startupTimeout, pollInterval });
+    Object.assign(this, { tools, onUpdate, native, run, wirelessRun, discovery, knownDiscovery, knownHosts, neighbors, launch, wait, now, startupTimeout, pollInterval });
     this.state = { phase: 'idle', devices: [], activeDevice: null, error: '', video: null, wireless: { phase: 'idle', address: null, error: '' } };
     this.wirelessOperation = null; this.wirelessGeneration = 0;
     this.allowedWireless = new Set(); if (isWirelessAddress(restoredEndpoint)) this.allowedWireless.add(restoredEndpoint);
@@ -73,7 +75,7 @@ class AndroidMirror {
     this.generation = 0; this.scanGeneration = 0; this.disposed = false; this.session = null; this.host = null; this.requestedHost = null; this.listeners = [];
     this.rect = { x: 0, y: 0, width: 0, height: 0, visible: false }; this.timer = null;
   }
-  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })), video: this.state.video ? { ...this.state.video } : null, wireless: { ...this.state.wireless, identity: this.identity ? { ...this.identity } : null, choices: (this.state.wireless.choices || []).map(row => ({ ...row })) } }; }
+  snapshot() { return { ...this.state, devices: this.state.devices.map(d => ({ ...d })), video: this.state.video ? { ...this.state.video } : null, wireless: { ...this.state.wireless, identity: validIdentity(this.identity), choices: (this.state.wireless.choices || []).map(row => ({ ...row })) } }; }
   emit(patch) {
     Object.assign(this.state, patch);
     // The video size belongs to the running session only.
@@ -126,6 +128,11 @@ class AndroidMirror {
     if (signal?.aborted) return null;
     return validIdentity({ guid: values[0].status === 'fulfilled' ? String(values[0].value).trim() : '', serial: values[1].status === 'fulfilled' ? String(values[1].value).trim() : '', name });
   }
+  async withNeighbor(identity, address, previous) {
+    let learned; try { learned = await this.neighbors.learn(address); } catch {}
+    const retained = sameIdentity(previous, identity) ? validIdentity(previous)?.neighbor : null;
+    return validIdentity({ ...identity, neighbor: learned || retained });
+  }
   async resolveWireless({ address } = {}) {
     this.alive();
     if (this.wirelessOperation) throw new Error('Wait for the current wireless connection to finish, or cancel it first.');
@@ -152,14 +159,32 @@ class AndroidMirror {
             const current = await this.readIdentity(tool, active.adbSerial || active.id, operation.signal, active.name); if (canceled()) return this.snapshot();
             if (current && expected && !sameIdentity(expected, current)) { this.allowedWireless.delete(active.id); throw new Error('The saved address now belongs to a different phone. Find or select your phone again.'); }
             if (current) {
-              this.identity = !current.guid && expected?.guid && sameIdentity(expected, current) ? { ...current, guid: expected.guid } : current; this.wirelessChoices = [];
+              const next = await this.withNeighbor(!current.guid && expected?.guid && sameIdentity(expected, current) ? { ...current, guid: expected.guid } : current, active.id, expected); if (canceled()) return this.snapshot();
+              this.identity = next; this.wirelessChoices = [];
               return this.emit({ devices: connected, wireless: { phase: 'connected', address: active.id, error: '' } });
             }
           }
         }
         let rows = [], discoveryFailed = false;
+        // A known handset can answer a direct QU request even when this Wi-Fi
+        // blocks multicast. This is the same verified IP, UDP5353 only; it is
+        // not an address/port scan, and the new port still needs ADB identity.
+        if (expected && this.lastWirelessAddress) {
+          try { rows = uniqueCandidates(await this.knownDiscovery({ address: this.lastWirelessAddress, identity: expected, signal: operation.signal })); } catch { if (canceled()) return this.snapshot(); }
+          if (canceled()) return this.snapshot();
+          if (!rows.some(row => matchesService(expected, row.service)) && expected.neighbor) {
+            let recovered; try { recovered = await this.neighbors.recover(expected.neighbor, this.lastWirelessAddress); } catch {}
+            if (canceled()) return this.snapshot();
+            if (recovered) {
+              try { rows = uniqueCandidates(await this.knownDiscovery({ address: recovered.address, interfaceAddress: recovered.interfaceAddress, identity: expected, signal: operation.signal })); } catch { if (canceled()) return this.snapshot(); }
+              if (canceled()) return this.snapshot();
+            }
+          }
+        }
         const known = new Set(await this.knownHosts({ env: toolEnvironment(tool) })); if (canceled()) return this.snapshot();
-        try { rows = uniqueCandidates(await this.discovery({ tool, run: this.run, env: toolEnvironment(tool), signal: operation.signal, preferredServices: expected?.guid ? [expected.guid] : [...known] })); } catch { if (canceled()) return this.snapshot(); discoveryFailed = true; }
+        if (!rows.some(row => matchesService(expected, row.service))) {
+          try { rows = uniqueCandidates(await this.discovery({ tool, run: this.run, env: toolEnvironment(tool), signal: operation.signal, preferredServices: expected?.guid ? [expected.guid] : [...known] })); } catch { if (canceled()) return this.snapshot(); discoveryFailed = true; }
+        }
         if (canceled()) return this.snapshot();
         const advertised = rows;
         if (!expected && rows.length) {
@@ -265,16 +290,18 @@ class AndroidMirror {
           this.allowedWireless.delete(address);
           throw Object.assign(new Error('The connected phone identity did not match the selected paired phone. Choose it again or reconnect manually.'), { identityMismatch: true });
         }
-        this.allowedWireless.add(address); this.lastWirelessAddress = address;
-        if (selected.adbSerial) this.transportAliases.set(selected.adbSerial, address);
+        let nextIdentity = null;
         // Retail phones may hide adbd's GUID property from the shell. After
         // TLS authorization and an exact Android serial-prefix match, retain
         // the matched advertised GUID for precise future discovery preference.
         if (identity) {
           const verifiedGuid = context?.service && matchesService(identity, context.service) ? context.service : context?.expected?.guid && sameIdentity(context.expected, identity) ? context.expected.guid : '';
-          this.identity = !identity.guid && verifiedGuid ? { ...identity, guid: verifiedGuid } : identity;
+          nextIdentity = await this.withNeighbor(!identity.guid && verifiedGuid ? { ...identity, guid: verifiedGuid } : identity, address, context?.expected || this.identity);
         }
-        else if (!context) this.identity = null;
+        if (canceled()) return this.snapshot();
+        this.allowedWireless.add(address); this.lastWirelessAddress = address;
+        if (selected.adbSerial) this.transportAliases.set(selected.adbSerial, address);
+        this.identity = nextIdentity;
         this.wirelessChoices = [];
       }
       if (action === 'disconnect') { this.allowedWireless.delete(address); for (const [alias, endpoint] of this.transportAliases) if (endpoint === address) this.transportAliases.delete(alias); }

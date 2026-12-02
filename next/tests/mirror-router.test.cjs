@@ -86,6 +86,17 @@ test('the same endpoint can acquire an identity on upgrade without exposing the 
   assert.ok(published.every(state=>!JSON.stringify(state).includes('unit123')));
 });
 
+test('private neighbor changes are saved without exposing MAC or interface details to renderer subscribers', () => {
+  const saved = [], identity = { guid: 'adb-unit123-one', serial: 'unit123', name: 'Test phone' };
+  const neighbor = { mac: '02:11:22:33:44:55', interfaceGuid: '1234567890abcdef1234567890abcdef', learnedAt: Date.now() };
+  const f = fixture({ restoredEndpoint: discovered, restoredIdentity: identity, rememberEndpoint: (...values) => saved.push(values) });
+  const publish = value => f.router.update({ ...f.router.state, wireless: { phase: 'connected', address: discovered, identity: value } });
+  publish({ ...identity, neighbor }); publish({ ...identity, neighbor });
+  const renewed = { ...identity, neighbor: { ...neighbor, learnedAt: neighbor.learnedAt + 1 } }; publish(renewed);
+  assert.deepEqual(saved, [[discovered, { ...identity, neighbor }], [discovered, renewed]]);
+  for (const state of f.published) { assert.ok(!JSON.stringify(state).includes(neighbor.mac)); assert.ok(!JSON.stringify(state).includes(neighbor.interfaceGuid)); assert.equal(state.wireless?.identity, undefined); }
+});
+
 test('a capture-protected host never starts a native phone screen', async () => {
   const f = fixture();
   f.protect('Capture protection is active.');
