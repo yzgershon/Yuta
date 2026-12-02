@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.10**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.11**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/Yuta-0.5.0-preview.10-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/Yuta-0.5.0-preview.10-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.10) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.10/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/Yuta-0.5.0-preview.11-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/Yuta-0.5.0-preview.11-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.11) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.11/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -27,8 +27,9 @@ an installed package identity; the portable ZIP cannot provide that access.
 - **Media** combines Windows playback controls, artwork colors, lyrics and live
   audio visualization. There is no separate lyrics tab.
 
-Tabs use icons throughout the header. The wrench opens Tools; the widget button
-opens a separate widget for the current function. Pinned apps remain on Home,
+Tabs use icons throughout the header. The phone shortcut reconnects your paired
+Android phone. The wrench opens Tools; the widget button opens a separate widget
+for the current function. Pinned apps remain on Home,
 so there is no separate Quick launch rocket. Your existing tabs and preferences
 are preserved; battery text follows the existing visibility setting.
 
@@ -75,7 +76,8 @@ minutes. Hidden visualizers stop capturing audio, and silent waveforms stop draw
 
 ## Android phone mirror
 
-Open **Tools > Phone mirror**. **Set up phone tools** downloads the official
+Click the **Phone** icon in the header, or open **Tools > Phone mirror**.
+**Set up phone tools** downloads the official
 [scrcpy 5.0.1 Windows kit](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
 for your processor into Yuta's private profile, verifies the archive and every
 file against pinned SHA-256 checksums, and preserves the publisher's license.
@@ -94,8 +96,8 @@ timestamps remain unchanged; every new mirror session fully checks the files.
 ### Same Wi-Fi
 
 Android 11 and later support Wireless debugging without a USB cable. Connect the
-phone and PC to the same Wi-Fi network, then use the wireless connection flow in
-**Tools > Phone mirror**. The Galaxy S24 uses **Settings > Developer options >
+phone and PC to the same Wi-Fi network, then open **Phone** from the header and
+use the wireless setup flow. The Galaxy S24 uses **Settings > Developer options >
 Wireless debugging**. Enable that setting and accept any network confirmation on
 the phone yourself. [Android wireless-debugging guide](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi-android-11+).
 
@@ -103,6 +105,25 @@ the phone yourself. [Android wireless-debugging guide](https://developer.android
 2. In Yuta's pairing form, enter the **IP address and pairing port** and the **six-digit pairing code** shown in that dialog, then pair.
 3. Return to the phone's main **Wireless debugging** screen. Copy its **IP address & port** into Yuta's connection form, then connect. This is the connection port, which is usually different from the pairing port.
 4. Select the connected phone to begin mirroring. The same detach, mouse and keyboard controls work over Wi-Fi.
+
+### Reconnect with one click
+
+Pair the phone with this PC once. For later sessions, leave **Wireless debugging**
+enabled and click the header's **Phone** icon. Yuta reconnects the remembered phone
+and opens its screen when it is reachable. The phone remains responsible for any
+new authorization prompt.
+
+If you are upgrading from an older preview that saved only the phone's address,
+choose your phone from the discovered list once. This remembers its device
+identity for later reconnects; when discovery is available, no address typing
+is needed.
+
+On the same local network, mDNS discovery can find the phone's current connection
+address and port, including after Android changes the port. If discovery is
+blocked by a guest network, device isolation or multicast filtering, use the
+manual connection form with the **IP address & port** on the phone's main
+**Wireless debugging** screen. A working saved address is still usable without
+LAN discovery; first-time pairing is not bypassed.
 
 Pairing authorizes this PC; connecting opens the current session. If the code
 expires, open a new pairing dialog. If connection fails after pairing, use the
@@ -136,8 +157,9 @@ Yuta does not install drivers. If the phone is offline, reconnect it and refresh
 If it is waiting for approval, check the phone's debugging prompt.
 
 The provisioning and window-hosting checks use official executables and isolated
-native windows. Device interaction has not yet been verified on a physical phone;
-manufacturer restrictions, protected video and device permissions may differ.
+native windows. A Galaxy S24 wireless session has been checked for portrait fit,
+detach, return and Stop. That coverage does not establish compatibility with every
+phone; manufacturer restrictions, protected video and device permissions may differ.
 The existing paired file-transfer tool remains a separate feature.
 
 ## GatedSpace

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.11 - 2026-12-02
+
+- Add a phone shortcut in the header for reconnecting a previously paired Android phone.
+- Discover the current Wireless debugging connection port on the same local network, with manual address entry available when discovery is blocked.
+- Keep first-time pairing and phone approval explicit, and preserve USB mirroring and the detachable phone window.
+
 ## 0.5.0-preview.10 - 2026-12-01
 
 - Use icon tabs across the header, with Tools and a widget action for the current function. Home pins replace the separate Quick launch shortcut.
