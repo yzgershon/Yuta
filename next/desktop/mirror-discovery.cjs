@@ -3,6 +3,7 @@
 // Android's TLS debugging advertisement is a hint, never authorization. The
 // caller must complete ADB's paired TLS handshake and read Android identity.
 const { wirelessAddress } = require('./mirror-wireless.cjs');
+const { normalizeNeighbor } = require('./mirror-neighbor.cjs');
 const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
 const SERVICE = '_adb-tls-connect._tcp';
 function serviceGuid(value) {
@@ -16,7 +17,8 @@ function validIdentity(value) {
   const guid = serviceGuid(value.guid), serial = typeof value.serial === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value.serial) && !/^(unknown|unidentified|null)$/i.test(value.serial) ? value.serial : '';
   if (!guid && !serial) return null;
   const name = typeof value.name === 'string' ? value.name.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 100) : 'Android phone';
-  return { guid: guid || '', serial, name: name || 'Android phone' };
+  const neighbor = normalizeNeighbor(value.neighbor);
+  return { guid: guid || '', serial, name: name || 'Android phone', ...(neighbor ? { neighbor } : {}) };
 }
 function sameIdentity(expected, actual) {
   const a = validIdentity(expected), b = validIdentity(actual);

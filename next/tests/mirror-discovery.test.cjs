@@ -11,7 +11,7 @@ const otherCandidate = { address: '192.168.1.21:41234', service: other.guid, nam
 function fixture(options = {}) {
   const calls = [], updates = [], online = new Set(options.online || [address, otherCandidate.address]);
   const mirror = new AndroidMirror({ tools: { inspect: async () => kit }, wait: async () => {},
-    discovery: async () => [candidate], knownHosts: async () => [identity.guid],
+    discovery: async () => [candidate], knownDiscovery: async () => [], knownHosts: async () => [identity.guid], neighbors: { learn: async () => null, recover: async () => null },
     run: async (_file, args) => {
       calls.push(args);
       if (args[0] === 'devices') return [...online].map(id => `${id} device model:Test_Phone`).join('\n') + '\nUSB1 device model:USB_Test\n';
@@ -251,4 +251,74 @@ test('forty unanswered resolves cancel without any final native callback and nev
 test('stale cached endpoint fallback has a five-second connection deadline', async () => {
   let timeout; const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: identity, discovery: async () => [], wirelessRun: async (_file, _args, options) => { timeout = options.timeout; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); } });
   const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'error'); assert.equal(timeout, 5000); await f.mirror.dispose();
+});
+
+test('a verified direct QU result skips unavailable multicast and still verifies Android identity', async () => {
+  const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: identity, knownDiscovery: async options => { assert.equal(options.address, oldAddress); assert.deepEqual(options.identity, identity); return [candidate]; }, discovery: () => assert.fail('Known phone already resolved') });
+  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'connected'); assert.equal(result.wireless.address, address); assert.deepEqual(result.wireless.identity, identity); await f.mirror.dispose();
+});
+
+test('cancel during known-phone QU cannot dial its late result', async () => {
+  let finish; const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: identity, knownDiscovery: () => new Promise(resolve => { finish = resolve; }) });
+  const task = f.mirror.resolveWireless(); await new Promise(done => setImmediate(done)); f.mirror.cancelWireless(); finish([candidate]);
+  const result = await task; assert.equal(result.wireless.phase, 'idle'); assert.ok(!f.calls.some(args => args[0] === 'connect')); assert.equal(f.mirror.allowedWireless.has(address), false); await f.mirror.dispose();
+});
+
+const neighbor = { mac: '02:11:22:33:44:55', interfaceGuid: '1234567890abcdef1234567890abcdef', learnedAt: Date.now() };
+
+test('a stale tailnet endpoint recovers only its cached physical Wi-Fi peer, then authenticates it', async () => {
+  const stale = '100.78.23.99:37125', changed = '192.168.1.26:39271', hintAddress = '192.168.1.26:1', queries = [], nextHint = { ...neighbor, learnedAt: neighbor.learnedAt + 1 };
+  const saved = { ...identity, neighbor };
+  const f = fixture({ online: [changed], restoredEndpoint: stale, restoredIdentity: saved,
+    neighbors: { recover: async (value, previous) => { assert.deepEqual(value, neighbor); assert.equal(previous, stale); return { address: hintAddress, interfaceAddress: '192.168.1.100' }; }, learn: async endpoint => { assert.equal(endpoint, changed); return nextHint; } },
+    knownDiscovery: async ({ address: endpoint, interfaceAddress }) => { queries.push(endpoint); if (endpoint !== hintAddress) return []; assert.equal(interfaceAddress, '192.168.1.100'); return [{ ...candidate, address: changed }]; },
+    discovery: () => assert.fail('Recovered phone needs no multicast') });
+  const result = await f.mirror.resolveWireless();
+  assert.deepEqual(queries, [stale, hintAddress]); assert.equal(result.wireless.phase, 'connected'); assert.equal(result.wireless.address, changed);
+  assert.deepEqual(result.wireless.identity, { ...identity, neighbor: nextHint });
+  assert.deepEqual(f.calls.filter(args => args[0] === 'connect'), [['connect', changed]]);
+  assert.ok(f.calls.some(args => args[1] === changed && args.at(-1) === 'ro.serialno'));
+  result.wireless.identity.neighbor.mac = '02:ff:ff:ff:ff:ff'; assert.equal(f.mirror.snapshot().wireless.identity.neighbor.mac, neighbor.mac);
+  await f.mirror.dispose();
+});
+
+test('cache hints do not bypass Android identity even if a host advertises the expected service', async () => {
+  const changed = '192.168.1.26:39271';
+  const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: { ...identity, neighbor },
+    neighbors: { recover: async () => ({ address: '192.168.1.26:1', interfaceAddress: '192.168.1.100' }), learn: () => assert.fail('Unverified phone must not teach a hint') },
+    knownDiscovery: async ({ address: endpoint }) => endpoint.endsWith(':1') ? [{ ...candidate, address: changed }] : [],
+    run: async (_file, args) => args[0] === 'devices' ? `${changed} device model:Other_Phone\n` : args.at(-1) === 'ro.serialno' ? other.serial : other.guid });
+  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'error'); assert.match(result.wireless.error, /identity did not match/);
+  assert.equal(f.mirror.allowedWireless.has(changed), false); assert.deepEqual(f.mirror.identity, { ...identity, neighbor }); await f.mirror.dispose();
+});
+
+test('cancel while reading the cache prevents a late hint from starting another phone query', async () => {
+  let finish; const queries = [];
+  const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: { ...identity, neighbor },
+    neighbors: { learn: async () => null, recover: () => new Promise(done => { finish = done; }) },
+    knownDiscovery: async ({ address: endpoint }) => { queries.push(endpoint); return []; } });
+  const task = f.mirror.resolveWireless(); await new Promise(done => setImmediate(done)); assert.equal(typeof finish, 'function');
+  f.mirror.cancelWireless(); finish({ address: '192.168.1.26:1', interfaceAddress: '192.168.1.100' }); const result = await task;
+  assert.equal(result.wireless.phase, 'idle'); assert.deepEqual(queries, [oldAddress]); assert.ok(!f.calls.some(args => args[0] === 'connect')); await f.mirror.dispose();
+});
+
+test('cancel during post-authentication hint learning cannot admit a new endpoint or replace saved metadata', async () => {
+  let finish; const saved = { ...identity, neighbor };
+  const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: saved, neighbors: { recover: async () => null, learn: () => new Promise(done => { finish = done; }) } });
+  const task = f.mirror.resolveWireless(); await new Promise(done => setImmediate(done)); assert.equal(typeof finish, 'function');
+  f.mirror.cancelWireless(); finish({ ...neighbor, mac: '02:aa:bb:cc:dd:ee' }); const result = await task;
+  assert.equal(result.wireless.phase, 'idle'); assert.equal(f.mirror.allowedWireless.has(address), false); assert.equal(f.mirror.lastWirelessAddress, oldAddress); assert.deepEqual(f.mirror.identity, saved); await f.mirror.dispose();
+});
+
+test('hint metadata is retained only for the same authenticated phone and replaced for a new explicit selection', async () => {
+  const f = fixture({ restoredIdentity: { ...identity, neighbor } });
+  assert.deepEqual((await f.mirror.connectWireless({ address })).wireless.identity.neighbor, neighbor);
+  f.mirror.run = async (_file, args) => args[0] === 'devices' ? `${otherCandidate.address} device model:Other_Phone\n` : args.at(-1) === 'ro.serialno' ? other.serial : other.guid;
+  const result = await f.mirror.connectWireless({ address: otherCandidate.address }); assert.equal(result.wireless.phase, 'connected'); assert.deepEqual(result.wireless.identity, other);
+  await f.mirror.dispose();
+});
+
+test('saved identity normalizes private cache hints without accepting arbitrary nested metadata', () => {
+  assert.deepEqual(normalizeIdentity({ ...identity, neighbor: { ...neighbor, address: 'do-not-store', token: 'do-not-store' } }), { ...identity, neighbor });
+  assert.deepEqual(normalizeIdentity({ ...identity, neighbor: { ...neighbor, learnedAt: 1 } }), identity);
 });

@@ -36,7 +36,8 @@ class MirrorRouter {
     if (this.disposed) return;
     const connection = state.wireless;
     const identityChanged = connection && Object.hasOwn(connection,'identity') &&
-      ['guid','serial','name'].some(key => connection.identity?.[key] !== this.lastIdentity?.[key]);
+      (['guid','serial','name'].some(key => connection.identity?.[key] !== this.lastIdentity?.[key]) ||
+        ['mac','interfaceGuid','learnedAt'].some(key => connection.identity?.neighbor?.[key] !== this.lastIdentity?.neighbor?.[key]));
     if (connection?.phase === 'connected' && isWirelessAddress(connection.address) &&
         (connection.address !== this.lastWirelessAddress || identityChanged)) {
       this.lastWirelessAddress = connection.address;
