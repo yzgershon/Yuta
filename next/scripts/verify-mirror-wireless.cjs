@@ -190,8 +190,21 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
     {
       const {page, context} = await open();
       check((await calls(page, 'mirror.pair')).length === 0 && (await calls(page, 'mirror.connect')).length === 0, 'Opening Phone does not pair or connect automatically');
-      check((await page.locator('.mirror-heading').innerText()).includes('USB or set up Wi-Fi'), 'Empty state offers both USB and Wi-Fi');
+      check(await page.getByRole('button', {name: 'Set up Wi-Fi', exact: true}).isVisible()
+        && await page.locator('.mirror-usb-help summary').isVisible(), 'Empty state offers both USB and Wi-Fi');
+      await page.locator('.mirror-usb-help summary').click();
+      check((await page.locator('.mirror-usb-help p').innerText()).includes('USB debugging')
+        && await page.locator('.mirror-usb-help p').isVisible(), 'USB guidance expands in the compact empty state');
+      await page.locator('.mirror-usb-help summary').click();
       await enterWifi(page);
+      // The compact empty panel grows into the pairing form. Wait for the actual unscrolled submit point to become
+      // hit-testable through the animated island clip; do not let a locator scroll it into view for this assertion.
+      await page.waitForFunction(() => {
+        const button = document.querySelector('.mirror-wireless-form button[type="submit"]');
+        if (!button) return false;
+        const r = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }, null, {timeout: 5000});
       const initialPair = await page.getByRole('button', {name: 'Pair phone', exact: true}).evaluate(element => {
         const r = element.getBoundingClientRect(), stage = element.closest('.mirror-stage').getBoundingClientRect();
         return {top: r.top, bottom: r.bottom, stageTop: stage.top, stageBottom: stage.bottom, hit: element.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))};
@@ -314,7 +327,8 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
     {
       const {page, context} = await open({mirror: {phase: 'missing'}});
       check((await calls(page, 'mirror.install')).length === 0, 'First-time setup never downloads tools automatically');
-      check((await page.locator('.mirror-stage').innerText()).includes('Choose USB or Wi-Fi'), 'Missing tools instructions cover both transports');
+      check((await page.locator('.mirror-catalogue-body').innerText()).includes('scrcpy and the Android platform tools')
+        && await page.getByRole('button', {name: 'Set up phone tools', exact: true}).isVisible(), 'Missing tools explains the shared dependency and offers explicit setup');
       await page.getByRole('button', {name: 'Set up phone tools', exact: true}).click();
       check((await calls(page, 'mirror.install')).length === 1, 'Tools setup remains explicit');
       await context.close();

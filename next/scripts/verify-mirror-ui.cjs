@@ -54,7 +54,7 @@ const fixtures={
  const shot=async(page,name)=>{await page.waitForTimeout(350);await page.screenshot({path:path.join(out,name+'.png')});shots.push(name);};
  const setMirror=async(page,mirror)=>{await page.evaluate(m=>window.__fixture({mirror:m}),mirror);await page.waitForTimeout(80);};
  const heading=page=>page.locator('.mirror-heading strong').textContent();
- const expected={idle:'Looking for your phone',checking:'Looking for your phone',missing:'Phone tools needed',missingError:'Phone tools needed',installing:'Setting up phone tools',installingProgress:'Setting up phone tools',none:'No phone found',unauthorized:'Allow this computer',choose:'Choose a phone',starting:'Pixel 8 Pro',startingUnknown:'Android phone',live:'Pixel 8 Pro',liveLandscape:'Pixel 8 Pro',liveNoSize:'Pixel 8 Pro',disconnected:'Phone disconnected'};
+ const expected={idle:'Looking for your phone',checking:'Looking for your phone',missing:'Phone tools needed',missingError:'Phone tools needed',installing:'Setting up phone tools',installingProgress:'Setting up phone tools',none:'No phone found',unauthorized:'Allow this computer',choose:'Phone mirror',starting:'Pixel 8 Pro',startingUnknown:'Android phone',live:'Pixel 8 Pro',liveLandscape:'Pixel 8 Pro',liveNoSize:'Pixel 8 Pro',disconnected:'Phone disconnected'};
  // Framing: frame = video + 5 px each side at the video's exact aspect, the mode is the one mirror-geometry predicts, and
  // the space is used (the frame fills one side of the panel; in the notch the island wraps the content).
  const framing=async(page,label,video,mode,{notch=false,minWidth=0}={})=>{
@@ -138,7 +138,11 @@ const fixtures={
    await setMirror(page,fixtures.live);expect(await page.locator('.mirror-native[data-tag=kept]').count()===1,'top: starting to live keeps the native element');
    // Stop, ended view, then leaving the view hides and un-presents.
    await page.getByRole('button',{name:'Stop',exact:true}).click();expect((await calls(page,'mirror.stop')).length===1,'top live: Stop sends mirror.stop');
-   await setMirror(page,fixtures.ended);expect(((await heading(page))||'')==='Mirroring ended','top: ended view after Stop',await heading(page));await shot(page,'top-ended');
+   await setMirror(page,fixtures.ended);
+   expect(((await heading(page))||'')==='Phone mirror','top: ended view keeps the phone header',await heading(page));
+   expect(await page.locator('.mirror-device-go').first().textContent()==='Mirror again','top: ended view labels the explicit restart action');
+   expect(await page.getByText('Mirroring ended',{exact:true}).count()===1,'top: ended view announces the stopped session');
+   await shot(page,'top-ended');
    await setMirror(page,fixtures.live);await page.waitForTimeout(300);
    await page.getByRole('button',{name:'Open phone widget',exact:true}).click();const opened=(await calls(page,'widget.open')).at(-1)?.args;
    expect(opened?.view==='mirror','top: detach opens the mirror widget',opened);
@@ -188,21 +192,21 @@ const fixtures={
   {
    const {page,context}=await open({clock:true,mirror:fixtures.none});await page.clock.runFor(500);
    await page.evaluate(()=>window.__ui({type:'openMirror'}));await page.locator('.mirror-panel').waitFor();await page.clock.runFor(100);
-   const scanCount=async()=>(await calls(page,'mirror.scan')).length;const detail=()=>page.locator('.mirror-heading small').textContent();
+   const scanCount=async()=>(await calls(page,'mirror.scan')).length;const detail=()=>page.locator('.mirror-detail').textContent();
    const t0=await scanCount();const copy0=await detail();
    await page.clock.runFor(30000);const t30=await scanCount();
    // Flap: a ready phone appears (no polling), then disappears again before the minute is up.
    await page.evaluate(m=>window.__fixture({mirror:m}),fixtures.choose);await page.clock.runFor(6000);const flapReady=await scanCount();
    await page.evaluate(m=>window.__fixture({mirror:m}),fixtures.none);await page.clock.runFor(26000);const t62=await scanCount();
    await page.clock.runFor(60000);const t122=await scanCount();const copyAfter=await detail();
-   expect(t0===1&&copy0.includes('about a minute'),'polling: one scan on open, copy says about a minute',{t0,copy0});
+   expect(t0===1&&copy0.includes('a minute'),'polling: one scan on open, copy says a minute',{t0,copy0});
    expect(t30-t0===10,'polling: one scan every 3 s',t30-t0);
    expect(flapReady-t30<=1,'polling: stops while a ready phone is listed',flapReady-t30);
    expect(t62===t122&&t122<=21,'polling: ends 60 s after opening even after the state flapped',{t62,t122});
    expect(copyAfter.includes('press Refresh')&&!copyAfter.includes('keeps looking'),'polling: copy changes when looking stops',copyAfter);
    await page.getByRole('button',{name:'Refresh',exact:true}).click();await page.clock.runFor(100);const r0=await scanCount();const copyRefresh=await detail();
    await page.clock.runFor(9000);const r9=await scanCount();await page.clock.runFor(60000);const r69=await scanCount();
-   expect(r0===t122+1&&copyRefresh.includes('about a minute'),'polling: Refresh scans and starts a new minute',{r0,copyRefresh});
+   expect(r0===t122+1&&copyRefresh.includes('a minute'),'polling: Refresh scans and starts a new minute',{r0,copyRefresh});
    expect(r9-r0===3&&r69-r0<=20,'polling: the new minute is bounded too',{r9:r9-r0,r69:r69-r0});
    await context.close();
   }
@@ -234,7 +238,10 @@ const fixtures={
    await gripClear('widget live');
    // First frame: a clearly oversized window shrinks once to wrap the upright phone. The fake bridge does not move
    // windows, so apply the request the way widget.resize does (top-left anchored, widget minimum 320x220).
-   const resizes=async()=>(await calls(page,'widget.resize')).map(c=>c.args);
+   // Setup/live shape transitions are handled by the native Widgets controller (which restores the remembered live
+   // bounds). This framing test holds its explicit viewport and inspects only video-driven refits; the real controller
+   // shape/restore behavior is covered separately by the widget integration regression.
+   const resizes=async()=>(await calls(page,'widget.resize')).map(c=>c.args).filter(args=>!args.mirrorState);
    const apply=async target=>{await page.setViewportSize({width:Math.max(320,Math.round(target.width)),height:Math.max(220,Math.round(target.height))});await page.waitForTimeout(300);};
    const first=await resizes();
    expect(first.length===1&&first[0].automatic===true&&first[0].width<400&&first[0].height<=642,'widget: first frame wraps the window around the phone once (shrink only, marked automatic)',first);
@@ -291,7 +298,7 @@ const fixtures={
    const {page,context}=await open({reducedMotion:'reduce',route:'/#widget/mirror',viewport:{width:400,height:640}});await page.locator('.mirror-panel').waitFor();
    await setMirror(page,fixtures.checking);const spin=await page.locator('.mirror-spinner').first().evaluate(e=>getComputedStyle(e).animationName);
    await setMirror(page,fixtures.installing);const bar=await page.locator('.mirror-progress i').evaluate(e=>getComputedStyle(e).animationName);
-   const stage=await page.locator('.mirror-stage').evaluate(e=>getComputedStyle(e).animationName);
+   const stage=await page.locator('.mirror-catalogue-body').evaluate(e=>getComputedStyle(e).animationName);
    expect(spin==='none'&&bar==='none'&&stage==='none','reduced motion: spinner, progress and entrance are static',{spin,bar,stage});
    await context.close();
   }

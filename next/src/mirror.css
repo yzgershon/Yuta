@@ -19,10 +19,20 @@
 .mirror-stop>span{width:8px;height:8px;border-radius:2px;background:currentColor}
 .mirror-panel button:disabled{opacity:.45;cursor:default}
 .mirror-panel button:focus-visible{outline:2px solid var(--accent,#a69bdf);outline-offset:2px}
-.mirror-wireless-entry{display:flex;align-items:center;gap:9px;padding:10px;border-radius:11px;background:#ffffff08;box-shadow:inset 0 0 0 1px #ffffff13;color:#eeeef2;text-align:left;width:100%}
-.mirror-wireless-entry:hover:not(:disabled){background:#ffffff10}
-.mirror-wireless-entry>span{min-width:0;flex:1;font-size:11px;font-weight:600}
-.mirror-wireless-entry small{display:block;font-size:10px;font-weight:400;color:#aaaab5;margin-top:3px}
+.mirror-catalogue{display:flex;flex-direction:column;gap:9px}
+.mirror-catalogue-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 10px;flex:none}
+.mirror-catalogue-header .mirror-heading{align-items:center;gap:8px}
+.mirror-catalogue-header .mirror-heading strong{font-size:15px;letter-spacing:-.35px;white-space:normal}
+.mirror-catalogue-header .mirror-actions{margin-left:auto;gap:3px;justify-content:flex-end}
+.mirror-catalogue-header .icon-button,.mirror-setup-link{height:30px;min-width:30px;color:#c4c4d0;background:transparent;border-radius:8px}
+.mirror-catalogue-header .icon-button:hover,.mirror-setup-link:hover{background:#ffffff10;color:#fff}
+.mirror-setup-link{display:inline-flex;align-items:center;gap:6px;padding:0 8px;font-size:11.5px;font-weight:550}
+.mirror-catalogue-body{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#555566 transparent;padding:2px 3px 3px}
+.mirror-detail,.mirror-usb-help p{margin:0;color:#bdbdca;font-size:12px;line-height:1.45}
+.mirror-usb-help{font-size:11.5px;color:#cccbd8}
+.mirror-usb-help summary{width:fit-content;cursor:pointer;padding:3px 0}
+.mirror-usb-help p{padding:4px 0 1px}
+.mirror-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mirror-wireless{display:flex;flex-direction:column;gap:10px;min-width:0;padding:2px 3px 4px}
 .mirror-wireless-overview{display:flex;flex-direction:column;gap:10px;min-width:0}
 .mirror-wireless-switch{display:flex;padding:3px;gap:3px;border-radius:10px;background:#ffffff09;flex:none}
@@ -58,25 +68,22 @@
 .mirror-stage{min-height:0;min-width:0;display:flex;flex-direction:column;justify-content:center;animation:mirror-in .24s cubic-bezier(.2,.8,.2,1) both}
 .is-setup>.mirror-stage{overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff26 transparent;justify-content:flex-start}
 .is-screen>.mirror-stage{animation:none}
-.mirror-devices,.mirror-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.mirror-device{width:100%;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.055);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);text-align:left;color:inherit;transition:background .15s,box-shadow .15s}
-.mirror-device:hover:not(:disabled){background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.mirror-devices{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.mirror-device{width:100%;min-height:60px;display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:13px;background:#252630;box-shadow:inset 0 0 0 1px #ffffff12;text-align:left;color:#f3f2f6;transition:background .15s,box-shadow .15s}
+.mirror-device:hover:not(:disabled){background:#2e2f3a;box-shadow:inset 0 0 0 1px #ffffff24}
 .mirror-panel .mirror-device:disabled{opacity:1}
 .mirror-device.is-waiting{background:rgba(255,255,255,.03)}
-.mirror-device-icon{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:#dcdce6;flex:none}
+.mirror-device-icon{width:37px;height:40px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent,#ae9ddc) 13%,#252630);color:color-mix(in srgb,var(--accent,#ae9ddc) 40%,white);flex:none}
 .mirror-device-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.mirror-device-copy b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mirror-device-copy small{display:flex;align-items:center;gap:5px;font-size:10px;color:rgba(255,255,255,.52);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mirror-device-copy b{font-size:14px;line-height:1.25;font-weight:600;letter-spacing:-.17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mirror-device-copy small{display:flex;align-items:center;gap:5px;font-size:11px;line-height:1.35;color:#c1c2cc;overflow-wrap:anywhere}
 .mirror-device-copy small i{width:5px;height:5px;border-radius:50%;flex:none}
 .mirror-device-copy .status-ready{background:#30d158}.mirror-device-copy .status-waiting{background:#ff9f0a}
-.mirror-device-go{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:#111114;background:#f2f2f4;border-radius:999px;padding:5px 10px;flex:none}
-.mirror-steps li{display:flex;align-items:center;gap:10px;font-size:11px;line-height:1.35;color:rgba(255,255,255,.72);padding:8px 10px;border-radius:11px;background:rgba(255,255,255,.04)}
-.mirror-steps b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;background:rgba(255,255,255,.08);color:#fff;flex:none}
+.mirror-device-go{display:inline-flex;align-items:center;gap:5px;min-height:30px;font-size:11.5px;font-weight:650;color:#20202a;background:#edeaf4;border-radius:9px;padding:5px 11px;flex:none}
+@container mirror (max-width:330px){.mirror-setup-link span{display:none}.mirror-setup-link{justify-content:center;padding:0}.mirror-device{gap:8px;padding-inline:8px}.mirror-device-go{padding-inline:8px}}
 .mirror-progress{height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;flex:none}
 .mirror-progress i{display:block;height:100%;border-radius:inherit;background:var(--accent,#a69bdf);transition:width .3s ease}
 .mirror-progress i.is-indeterminate{width:32%;animation:mirror-slide 1.3s ease-in-out infinite alternate}
-.mirror-wait{display:grid;place-items:center;min-height:56px}
-.mirror-wait .mirror-spinner{width:20px;height:20px}
 .mirror-spinner{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:var(--accent,#a69bdf);animation:mirror-turn .8s linear infinite;flex:none;box-sizing:border-box}
 /* Live and starting. mirror-geometry.ts sizes the frame to the video's exact aspect ratio (video + 5 px padding each
    side) and picks the layout: 'beside' puts a control rail next to the frame (an upright phone in a wide space),
@@ -107,11 +114,6 @@
 @container mirror (min-width:460px) and (min-aspect-ratio:5/4){
  .mirror-wireless{display:grid;grid-template-columns:minmax(0,41%) minmax(0,1fr);gap:18px}
  .mirror-wireless-overview{padding-top:3px}
-}
-@container mirror (min-aspect-ratio:5/4){
- .mirror-layout{grid-template-columns:minmax(0,41%) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:18px}
- .is-setup>.mirror-rail{justify-content:center;padding-left:2px}
- .is-setup>.mirror-stage{justify-content:center}
 }
 @keyframes mirror-in{from{opacity:0;transform:translateY(4px)}}
 @keyframes mirror-turn{to{transform:rotate(360deg)}}

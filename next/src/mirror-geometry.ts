@@ -6,7 +6,7 @@
 export type Size={width:number;height:number};
 export type MirrorMode='beside'|'below';
 export interface MirrorFit{mode:MirrorMode;video:Size;frame:Size;rail:number}
-type MirrorLike={phase:string;video?:Size|null}|null|undefined;
+type MirrorLike={phase:string;video?:Size|null;devices?:readonly {status?:string}[];error?:string;wireless?:{phase?:string;error?:string;choices?:readonly unknown[]}}|null|undefined;
 
 // Keep in sync with mirror.css (--mirror-pad, --mirror-gap, --mirror-bar, rail width).
 export const FRAME_PAD=5,GAP=12,BAR=40,RAIL=160,RAIL_MAX=208;
@@ -14,10 +14,34 @@ export const FRAME_PAD=5,GAP=12,BAR=40,RAIL=160,RAIL_MAX=208;
 export const DEFAULT_ASPECT=9/19.5;
 // Notch sizing. The video is never taller than VIDEO_MAX in the notch; the widget can be resized freely.
 export const VIDEO_MAX=480;
-export const SETUP={top:{width:640,height:350},side:{width:400,height:520}} as const;
+// Ready/ended states wrap a 30px toolbar, a 64px device row and their spacing.
+// More devices grow to a three-row viewport; the list then scrolls in place.
+export const SETUP={top:{width:600,height:185},side:{width:400,height:212}} as const;
+export const WIRELESS_SETUP={top:{width:600,height:350},side:{width:400,height:520}} as const;
 // Island chrome around .mirror-panel measured on preview.9 (header row + 16 px insets). Pass the real values if they change.
 export const CHROME={top:{x:32,y:75},side:{x:32,y:102}} as const;
 export const TOP_MAX_WIDTH=640,TOP_MIN_WIDTH=480,SIDE_WIDTH=400;
+
+/** Content budget for the non-live panel; independent of its current height to avoid resize loops. */
+export function mirrorSetupHeight(mirror:MirrorLike,{narrow=false,setupOpen=false}:{narrow?:boolean;setupOpen?:boolean}={}):number{
+ if(setupOpen)return narrow?418:275;
+ const phase=mirror?.phase||'idle',wireless=mirror?.wireless?.phase;
+ const count=wireless==='choosing'?mirror?.wireless?.choices?.length||0:mirror?.devices?.length||0;
+ const rows=Math.max(1,Math.min(3,count));
+ if(['discovering','connecting'].includes(wireless||''))return 110;
+ let height=count?110+(rows-1)*66:phase==='checking'||phase==='idle'?52:narrow?124:104;
+ if(phase==='missing'||phase==='installing')height=narrow?220:180;
+ if(count&&mirror?.devices?.some(device=>device.status!=='device')&&wireless!=='choosing')height+=32;
+ const message=[mirror?.error,mirror?.wireless?.error].filter(Boolean).join(' ');
+ if(message){const lines=Math.min(5,Math.max(1,Math.ceil(message.length/(narrow?45:80))));height+=18+lines*16;}
+ return height;
+}
+
+/** A detached setup keeps its chosen width; native sizing preserves the last live viewport separately. */
+export function mirrorSetupWidgetSize(mirror:MirrorLike,{width,setupOpen=false,chrome={x:20,y:60}}:{width:number;setupOpen?:boolean;chrome?:{x:number;y:number}}):Size{
+ const w=Number.isFinite(width)?Math.max(320,Math.round(width)):400;
+ return {width:w,height:Math.max(220,Math.ceil(mirrorSetupHeight(mirror,{narrow:w-chrome.x<460,setupOpen})+chrome.y))};
+}
 
 const area=(s:Size)=>s.width*s.height;
 // A layout must show a clearly larger picture (6 %) to win over the default toolbar-below layout.
@@ -57,15 +81,15 @@ export function mirrorFit(panel:Size,aspect:number,bar:number=BAR):MirrorFit{
 }
 
 /**
- * Preferred island size while Phone mirror is open in the notch. Setup phases keep today's sizes; starting/live size
+ * Preferred island size while Phone mirror is open in the notch. Setup phases wrap their content; starting/live size
  * the island around the video so no empty letterbox or empty rail remains. `maxWidth`/`maxHeight` are the island
  * limits in the same unscaled px (e.g. viewportHeight/scale-16). The result is consistent with mirrorFit for the
  * resulting panel (island minus chrome).
  */
-export function mirrorNotchSize(mirror:MirrorLike,{side,chrome,maxWidth=Infinity,maxHeight=Infinity}:{side:boolean;chrome?:{x:number;y:number};maxWidth?:number;maxHeight?:number}):Size{
- const setup=side?SETUP.side:SETUP.top;
- if(!mirror||(mirror.phase!=='live'&&mirror.phase!=='starting'))return {width:Math.min(setup.width,maxWidth),height:Math.min(setup.height,maxHeight)};
- const c=chrome||(side?CHROME.side:CHROME.top),aspect=mirrorAspect(mirror),pad=2*FRAME_PAD;
+export function mirrorNotchSize(mirror:MirrorLike,{side,setupOpen=false,chrome,maxWidth=Infinity,maxHeight=Infinity}:{side:boolean;setupOpen?:boolean;chrome?:{x:number;y:number};maxWidth?:number;maxHeight?:number}):Size{
+ const setup=side?SETUP.side:SETUP.top,c=chrome||(side?CHROME.side:CHROME.top);
+ if(!mirror||(mirror.phase!=='live'&&mirror.phase!=='starting'))return {width:Math.min(setup.width,maxWidth),height:Math.min(Math.ceil(c.y+mirrorSetupHeight(mirror,{narrow:side,setupOpen})),maxHeight)};
+ const aspect=mirrorAspect(mirror),pad=2*FRAME_PAD;
  const widest=Math.min(side?SIDE_WIDTH:TOP_MAX_WIDTH,maxWidth),narrowest=Math.min(side?SIDE_WIDTH:TOP_MIN_WIDTH,widest),panelWidth=widest-c.x;
  const fitIsland=(panel:Size)=>({width:side?widest:Math.max(narrowest,Math.min(widest,Math.ceil(panel.width+c.x))),height:Math.ceil(panel.height+c.y)});
  const besideVideo=fitAspect(aspect,panelWidth-RAIL-GAP-pad,Math.min(VIDEO_MAX,maxHeight-c.y-pad));

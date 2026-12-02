@@ -52,6 +52,7 @@ jobs:
       - run: node scripts/verify-widget-layouts.cjs
       - run: node scripts/verify-mirror-shell.cjs
       - run: node scripts/verify-mirror-ui.cjs
+      - run: node scripts/verify-mirror-layout.cjs
       - run: node scripts/verify-mirror-wireless.cjs
       - run: node scripts/verify-mirror-quick-open.cjs
       - run: node scripts/verify-darch-layout.cjs

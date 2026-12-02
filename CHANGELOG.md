@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.13 - 2026-12-02
+
+- Fit the phone setup panel to its content: a normal top notch with one ready phone is 600 by 185 logical pixels, down from 640 by 350.
+- Use one device row with Mirror or Mirror again, a compact toolbar, and an opaque glass surface that stays readable over other windows.
+- Let detached phone setup adjust its height, while preserving manually chosen live-view dimensions.
+
 ## 0.5.0-preview.12 - 2026-12-02
 
 - Recover a paired phone's changed Wireless debugging port with directed discovery when multicast is unavailable.

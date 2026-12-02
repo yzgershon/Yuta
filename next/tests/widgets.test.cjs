@@ -76,3 +76,41 @@ test('automatic orientation sizing works until a user chooses the view size and 
  window.close();const reopened=await manager.open('mirror');assert.equal(reopened.widgetUserResized,true);
  assert.equal((await manager.command('widget.resize',{width:700,height:400,automatic:true},reopened.webContents)).applied,false);
 });
+
+test('a ready phone widget compacts independently, then restores the unchanged live dimensions',async t=>{
+ const {manager}=fixture(t),window=await manager.open('mirror');
+ await manager.command('widget.resize',{width:700,height:400,automatic:true},window.webContents);
+ await manager.command('widget.resize',{width:700,height:220,automatic:true,mirrorState:'setup'},window.webContents);
+ assert.deepEqual([window.bounds.width,window.bounds.height],[700,220]);assert.equal(window.widgetUserResized,false);
+ assert.deepEqual(manager.saved.mirror.mirrorLiveSize,{width:700,height:400});
+ await manager.command('widget.resize',{width:700,height:335,automatic:true,mirrorState:'setup'},window.webContents);
+ assert.deepEqual(manager.saved.mirror.mirrorLiveSize,{width:700,height:400},'opening Wi-Fi setup does not replace the live preference');
+ const late=await manager.command('widget.resize',{width:330,height:300,automatic:true},window.webContents);
+ assert.deepEqual(late,{applied:false,setupSized:true},'late live fits cannot overwrite compact setup');
+ await manager.command('widget.resize',{width:700,height:220,automatic:true,mirrorState:'live'},window.webContents);
+ assert.deepEqual([window.bounds.width,window.bounds.height],[700,400]);
+ assert.equal(window.widgetMirrorSetup,false);
+ const unchanged=await manager.command('widget.resize',{width:320,height:220,automatic:true,mirrorState:'live'},window.webContents);
+ assert.deepEqual(unchanged,{applied:false});assert.deepEqual([window.bounds.width,window.bounds.height],[700,400]);
+});
+
+test('closing a compact widget persists its previous video size across a new manager and later session',async t=>{
+ const f=fixture(t),window=await f.manager.open('mirror');
+ await f.manager.command('widget.resize',{width:400,height:220,automatic:true,mirrorState:'setup'},window.webContents);
+ window.close();
+ // Re-read disk to distinguish persistence from a window-local field.
+ f.manager.saved=JSON.parse(fs.readFileSync(f.manager.file,'utf8'));
+ const reopened=await f.manager.open('mirror');assert.equal(reopened.bounds.height,220);assert.equal(reopened.widgetMirrorSetup,true);
+ await f.manager.command('widget.resize',{width:400,height:220,automatic:true,mirrorState:'live'},reopened.webContents);
+ assert.deepEqual([reopened.bounds.width,reopened.bounds.height],[400,640]);
+});
+
+test('manual resizing stays authoritative in both compact and live phone states',async t=>{
+ const {manager}=fixture(t),window=await manager.open('mirror');
+ await manager.command('widget.resize',{width:400,height:220,automatic:true,mirrorState:'setup'},window.webContents);
+ await manager.command('widget.resize',{width:450,height:300},window.webContents);
+ for(const mirrorState of ['setup','live']){
+  const result=await manager.command('widget.resize',{width:400,height:220,automatic:true,mirrorState},window.webContents);
+  assert.deepEqual(result,{applied:false,userSized:true});assert.deepEqual([window.bounds.width,window.bounds.height],[450,300]);
+ }
+});
