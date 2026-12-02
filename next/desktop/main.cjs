@@ -319,8 +319,9 @@ app.whenReady().then(async()=>{
  overlays=new ScreenOverlays({options,secure,route,display:selectedDisplay,native:(name,args)=>bridge.command(name,args),settings:()=>store.data.settings,brightness:()=>store.data.brightness,directory:app.getPath('userData'),onUpdate:data=>{store.data.overlays=data;broadcast();},onError:e=>error('overlays',e)});overlays.configure();
  widgets=new Widgets({diagnostic,directory:app.getPath('userData'),options,secure,route,settings:()=>store.data.settings,onDock:view=>{if(view==='mirror'){mirrorRouter.dock();return;}const tab={now:'home',checklist:'focus',lyrics:'media',network:'stats'}[view]||view;store.updateSettings({activeTab:tab});reveal();ui('selectTab',tab);broadcast();}});
  mirrorRouter=new MirrorRouter({directory:app.getPath('userData'),getIsland:()=>island,widgets,reveal,ui,
- restoredEndpoint:store.data.mirrorEndpoint,rememberEndpoint:address=>{
+ restoredEndpoint:store.data.mirrorEndpoint,restoredIdentity:store.mirrorIdentity,rememberEndpoint:(address,identity)=>{
    store.data.mirrorEndpoint=address;
+   store.mirrorIdentity=identity;
    try{store.save();}catch(e){error('storage',e);}
  },captureRestriction:source=>{
    if(store.data.settings.hideFromCapture)return 'Turn off Hide Notch in screen captures to mirror your phone.';

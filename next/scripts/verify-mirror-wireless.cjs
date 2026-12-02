@@ -91,7 +91,7 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
         onUi: fn => {events.push(fn); return () => events.splice(events.indexOf(fn), 1);},
         command: async (name, args) => {
           window.__calls.push({name, args: name === 'mirror.pair' ? {address: args.address, code: '[redacted]', correctFakeCode: args.code === fakeCode} : args});
-          if (name === 'mirror.open') window.__ui({type: 'openMirror'});
+          if (name === 'mirror.quickOpen') window.__ui({type: 'openMirror'});
           if (name === 'settings.update') window.__publish({settings: args});
           if (name === 'mirror.pair' || name === 'mirror.connect') {
             let address;
@@ -115,8 +115,7 @@ const usb = {id: 'FIXTURE_USB', name: 'Fixture USB phone', status: 'device', tra
       await page.getByRole('button', {name: 'Open Notch', exact: true}).waitFor();
       // Native expansion is the shell's normal route; existing shell coverage verifies the collapsed hit area.
       await page.evaluate(() => window.__ui({type: 'expand', value: 'hotkey'}));
-      await page.getByRole('button', {name: 'Tools', exact: true}).click();
-      await page.getByRole('button', {name: /Phone mirror/}).click();
+      await page.getByRole('button', {name: 'Mirror phone', exact: true}).click();
     }
     await page.locator('.mirror-panel').waitFor();
     return {page, context};

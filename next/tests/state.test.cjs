@@ -1,6 +1,19 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const os=require('node:os');const path=require('node:path');
 const {StateStore,validSettings,pruneClipboard}=require('../desktop/state.cjs');
 function make(t){const p=fs.mkdtempSync(path.join(os.tmpdir(),'notch-state-'));t.after(()=>fs.rmSync(p,{recursive:true,force:true}));return new StateStore(p);}
+test('a paired phone identity survives restart in the main process only',t=>{
+  const s=make(t), identity={guid:'adb-unit123-service',serial:'unit123',name:'My phone'};
+  s.mirrorIdentity=identity;s.save();
+  const loaded=new StateStore(path.dirname(s.file));
+  assert.deepEqual(loaded.mirrorIdentity,identity);
+  assert.ok(!JSON.stringify(loaded.data).includes('unit123'));
+  const saved=JSON.parse(fs.readFileSync(s.file,'utf8'));
+  saved.mirrorIdentity={guid:'invalid',serial:'<bad>'};saved.settings.scale=1.2;
+  fs.writeFileSync(s.file,JSON.stringify(saved));
+  const repaired=new StateStore(path.dirname(s.file));
+  assert.equal(repaired.mirrorIdentity,null);
+  assert.equal(repaired.data.settings.scale,1.2);
+});
 test('only the saved wireless connection endpoint survives restarting Yuta',t=>{
   const s=make(t), endpoint='192.168.0.21:37005';
   s.data.mirrorEndpoint=endpoint;

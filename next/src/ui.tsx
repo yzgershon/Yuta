@@ -56,7 +56,7 @@ export function App(){
  }},[]);
  // Button handlers may intentionally discard promises. Display their errors here without console noise.
  useEffect(()=>{const reject=(event:PromiseRejectionEvent)=>{event.preventDefault();setNotice(event.reason?.message||'The action could not be completed');};window.addEventListener('unhandledrejection',reject);return()=>window.removeEventListener('unhandledrejection',reject);},[]);
- const mirrorInUse=mirrorOpen&&(wirelessSetup||state.mirror?.phase==='starting'||state.mirror?.phase==='live');
+ const mirrorInUse=mirrorOpen&&(wirelessSetup||state.mirror?.phase==='starting'||state.mirror?.phase==='live'||['discovering','connecting','choosing'].includes(state.mirror?.wireless?.phase||''));
  useEffect(()=>{if(mirrorInUse)clearTimeout(closeTimer.current);},[mirrorInUse]);
  const collapse=useCallback(()=>{if(nativeDialog.current||darchDialog.current&&tab==='darch'&&!mirrorOpen||state.settings.keepOpen||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||''))return;setOpen(false);},[state.settings.keepOpen,tab,mirrorOpen]);
  useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab)&&!initial.settings.hiddenTabs.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
@@ -181,6 +181,7 @@ export function App(){
   void run('settings.update',{tabOrder:order});
  }}/><div className="header-status">
   <PrivacyDots state={state}/>
+  <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
   <DownloadButton state={state} run={run}/>
   <AgentBadge state={state} open={openAgents}/>
   <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>

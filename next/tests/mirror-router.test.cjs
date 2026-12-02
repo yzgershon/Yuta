@@ -14,6 +14,78 @@ function fixture(options = {}) {
   return {router, island, published, protect: reason => { restriction = reason; }};
 }
 
+const discovered = '192.168.1.27:41230';
+function quickFixture(options = {}) {
+  const events = [];
+  const f = fixture({reveal:()=>events.push('reveal'),ui:type=>events.push(type),...options});
+  f.router.host.views.set(f.island,{present:false});
+  f.router.host.start = async (window,id) => { events.push(['start',window,id]); };
+  f.router.mirror.resolveWireless = async ({address}) => {
+    events.push(['resolve',address]);
+    return {wireless:{phase:'connected',address:discovered}};
+  };
+  return {...f,events};
+}
+
+test('phone button opens the surface first, then starts one verified connection without a manual scan', async () => {
+  const {router,island,events} = quickFixture();
+  router.mirror.listDevices = () => assert.fail('competing scan');
+  await router.command('mirror.quickOpen',{},island);
+  assert.equal(router.state.wireless.phase,'discovering');
+  await router.command('mirror.scan',{},island);
+  await router.command('mirror.quickOpen',{},island);
+  assert.deepEqual(events,['reveal','openMirror','reveal','openMirror']);
+  await router.command('mirror.present',{value:true},island);
+  await router.command('mirror.present',{value:true},island);
+  assert.deepEqual(events.slice(4),[['resolve',undefined],['start',island,discovered]]);
+});
+
+test('the detached mirror is raised and reused by the header while a stream is live', async () => {
+  const widget={widgetView:'mirror',show(){},focus(){}};
+  const {router,island,events} = quickFixture({widgets:{windows:()=>[widget]}});
+  router.state.phase='live';
+  await router.command('mirror.quickOpen',{},island);
+  assert.deepEqual(events,[]);
+  assert.equal(router.quick,undefined);
+});
+
+test('leaving, quitting or enabling protection during discovery prevents a late screen from opening', async () => {
+  for (const cause of ['leave','dispose','protect']) {
+    const {router,island,events,protect} = quickFixture();
+    let found;
+    router.mirror.resolveWireless=()=>new Promise(resolve=>{found=resolve;});
+    await router.command('mirror.quickOpen',{},island);
+    const finding=router.command('mirror.present',{value:true},island);
+    assert.equal(typeof found,'function');
+    if(cause==='leave')await router.command('mirror.present',{value:false},island);
+    if(cause==='dispose')await router.dispose();
+    if(cause==='protect')protect('Hide Notch is on');
+    found({wireless:{phase:'connected',address:discovered}});
+    await finding;
+    assert.deepEqual(events,['reveal','openMirror']);
+    if(cause==='protect')assert.equal(router.state.wireless.error,'Hide Notch is on');
+  }
+});
+
+test('the chooser accepts only a current candidate in its visible phone panel', async () => {
+  const {router,island,events}=quickFixture();
+  const choice={address:discovered,name:'Android phone'};
+  router.update({...router.state,wireless:{phase:'choosing',address:null,error:'',choices:[choice]}});
+  await assert.rejects(router.command('mirror.quickSelect',choice,island),/current list/);
+  await router.command('mirror.present',{value:true},island);
+  await assert.rejects(router.command('mirror.quickSelect',{address:'192.168.1.3:40211'},island),/current list/);
+  await router.command('mirror.quickSelect',choice,island);
+  assert.deepEqual(events,[['resolve',discovered],['start',island,discovered]]);
+});
+
+test('the same endpoint can acquire an identity on upgrade without exposing the serial to renderer subscribers', () => {
+  const saved=[],identity={guid:'adb-unit123-one',serial:'unit123',name:'Test phone'};
+  const {router,published}=fixture({restoredEndpoint:discovered,rememberEndpoint:(...values)=>saved.push(values)});
+  for (let i=0;i<2;i++)router.update({...router.state,wireless:{phase:'connected',address:discovered,identity}});
+  assert.deepEqual(saved,[[discovered,identity]]);
+  assert.ok(published.every(state=>!JSON.stringify(state).includes('unit123')));
+});
+
 test('a capture-protected host never starts a native phone screen', async () => {
   const f = fixture();
   f.protect('Capture protection is active.');

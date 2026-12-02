@@ -43,7 +43,7 @@ const fixtures={
    window.__ui=e=>events.forEach(fn=>fn(e));
    window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{updates.push(fn);return()=>{const i=updates.indexOf(fn);if(i>=0)updates.splice(i,1);};},subscribeLevels:()=>()=>{},
     onUi:fn=>{events.push(fn);return()=>{const i=events.indexOf(fn);if(i>=0)events.splice(i,1);};},
-    command:async(name,args)=>{window.__calls.push({name,args:args===undefined?null:JSON.parse(JSON.stringify(args)),at:performance.now()});if(name==='settings.update')window.__fixture({settings:args});if(name==='mirror.open')events.forEach(fn=>fn({type:'openMirror'}));if(window.__reject[name])return{ok:false,error:window.__reject[name]};return{ok:true,data:null};}};
+    command:async(name,args)=>{window.__calls.push({name,args:args===undefined?null:JSON.parse(JSON.stringify(args)),at:performance.now()});if(name==='settings.update')window.__fixture({settings:args});if(name==='mirror.quickOpen')events.forEach(fn=>fn({type:'openMirror'}));if(window.__reject[name])return{ok:false,error:window.__reject[name]};return{ok:true,data:null};}};
   },state);
   await page.goto(origin+route);return {page,context};
  };
@@ -76,11 +76,11 @@ const fixtures={
   return m;
  };
  try{
-  // ---------- Top notch, opened from Tools like a user ----------
+  // ---------- Top notch, opened from the header like a user ----------
   {
    const {page,context}=await open();
-   await page.getByRole('button',{name:'Open Notch',exact:true}).click();await page.getByRole('button',{name:'Tools',exact:true}).click();
-   await page.getByRole('button',{name:/Phone mirror/}).click();await page.locator('.mirror-panel').waitFor();
+   await page.getByRole('button',{name:'Open Notch',exact:true}).waitFor();await page.evaluate(()=>window.__ui({type:'expand',value:'hotkey'}));
+   await page.getByRole('button',{name:'Mirror phone',exact:true}).click();await page.locator('.mirror-panel').waitFor();
    expect((await calls(page,'mirror.present')).at(-1)?.args?.value===true,'top: surface reports mirror.present true');
    expect((await calls(page,'mirror.scan')).length===1,'top: opening the view scans once',(await calls(page,'mirror.scan')).length);
    for(const [key,mirror] of Object.entries(fixtures)){

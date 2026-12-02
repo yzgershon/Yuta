@@ -1,6 +1,6 @@
 'use strict';
 
-// Phone-mirror integration through the built renderer's normal Tools menu and widget routes.
+// Phone-mirror integration through the built renderer's normal header and widget routes.
 // The real MirrorHost validates ownership and reported CSS bounds. USB, scrcpy, downloads,
 // Electron windows, and every system mutation are doubles: this never accesses a phone.
 // Usage: node scripts/verify-mirror-shell.cjs [--dist <renderer>] [--out <receipts>]
@@ -115,7 +115,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
       report.commands.push({window: window.id, name, args, at: Date.now()});
       try {
         if (name === 'settings.update') await publish({settings: args});
-        else if (name === 'mirror.open') {
+        else if (name === 'mirror.quickOpen') {
           if (widget && !widget.isClosed()) await widget.bringToFront();
           else await emitUi(island, {type: 'openMirror'});
         } else if (name === 'mirror.present') host.present(window, args.value === true);
@@ -174,11 +174,8 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await page.locator(`.mirror-panel[data-phase="${name}"]`).waitFor();
     await page.waitForTimeout(80);
   }
-  async function openFromTools(page, keyboard = false) {
-    const tools = page.getByRole('button', {name: 'Tools', exact: true});
-    if (keyboard) {await tools.focus(); await tools.press('Enter');}
-    else await tools.click();
-    const phone = page.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: /Phone mirror/});
+  async function openFromHeader(page, keyboard = false) {
+    const phone = page.getByRole('button', {name: 'Mirror phone', exact: true});
     if (keyboard) {await phone.focus(); await phone.press('Enter');}
     else await phone.click();
     await page.locator('.mirror-panel').waitFor();
@@ -212,7 +209,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     check(host.owner === null && native.bounds.visible === false && state.mirror.phase === 'idle',
       `${expectedPhase}: explicit Back still stops the unpinned phone session`);
     await publish({settings: {keepOpen: true}});
-    await openFromTools(page, true);
+    await openFromHeader(page, true);
     await phase(page, 'ready');
   }
   async function geometry(page, name, capture = true) {
@@ -250,14 +247,14 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await island.getByRole('dialog', {name: 'Tools', exact: true}).waitFor();
     await island.keyboard.press('Escape');
     check(await tools.evaluate(element => element === document.activeElement), 'Tools Escape returns keyboard focus');
-    await openFromTools(island, true);
+    await openFromHeader(island, true);
     await phase(island, 'checking');
     check(await island.getByText('Looking for your phone', {exact: true}).isVisible(), 'Initial device check has an honest waiting state');
     await screenshot(island, 'checking-tools');
     pendingScan(); pendingScan = null;
     await phase(island, 'missing');
-    check(calls('mirror.open').length === 1 && calls('mirror.scan').length >= 1, 'Tools opens Phone mirror and checks for tools');
-    check(calls('mirror.install').length === 0 && calls('mirror.start').length === 0, 'Opening never installs tools or starts a phone automatically');
+    check(calls('mirror.quickOpen').length === 1 && calls('mirror.scan').length >= 1, 'Header opens Phone mirror and checks for tools');
+    check(calls('mirror.install').length === 0 && calls('mirror.start').length === 0, 'Missing-tools state requires explicit setup before installing or starting a phone');
     check(await island.getByRole('tab', {name: /phone|mirror/i}).count() === 0, 'Phone mirror adds no navigation tab');
     await screenshot(island, 'missing-tools');
 
@@ -419,7 +416,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await island.getByRole('tab', {name: 'Home', exact: true}).click();
     await island.waitForTimeout(200);
     check(host.owner === null && native.bounds.visible === false, 'Navigating to Home releases the phone surface');
-    await openFromTools(island);
+    await openFromHeader(island);
     await phase(island, 'ready');
     await island.getByRole('button', {name: /Fixture Pixel.*Mirror/}).press('Enter');
     await finishStart(island);
@@ -427,7 +424,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     windows.get(island).webContents.emit('did-start-navigation', {}, base, false, true);
     await island.reload();
     await island.getByRole('button', {name: 'Open Notch', exact: true}).click();
-    await openFromTools(island);
+    await openFromHeader(island);
     await phase(island, 'ready');
     check(host.owner === null && native.bounds.visible === false && session === beforeNavigation, 'Renderer navigation invalidates old native ownership and never auto-reconnects');
     await island.getByRole('button', {name: /Fixture Pixel.*Mirror/}).press('Enter');

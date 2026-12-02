@@ -7,8 +7,16 @@ type Props = {state:AppState; run:(name:Command,args?:unknown)=>Promise<unknown>
 
 export function MirrorSurface(props:Props) {
   useEffect(() => {
-    void bridge.command('mirror.present',{value:true});
-    return () => { void bridge.command('mirror.present',{value:false}); };
+    let mounted = true, presented = false;
+    queueMicrotask(() => {
+      if (!mounted) return;
+      presented = true;
+      void bridge.command('mirror.present',{value:true});
+    });
+    return () => {
+      mounted = false;
+      if (presented) void bridge.command('mirror.present',{value:false});
+    };
   }, []);
   return <MirrorPanel {...props}/>;
 }

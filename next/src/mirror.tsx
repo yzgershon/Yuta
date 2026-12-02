@@ -238,10 +238,11 @@ function WirelessSetup({wireless,lastAddress,run,onClose,onBusy,onConnected}:{wi
 
 export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{state:AppState;run:Run;detached?:boolean;onWirelessSetupChange?:(open:boolean)=>void}){
  const m:MirrorState=state.mirror||idle;
+ const quickActive=['discovering','connecting','choosing'].includes(m.wireless?.phase||'');
  const [busy,setBusy]=useState('');const [failure,setFailure]=useState('');const [target,setTarget]=useState<string|null>(null);const [ended,setEnded]=useState(false);
  const [wirelessOpen,setWirelessOpen]=useState(false),[wirelessBusy,setWirelessBusy]=useState(false);
  useEffect(()=>{onWirelessSetupChange?.(wirelessOpen);return()=>onWirelessSetupChange?.(false);},[wirelessOpen,onWirelessSetupChange]);
- const busyRef=useRef('');busyRef.current=busy||(wirelessOpen?'wireless':'');
+ const busyRef=useRef('');busyRef.current=busy||(wirelessOpen||quickActive?'wireless':'');
  // A refresh briefly publishes 'checking'. Keep showing the settled list while it runs, so the panel does not flash.
  const settled=useRef<MirrorState>(m);if(m.phase!=='checking')settled.current=m;
  const refreshing=m.phase==='checking'&&['ready','missing'].includes(settled.current.phase);
@@ -255,9 +256,9 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
  // Opening the view checks for tools and phones once, after the real native state has arrived (the first render of a new
  // window uses an empty placeholder state). Nothing scans while mirroring, starting or installing.
  const scanned=useRef(false);
- useEffect(()=>{if(scanned.current||!state.mirror&&!isPreview)return;scanned.current=true;if(['idle','ready','missing'].includes(m.phase)){keepLooking();void call('mirror.scan');}},[!!state.mirror]);
+ useEffect(()=>{if(scanned.current||!state.mirror&&!isPreview)return;scanned.current=true;if(!quickActive&&['idle','ready','missing'].includes(m.phase)){keepLooking();void call('mirror.scan');}},[!!state.mirror]);
  const ready=m.devices.filter(d=>d.status==='device');
- const waiting=phase==='ready'&&ready.length===0;
+ const waiting=phase==='ready'&&ready.length===0&&!quickActive;
  useEffect(()=>{
   if(!waiting||!looking)return;
   if(Date.now()>=lookUntil.current){setLooking(false);return;}
@@ -288,7 +289,8 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
  // Errors are shown once. Phase 'error' carries its message as the detail; other phases show the published error (e.g. a
  // failed tools setup under 'missing', a live-session warning) and a rejected action's message when it differs.
  const errorDetail=phase==='error'?m.error||failure||'Something went wrong.':'';
- const alerts=Array.from(new Set([phase==='error'?'':m.error,failure])).filter(text=>!!text&&text!==errorDetail);
+ const quickFailure=!wirelessOpen&&m.wireless?.phase==='error';
+ const alerts=Array.from(new Set([phase==='error'?'':m.error,failure,quickFailure?m.wireless?.error:''])).filter(text=>!!text&&text!==errorDetail);
 
  let tone:'idle'|'busy'|'live'|'attention'|'error'='idle',glyph:'phone'|'download'|'network'|'lock'='phone',title='Phone mirror',detail='',actions:React.ReactNode=null,stage:React.ReactNode=null;
  const devices=<ul className="mirror-devices" aria-label="Android phones">{m.devices.map(d=>{const usable=d.status==='device';return <li key={d.id}>
@@ -311,17 +313,36 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
   const progress=typeof m.tools?.progress==='number'?Math.max(0,Math.min(1,m.tools.progress)):null;
   tone='busy';glyph='download';title='Setting up phone tools';detail=m.tools?.status?`${m.tools.status[0].toUpperCase()}${m.tools.status.slice(1)}…`:'Downloading and verifying. This happens once.';
   stage=<div className="mirror-progress" role="progressbar" aria-label="Phone tools setup" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress===null?undefined:Math.round(progress*100)}><i className={progress===null?'is-indeterminate':''} style={progress===null?undefined:{width:`${progress*100}%`}}/></div>;
+ }else if(quickActive&&!wirelessOpen){
+  glyph='network';
+  if(m.wireless?.phase==='choosing'){
+   const count=m.wireless.choices?.length||0;
+   title=count===1?'Is this your phone?':'Choose your phone';detail=count===1?'Select it to connect over Wi-Fi.':'More than one phone is available over Wi-Fi.';
+   stage=<ul className="mirror-devices" aria-label="Available Wi-Fi phones">{(m.wireless.choices||[]).map((phone,index)=>{
+    const name=phone.name?.replace(/[_\s]+/g,' ').trim().slice(0,60)||`Android phone ${index+1}`;
+    return <li key={phone.address}><button className="mirror-device" disabled={!!busy} onClick={()=>void call('mirror.quickSelect',{address:phone.address})} aria-label={`Mirror ${name}`}>
+     <span className="mirror-device-icon"><I name="phone" size={16}/></span><span className="mirror-device-copy"><b>{name}</b><small>Wi-Fi</small></span><span className="mirror-device-go">Mirror<I name="arrow" size={12}/></span>
+    </button></li>;
+   })}</ul>;
+  }else{
+   tone='busy';title=m.wireless?.phase==='connecting'?'Connecting to your phone':'Finding your phone';detail='Keep your phone nearby with Wireless debugging on. Your screen will open here.';
+   stage=<div className="mirror-wait"><i className="mirror-spinner" aria-hidden="true"/></div>;
+  }
+  actions=<button className="small-button" disabled={busy==='mirror.cancel'} onClick={()=>void call('mirror.cancel')}>{busy==='mirror.cancel'?'Stopping…':'Cancel'}</button>;
  }else if(phase==='checking'||phase==='idle'&&!alerts.length&&!m.devices.length){
   tone='busy';title='Looking for your phone';detail='Checking connected phones…';
   stage=<div className="mirror-wait"><i className="mirror-spinner" aria-hidden="true"/></div>;
  }else if(phase==='error'){
   tone='error';glyph='network';title=errorTitle(errorDetail);detail=errorDetail;
   const again=chosen&&chosen.status==='device'?chosen:null;
-  actions=<>{again?<button className="mirror-primary" onClick={()=>start(again)} disabled={!!busy}><I name="reset" size={12}/>Try again</button>:null}{refresh}</>;
+  actions=<>{quickFailure?<button className="mirror-primary" onClick={()=>void call('mirror.quickOpen')} disabled={!!busy}><I name="reset" size={12}/>Try again</button>:again?<button className="mirror-primary" onClick={()=>start(again)} disabled={!!busy}><I name="reset" size={12}/>Try again</button>:null}{refresh}</>;
   stage=m.devices.length?devices:null;
  }else{
   // ready, or idle after Stop: the device choice.
-  if(!m.devices.length&&phase==='idle'&&alerts.length){
+  if(!m.devices.length&&quickFailure){
+   tone='attention';glyph='network';title='Phone unavailable';detail='Keep your phone on the same Wi-Fi with Wireless debugging on. Try again, use USB, or set up Wi-Fi below.';
+   stage=<ol className="mirror-steps"><li><b>1</b>Connect a USB cable</li><li><b>2</b>Turn on USB debugging in Developer options</li><li><b>3</b>Tap Allow on your phone</li></ol>;
+  }else if(!m.devices.length&&phase==='idle'&&alerts.length){
    tone='error';glyph='network';title='Could not check for phones';
   }else if(!m.devices.length){
    tone='attention';title='No phone found';detail=looking?'Connect by USB or set up Wi-Fi below. Yuta keeps looking for about a minute.':'Connect by USB and press Refresh, or set up Wi-Fi below.';
@@ -333,9 +354,9 @@ export function MirrorPanel({state,run,detached=false,onWirelessSetupChange}:{st
   }else{
    title=ended?'Mirroring ended':ready.length>1?'Choose a phone':'Phone ready';detail=ended?'Start again whenever you like.':'Choose the phone to mirror.';stage=devices;
   }
-  actions=refresh;
+  actions=<>{quickFailure&&<button className="mirror-primary" disabled={!!busy} onClick={()=>void call('mirror.quickOpen')}><I name="reset" size={12}/>Try again</button>}{refresh}</>;
  }
- const canWireless=!live&&!['missing','installing'].includes(phase);
+ const canWireless=!live&&!['missing','installing'].includes(phase)&&(!quickActive||wirelessOpen);
  if(wirelessOpen&&canWireless){
   tone=wirelessBusy?'busy':'idle';glyph='network';title='Mirror over Wi-Fi';detail='Pair once. Connect when you need it.';actions=null;
   stage=<WirelessSetup wireless={m.wireless} lastAddress={m.lastWirelessAddress} run={run} onClose={()=>setWirelessOpen(false)} onBusy={setWirelessBusy} onConnected={()=>{setWirelessOpen(false);keepLooking();}}/>;
