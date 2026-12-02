@@ -6,6 +6,7 @@ import {BatteryRing,bytes,Empty,I,IconButton} from './components';
 import {MediaCard,Panel} from './panels';
 import {ListeningRoom} from './media/ListeningRoom';
 import {FocusWorkspace} from './focus';
+import {mirrorSetupWidgetSize} from './mirror-geometry';
 import './widgets.css';
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
 const views=[['now','Now'],['media','Music'],['focus','Focus'],['checklist','Tasks'],['lyrics','Lyrics'],['stats','System'],['network','Network'],['agents','Work'],['teleprompter','Teleprompter']] as const;
@@ -13,14 +14,26 @@ const validView=(value:string)=>value==='mirror'||views.some(([key])=>key===valu
 
 export function DetachedWidget({initialView,state,run}:{initialView:string;state:AppState;run:Run}){
  const [view,setView]=useState(()=>validView(initialView)),[pinned,setPinned]=useState(true);
+ const [mirrorSetupOpen,setMirrorSetupOpen]=useState(false);
  useEffect(()=>setView(validView(initialView)),[initialView]);
  useEffect(()=>bridge.onUi(event=>{if(event.type==='widgetView'&&typeof event.value==='string')setView(validView(event.value));}),[]);
  useEffect(()=>{let live=true;void bridge.command('widget.state').then(result=>{const data=result.data as {pinned?:boolean}|undefined;if(live&&typeof data?.pinned==='boolean')setPinned(data.pinned);}).catch(()=>{});return()=>{live=false;};},[view]);
  const resize=useRef<{x:number;y:number;w:number;h:number;last:number}|null>(null);
+ const mirror=state.mirror,mirrorLive=mirror?.phase==='starting'||mirror?.phase==='live';
+ const mirrorRows=mirror?.devices.map(device=>device.status).join('|');
+ useEffect(()=>{
+  if(view!=='mirror'||!mirror)return;
+  const target=mirrorSetupWidgetSize(mirror,{width:innerWidth,setupOpen:mirrorSetupOpen});
+  // The main process remembers the last live dimensions separately and rejects
+  // every automatic resize once the user has manually chosen this widget's size.
+  let current=true;
+  void Promise.resolve().then(()=>current?run('widget.resize',{...target,automatic:true,mirrorState:mirrorLive?'live':'setup'}):undefined).catch(()=>{});
+  return()=>{current=false;};
+ },[view,mirror?.phase,mirrorRows,mirror?.error,mirror?.wireless?.phase,mirror?.wireless?.error,mirror?.wireless?.choices?.length,mirrorSetupOpen]);
  const stats=state.stats;
  const navigate=(tab:Tab)=>void run('widget.navigate',{view:tab==='home'?'now':tab});
  let content:React.ReactNode;
- if(view==='mirror')content=<MirrorSurface state={state} run={run} detached/>;
+ if(view==='mirror')content=<MirrorSurface state={state} run={run} detached onWirelessSetupChange={setMirrorSetupOpen}/>;
  else if(view==='media'||view==='lyrics')content=<ListeningRoom state={state} run={run} view={view==='lyrics'?'lyrics':'player'}/>;
  else if(view==='focus'||view==='checklist')content=<>
   <FocusWorkspace state={state} run={run} view={view==='focus'?'timer':'tasks'}/>

@@ -16,6 +16,7 @@ const WIDGET_PROFILES = {
 };
 const VIEWS = Object.keys(WIDGET_PROFILES);
 const sameBounds = (a, b) => a && b && ['x', 'y', 'width', 'height'].every(key => a[key] === b[key]);
+const mirrorLiveSize = value => value && ['width','height'].every(key => Number.isFinite(value[key]) && value[key] >= 100 && value[key] <= 10000) ? {width:value.width,height:value.height} : null;
 function minimum(view, area) {
   const [width, height] = (WIDGET_PROFILES[view] || WIDGET_PROFILES.now).min;
   return [Math.min(area.width, width), Math.min(area.height, height)];
@@ -46,7 +47,8 @@ class Widgets {
     const bounds = window.getBounds();
     // A temporary smaller display must not replace the user's preferred size.
     const preferred = sameBounds(bounds, window.widgetProgrammatic) && this.saved[window.widgetView];
-    this.saved[window.widgetView] = {...(preferred || bounds), pinned: window.isAlwaysOnTop(), userResized: !!window.widgetUserResized};
+    this.saved[window.widgetView] = {...(preferred || bounds), pinned: window.isAlwaysOnTop(), userResized: !!window.widgetUserResized,
+      ...(window.widgetView === 'mirror' ? {mirrorSetup:!!window.widgetMirrorSetup,mirrorLiveSize:mirrorLiveSize(window.widgetMirrorLiveSize)} : {})};
     fs.mkdirSync(path.dirname(this.file), {recursive: true});
     fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.saved)); fs.renameSync(this.file + '.tmp', this.file);
   }
@@ -69,6 +71,7 @@ class Widgets {
     const window = new this.BrowserWindow(this.options({...bounds, minWidth, minHeight, resizable: true, transparent: false, backgroundColor: '#101015', roundedCorners: true, skipTaskbar: false, alwaysOnTop: stored?.pinned !== false, title: 'Yuta widget'}));
     this.live.add(window); window.widgetView = view; window.widgetProgrammatic = bounds;
     window.widgetUserResized = stored ? stored.userResized !== false : false;
+    if (view === 'mirror') {window.widgetMirrorSetup=!!stored?.mirrorSetup;window.widgetMirrorLiveSize=mirrorLiveSize(stored?.mirrorLiveSize);}
     this.secure(window); this.protect(window);
     const schedule = resized => {
       if (window.widgetApplying || sameBounds(window.getBounds(), window.widgetProgrammatic)) return;
@@ -93,7 +96,20 @@ class Widgets {
       const current = window.getBounds(), area = this.screen.getDisplayMatching(current).workArea;
       if (args.automatic === true) {
         if (window.widgetUserResized) return {applied:false,userSized:true};
-        const bounds = safeBounds({...current,width:args.width,height:args.height},area,window.widgetView);
+        let target={width:args.width,height:args.height};
+        if (args.mirrorState !== undefined) {
+          if (window.widgetView !== 'mirror' || !['setup','live'].includes(args.mirrorState)) throw new Error('Choose a supported phone sizing state');
+          if (args.mirrorState === 'setup') {
+            if (!window.widgetMirrorSetup) window.widgetMirrorLiveSize={width:current.width,height:current.height};
+            window.widgetMirrorSetup=true;
+          } else {
+            if (!window.widgetMirrorSetup) return {applied:false};
+            target=mirrorLiveSize(window.widgetMirrorLiveSize)||{width:WIDGET_PROFILES.mirror.size[0],height:WIDGET_PROFILES.mirror.size[1]};
+            window.widgetMirrorSetup=false;
+          }
+        } else if (window.widgetView === 'mirror' && window.widgetMirrorSetup) return {applied:false,setupSized:true};
+        const bounds = safeBounds({...current,...target},area,window.widgetView);
+        if (window.widgetView === 'mirror' && !window.widgetMirrorSetup) window.widgetMirrorLiveSize={width:bounds.width,height:bounds.height};
         this.saved[window.widgetView] = {...bounds,pinned:window.isAlwaysOnTop(),userResized:false};
         this.applyBounds(window,bounds,area);this.save(window);return {applied:true,bounds};
       }

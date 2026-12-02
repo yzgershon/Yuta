@@ -76,15 +76,57 @@ test('notch size wraps the live video for both orientations within the shell cap
   assert.ok(topLandscape.width > topPortrait.width, 'landscape video widens the island');
 });
 
-test('setup phases keep the existing setup sizes, clamped to the display', () => {
-  for (const phase of ['idle', 'missing', 'devices', 'error', 'installing']) {
-    assert.deepEqual(plain(g.mirrorNotchSize({ phase, video: landscape }, { side: false })), plain(g.SETUP.top));
-    assert.deepEqual(plain(g.mirrorNotchSize({ phase }, { side: true })), plain(g.SETUP.side));
+test('ready and ended sizes wrap one phone while preserving the full shell header width', () => {
+  for (const phase of ['idle', 'ready']) {
+    const mirror={phase,devices:[{status:'device'}],video:landscape};
+    assert.deepEqual(plain(g.mirrorNotchSize(mirror, { side: false })), plain(g.SETUP.top));
+    assert.deepEqual(plain(g.mirrorNotchSize(mirror, { side: true })), plain(g.SETUP.side));
+    assert.ok(g.SETUP.top.width>=600,'room for the existing tabs and shell actions');
   }
-  assert.deepEqual(plain(g.mirrorNotchSize(null, { side: false, maxHeight: 300, maxWidth: 500 })), { width: 500, height: 300 });
+  assert.deepEqual(plain(g.mirrorNotchSize(null, { side: false, maxHeight: 300, maxWidth: 500 })), { width: 500, height: 127 });
   // Starting without a first frame uses the upright default, so the island does not jump for the common case.
   const starting = g.mirrorNotchSize({ phase: 'starting', video: null }, caps.top);
   assert.deepEqual(plain(starting), plain(g.mirrorNotchSize(live({ width: 1080, height: 2340 }), caps.top)));
+});
+
+test('multi-phone catalogues grow to three rows then keep a bounded scroll viewport',()=>{
+ const size=n=>g.mirrorNotchSize({phase:'ready',devices:Array.from({length:n},()=>({status:'device'}))},caps.top);
+ assert.equal(size(2).height-size(1).height,66);assert.equal(size(3).height-size(2).height,66);
+ assert.deepEqual(plain(size(30)),plain(size(3)));
+ const chooser=g.mirrorNotchSize({phase:'ready',wireless:{phase:'choosing',choices:[{},{}]}},caps.top);
+ assert.deepEqual(plain(chooser),plain(size(2)));
+});
+
+test('an empty catalogue and initial check do not reserve space for nonexistent phone rows',()=>{
+ const empty={phase:'ready',devices:[]};
+ assert.equal(g.mirrorNotchSize(empty,caps.top).height,75+104);
+ assert.equal(g.mirrorNotchSize(empty,caps.side).height,102+124);
+ for(const phase of ['checking','idle']){
+  assert.equal(g.mirrorNotchSize({phase,devices:[]},caps.top).height,75+52);
+  assert.ok(g.mirrorNotchSize({phase,devices:[],error:'Phone check failed. Retry.'},caps.top).height>75+52,'a visible error has its own space');
+ }
+});
+
+test('connection progress stays compact; setup and failure receive space with display caps enforced',()=>{
+ const ready={phase:'ready',devices:[{status:'device'}]};
+ for(const phase of ['discovering','connecting'])assert.equal(g.mirrorNotchSize({...ready,wireless:{phase}},caps.top).height,g.SETUP.top.height);
+ assert.deepEqual(plain(g.mirrorNotchSize(ready,{side:false,setupOpen:true})),plain(g.WIRELESS_SETUP.top));
+ assert.deepEqual(plain(g.mirrorNotchSize(ready,{side:true,setupOpen:true})),plain(g.WIRELESS_SETUP.side));
+ for(const phase of ['missing','installing','error']){
+  const result=g.mirrorNotchSize({phase,error:'A bounded actionable message '.repeat(20)},caps.top);
+  assert.ok(result.height>g.SETUP.top.height&&result.height<=caps.top.maxHeight);
+ }
+ const clipped=g.mirrorNotchSize(ready,{side:true,setupOpen:true,maxHeight:300});assert.equal(clipped.height,300);
+ assert.deepEqual(plain(g.mirrorNotchSize(live(portrait),{...caps.top,setupOpen:true})),plain(g.mirrorNotchSize(live(portrait),caps.top)),'a stale setup flag cannot shrink live video');
+});
+
+test('detached setup wraps content without taking over the video sizing policy',()=>{
+ const ready={phase:'ready',devices:[{status:'device'}]};
+ assert.deepEqual(plain(g.mirrorSetupWidgetSize(ready,{width:400})),{width:400,height:220});
+ assert.deepEqual(plain(g.mirrorSetupWidgetSize(ready,{width:400,setupOpen:true})),{width:400,height:478});
+ assert.deepEqual(plain(g.mirrorSetupWidgetSize(ready,{width:600,setupOpen:true})),{width:600,height:335});
+ const many=g.mirrorSetupWidgetSize({...ready,devices:Array.from({length:20},()=>({status:'device'}))},{width:400});
+ assert.equal(many.height,302);assert.equal(many.width,400);
 });
 
 test('a short display shrinks the live island instead of overflowing it', () => {

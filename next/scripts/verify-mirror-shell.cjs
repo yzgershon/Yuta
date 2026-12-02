@@ -101,6 +101,7 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
   async function createWindow(route = '', viewport = {width: 1100, height: 760}) {
     const page = await context.newPage();
     await page.setViewportSize(viewport);
+    let mirrorSetupSized = false, mirrorLiveSize = {...viewport}, userResized = false;
     const window = new EventEmitter();
     window.id = ++nextId;
     window.webContents = new EventEmitter();
@@ -144,7 +145,24 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
           setImmediate(() => page.close().catch(() => {}));
         } else if (name === 'widget.close') setImmediate(() => page.close().catch(() => {}));
         else if (name === 'widget.resize') {
-          await page.setViewportSize({width: Math.max(320, Math.round(args.width)), height: Math.max(220, Math.round(args.height))});
+          // Match Widgets' shape protocol: a 'live' notification restores saved live bounds only after setup; its
+          // numeric fields describe setup and are not a live-video resize. Real controller persistence has its own suite.
+          let target = args;
+          if (args.automatic === true) {
+            if (userResized) return {ok: true, data: {applied: false, userSized: true}};
+            if (args.mirrorState === 'setup') {
+              if (!mirrorSetupSized) mirrorLiveSize = page.viewportSize();
+              mirrorSetupSized = true;
+            } else if (args.mirrorState === 'live') {
+              if (!mirrorSetupSized) return {ok: true, data: {applied: false}};
+              target = mirrorLiveSize;
+              mirrorSetupSized = false;
+            } else if (mirrorSetupSized) return {ok: true, data: {applied: false, setupSized: true}};
+          } else userResized = true;
+          const bounds = {width: Math.max(320, Math.round(target.width)), height: Math.max(220, Math.round(target.height))};
+          if (!mirrorSetupSized) mirrorLiveSize = bounds;
+          await page.setViewportSize(bounds);
+          return {ok: true, data: {applied: true, bounds}};
         } else if (name === 'widget.state') return {ok: true, data: {pinned: true, view: 'mirror'}};
         return {ok: true};
       } catch (error) {return {ok: false, error: error.message};}
@@ -290,10 +308,18 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
 
     scanResult = {...scanResult, devices};
     await setMirror(scanResult);
-    await island.getByText('Choose a phone', {exact: true}).waitFor();
-    check(await island.getByText('Choose a phone', {exact: true}).isVisible(), 'Multiple authorized phones require an explicit choice');
+    const phoneHeading = island.locator('.mirror-heading strong').filter({hasText: /^Phone mirror$/});
+    const deviceChoices = island.getByRole('list', {name: 'Android phones'}).getByRole('button');
+    await phoneHeading.waitFor();
+    check(await deviceChoices.count() === devices.length
+      && await deviceChoices.evaluateAll(buttons => buttons.every(button => !button.disabled && button.checkVisibility()))
+      && calls('mirror.start').length === 0, 'Multiple authorized phones remain visible and require an explicit choice');
     await setMirror({phase: 'checking'});
-    check(await island.locator('.mirror-panel[data-phase="ready"]').isVisible() && await island.getByText('Choose a phone', {exact: true}).isVisible(), 'Refreshing a settled device list does not flash an empty waiting view');
+    check(await island.locator('.mirror-panel[data-phase="ready"]').isVisible() && await phoneHeading.isVisible()
+      && await deviceChoices.count() === devices.length
+      && await deviceChoices.evaluateAll(buttons => buttons.every(button => button.checkVisibility()))
+      && await island.getByText('Looking for your phone', {exact: true}).count() === 0,
+      'Refreshing a settled device list preserves both phone rows without flashing a waiting view');
     await setMirror({phase: 'ready'});
     await screenshot(island, 'device-choice');
     await island.getByRole('button', {name: /Fixture Pixel.*Mirror/}).press('Enter');
@@ -404,7 +430,8 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await island.getByRole('button', {name: 'Stop', exact: true}).press('Space');
     await phase(island, 'idle');
     check(native.bounds.visible === false && host.owner === null, 'Stop works from the keyboard and removes the native surface');
-    check(await island.getByText('Mirroring ended', {exact: true}).isVisible(), 'Stopped session retains an explicit restart choice');
+    check(await island.getByRole('button', {name: /Fixture Pixel.*Mirror again/}).isVisible(), 'Stopped session retains an explicit restart choice');
+    check(await island.getByText('Mirroring ended', {exact: true}).count() === 1, 'Stopped session announces that mirroring ended');
 
     await setMirror({phase: 'error', activeDevice: null, error: 'Fixture phone disconnected while mirroring'});
     await island.getByText('Phone disconnected', {exact: true}).waitFor();

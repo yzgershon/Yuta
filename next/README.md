@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.12**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.13**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/Yuta-0.5.0-preview.12-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/Yuta-0.5.0-preview.12-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.12) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.12/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.13/Yuta-0.5.0-preview.13-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.13/Yuta-0.5.0-preview.13-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.13) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.13/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -75,6 +75,12 @@ Speech model weights load when dictation needs them and release after two quiet
 minutes. Hidden visualizers stop capturing audio, and silent waveforms stop drawing.
 
 ## Android phone mirror
+
+Phone setup wraps its content. With one ready device, the normal top-notch panel
+is 600 by 185 logical pixels, with one device row and a **Mirror** or **Mirror again**
+action. The opaque glass surface keeps controls readable over other windows.
+Detached setup adjusts its height to the current state; manually chosen live-view
+dimensions remain remembered.
 
 Click the **Phone** icon in the header, or open **Tools > Phone mirror**.
 **Set up phone tools** downloads the official

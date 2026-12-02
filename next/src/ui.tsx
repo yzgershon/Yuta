@@ -83,12 +83,13 @@ export function App(){
  const sideHeights:Partial<Record<Tab,number>>={home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
  const mirrorSize=mirrorOpen?mirrorNotchSize(state.mirror,{
   side,
+  setupOpen:wirelessSetup,
   maxHeight:Math.min(side?520:408,viewportHeight/s.scale-16)
  }):null;
  const width=mirrorSize?.width??(side?400:dimensions[tab][0]);
  const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
  const height=Math.min(mirrorSize?.height??(side?(sideHeights[tab]||480):dimensions[tab][1]),viewportHeight/scale-16);
- const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?'rgba(28,28,32,.82)':'rgba(9,9,11,.985)';
+ const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?(mirrorOpen&&displayOpen?'#171820':'rgba(28,28,32,.82)'):'rgba(9,9,11,.985)';
  // Keep user-triggered movement brief in Saver. A settled tween does no idle work.
  let shellTransition: Transition = {type:'spring', stiffness:300, damping:28, mass:.75, restDelta:.001};
  const easeOut: [number, number, number, number] = [.22, 1, .36, 1];
@@ -186,7 +187,7 @@ export function App(){
   <AgentBadge state={state} open={openAgents}/>
   <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
   {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
-  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}?</button>}
+  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
   {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
   <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>
