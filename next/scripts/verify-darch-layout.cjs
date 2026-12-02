@@ -44,8 +44,24 @@ function installProbe(){
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.waitForSelector('.island');
   const header=()=>page.locator('.island-clip>.expanded-content .notch-header');
   const tab=name=>header().getByRole('tab',{name,exact:true});
-  // Real pointer click on a header tab. If something covers it, record that and switch through the native event so the run continues.
-  const press=async(name,label)=>{const ok=await tab(name).click({timeout:4000}).then(()=>true,()=>false);if(!ok){expect(false,'host',`${label}: ${name} tab is not clickable (covered)`);await page.evaluate(value=>window.__ui({type:'selectTab',value}),name.toLowerCase());}};
+  // Preserve the real pointer assertion. A failure can be collapse or movement,
+  // not necessarily an overlay; capture the actual error before continuing.
+  const press=async(name,label)=>{
+   try{await tab(name).click({timeout:4000});}
+   catch(error){
+    const geometry=await page.evaluate(()=>({
+     island:document.querySelector('.island')?.className,
+     bounds:document.querySelector('.island')?.getBoundingClientRect().toJSON(),
+     tabs:[...document.querySelectorAll('.notch-header [role=tab]')].map(element=>{
+      const rect=element.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+      return {label:element.getAttribute('aria-label'),rect:rect.toJSON(),hit:hit?.outerHTML.slice(0,400)};
+     })
+    }));
+    (report.clickFailures??=[]).push({name,label,error:error.stack||String(error),geometry});
+    expect(false,'host',`${label}: ${name} pointer click failed: ${error.message.split('\n')[0]}`);
+    await page.evaluate(value=>window.__ui({type:'selectTab',value}),name.toLowerCase());
+   }
+  };
   const darch=()=>page.frames().find(f=>f.url().startsWith('https://darch-sepia.vercel.app/'));
   const waitReady=async()=>{await page.waitForFunction(()=>{const f=document.querySelector('.darch-host iframe');return f&&!document.querySelector('.darch-host .darch-loading');},null,{timeout:10000});};
   const docId=()=>darch().evaluate(()=>document.getElementById('doc').textContent);
@@ -142,7 +158,14 @@ function installProbe(){
   const send=message=>darch().evaluate(message=>window.__send(message),message);
   const step=async(label,expectOpen,extra={})=>{const stillOpen=await attemptCollapse();report.dialog.push({label,expectOpen,stillOpen,...extra});expect(stillOpen===expectOpen,'dialog',`${label}: island ${expectOpen?'held open':'collapsed'}`);};
   await send({type:'dialog',open:true});await step('dialog open holds the island',true);
-  await press('Home','dialog');await page.waitForTimeout(250);await press('Darch','dialog');await settle();
+  await press('Home','dialog');
+  // Home is narrower than Darch and recenters under the pointer. The old Home
+  // tab coordinate can end up outside the physical notch, correctly triggering
+  // collapse. Move inside both header widths while the spring settles, then
+  // make the real return click. This case tests dialog retention, not leaving.
+  const returningHeader=await header().boundingBox();assert.ok(returningHeader,'Home header remains open for the return path');
+  await page.mouse.move(returningHeader.x+returningHeader.width/2,returningHeader.y+returningHeader.height/2);
+  await press('Darch','dialog');await settle();
   await step('hold survives a tab switch',true,{draft:await draftText(),sameDocument:(await docId())===firstDoc});
   expect(await draftText()==='Retained draft: 1','dialog','tab switch keeps the unsaved draft');
   await send({type:'dialog',open:false});await step('dialog closed releases the hold',false);await reopen();
