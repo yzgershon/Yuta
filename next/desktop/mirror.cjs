@@ -152,7 +152,7 @@ class AndroidMirror {
             const current = await this.readIdentity(tool, active.adbSerial || active.id, operation.signal, active.name); if (canceled()) return this.snapshot();
             if (current && expected && !sameIdentity(expected, current)) { this.allowedWireless.delete(active.id); throw new Error('The saved address now belongs to a different phone. Find or select your phone again.'); }
             if (current) {
-              this.identity = current; this.wirelessChoices = [];
+              this.identity = !current.guid && expected?.guid && sameIdentity(expected, current) ? { ...current, guid: expected.guid } : current; this.wirelessChoices = [];
               return this.emit({ devices: connected, wireless: { phase: 'connected', address: active.id, error: '' } });
             }
           }
@@ -189,12 +189,12 @@ class AndroidMirror {
         }
         // Cached endpoints remain useful when the network blocks multicast.
         // Authorization and saved identity are checked again after connecting.
-        if (!selected && this.lastWirelessAddress) selected = { address: this.lastWirelessAddress, service: '', name: expected?.name || 'Android phone' };
+        if (!selected && this.lastWirelessAddress) selected = { address: this.lastWirelessAddress, service: '', name: expected?.name || 'Android phone', cached: true };
         if (!selected) throw new Error(discoveryFailed ? 'Phone discovery is unavailable on this network. Keep Wireless debugging on, or connect using its current address.' : 'No paired phone is advertising Wireless debugging. Turn it on and keep both devices on the same Wi-Fi, or pair a phone first.');
       }
       if (canceled()) return this.snapshot();
       for (const row of [selected, ...alternatives]) {
-        const context = { operation, sequence, expected, service: row.service, bootstrapAlias, requireIdentity: true, keepOperation: true };
+        const context = { operation, sequence, expected, service: row.service, bootstrapAlias, requireIdentity: true, keepOperation: true, timeout: row.cached ? 5000 : 15000 };
         const result = await this.wirelessAction('connect', row.address, undefined, context);
         if (canceled() || result.wireless.phase === 'connected' || !['timeout', 'unreachable', 'refused'].includes(context.failureReason)) return result;
       }
@@ -225,7 +225,7 @@ class AndroidMirror {
         ++this.generation; this.requestedHost = null; await this.finish(this.session);
         if (canceled()) return this.snapshot(); this.unbind(); this.host = null; this.native?.release(); this.emit({ phase: 'idle', activeDevice: null, error: '' });
       }
-      const output = await this.wirelessRun(tool.adb, [action, address], { cwd: path.dirname(tool.adb), env: toolEnvironment(tool), timeout: action === 'pair' ? 30000 : 15000, signal: operation.signal }, code); code = undefined;
+      const output = await this.wirelessRun(tool.adb, [action, address], { cwd: path.dirname(tool.adb), env: toolEnvironment(tool), timeout: action === 'pair' ? 30000 : context?.timeout || 15000, signal: operation.signal }, code); code = undefined;
       if (canceled()) return this.snapshot();
       const escapedAddress = address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (action === 'pair') {
@@ -267,7 +267,13 @@ class AndroidMirror {
         }
         this.allowedWireless.add(address); this.lastWirelessAddress = address;
         if (selected.adbSerial) this.transportAliases.set(selected.adbSerial, address);
-        if (identity) this.identity = identity;
+        // Retail phones may hide adbd's GUID property from the shell. After
+        // TLS authorization and an exact Android serial-prefix match, retain
+        // the matched advertised GUID for precise future discovery preference.
+        if (identity) {
+          const verifiedGuid = context?.service && matchesService(identity, context.service) ? context.service : context?.expected?.guid && sameIdentity(context.expected, identity) ? context.expected.guid : '';
+          this.identity = !identity.guid && verifiedGuid ? { ...identity, guid: verifiedGuid } : identity;
+        }
         else if (!context) this.identity = null;
         this.wirelessChoices = [];
       }

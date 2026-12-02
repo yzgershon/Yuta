@@ -164,7 +164,8 @@ test('authorized ADB mDNS alias bootstraps identity and remains the actual selec
 
 test('vetted Android serial can verify its advertised GUID when the GUID property is unavailable', async () => {
   const f = fixture({ restoredIdentity: { ...identity, guid: '' }, run: async (_file, args) => args[0] === 'devices' ? `${address} device model:Test_Phone\n` : args.at(-1) === 'persist.adb.wifi.guid' ? '' : identity.serial });
-  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'connected'); assert.equal(result.wireless.identity.serial, identity.serial); assert.equal(result.wireless.identity.guid, ''); await f.mirror.dispose();
+  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'connected'); assert.equal(result.wireless.identity.serial, identity.serial); assert.equal(result.wireless.identity.guid, identity.guid);
+  f.mirror.discovery = () => assert.fail('Already connected'); assert.equal((await f.mirror.resolveWireless()).wireless.identity.guid, identity.guid); await f.mirror.dispose();
 });
 
 test('unreachable advertised address retries only another address of the same paired phone', async () => {
@@ -184,37 +185,70 @@ test('Windows discovery fills a missing preferred service even when ADB lists an
   assert.equal(result.length, 2); assert.ok(result.some(row => row.service === identity.guid));
 });
 
-function fakeDns() {
-  const encoded = new WeakMap(), callbacks = new Map(), pending = new Set(), calls = [], released = [], requestByCancel = new WeakMap(); let id = 1;
+function fakeDns({ resolveNever = false, cancelHasCallback = true } = {}) {
+  const encoded = new WeakMap(), callbacks = new Map(), pending = new Set(), calls = [], released = [], allocations = new Set(), operations = [], requestByCancel = new WeakMap(); let id = 1, insideCallback = false;
   const native = { pending, Request: 'request', Record: 'record', Instance: 'instance', Callback: 'callback' };
   native.koffi = { sizeof: () => 40, offsetof: () => 32, pointer: value => value,
+    alloc: (type, count) => { const buffer = Buffer.alloc(type === 'char16_t' ? count * 2 : type === 'request' ? 40 : 8); allocations.add(buffer); return buffer; }, free: buffer => assert.equal(allocations.delete(buffer), true, 'allocation is freed exactly once'),
     register: callback => { const pointer = id++; callbacks.set(pointer, callback); return pointer; }, unregister: pointer => { released.push(pointer); callbacks.delete(pointer); },
-    encode: (buffer, _type, value) => encoded.set(buffer, value), decode: (value, type, length) => typeof type === 'number' ? value.target : type === 'uint8' ? value : value };
+    encode: (buffer, type, value) => { if (type === 'char16_t') value.forEach((unit, i) => buffer.writeUInt16LE(unit, i * 2)); else encoded.set(buffer, value); }, decode: (value, type, length) => typeof type === 'number' ? value.target : type === 'uint8' ? value : value };
+  const fire = (request, status, pointer) => { insideCallback = true; try { callbacks.get(request.callback)(status, request.context, pointer); } finally { insideCallback = false; } };
   const begin = (mode, data, cancel) => {
+    assert.equal(insideCallback, false, 'no dnsapi operation starts synchronously inside a callback');
     const request = encoded.get(data); requestByCancel.set(cancel, request); calls.push([mode, request.query.toString('utf16le').replace(/\0$/, '')]);
-    if (mode === 'browse') setImmediate(() => callbacks.get(request.callback)?.(0, null, { type: 12, ttl: 120, length: 40, target: identity.guid + '._adb-tls-connect._tcp.local.', next: null }));
-    else setImmediate(() => callbacks.get(request.callback)?.(0, null, { name: identity.guid + '._adb-tls-connect._tcp.local', ipv4: [100, 78, 23, 41], ipv6: null, port: 39271 }));
+    operations.push({ mode, request });
+    if (mode === 'browse') setImmediate(() => fire(request, 0, { type: 12, ttl: 120, length: 0, target: identity.guid + '._adb-tls-connect._tcp.local.', next: null }));
+    else if (!resolveNever) setImmediate(() => fire(request, 0, { name: identity.guid + '._adb-tls-connect._tcp.local', ipv4: [100, 78, 23, 41], ipv6: null, port: 39271 }));
     return 9506;
   };
   native.browse = (data, cancel) => begin('browse', data, cancel); native.resolve = (data, cancel) => begin('resolve', data, cancel);
-  const cancelFn = () => {}; cancelFn.async = (cancel, complete) => { const request = requestByCancel.get(cancel); calls.push(['cancel']); setImmediate(() => { callbacks.get(request.callback)?.(1223, null, null); complete(null, 0); }); };
-  native.cancelBrowse = native.cancelResolve = cancelFn;
+  const cancelFn = mode => ({ async: (cancel, complete) => { const request = requestByCancel.get(cancel); calls.push(['cancel', mode]); setImmediate(() => { if (mode === 'browse' && cancelHasCallback) fire(request, 1223, null); complete(null, 0); }); } });
+  native.cancelBrowse = cancelFn('browse'); native.cancelResolve = cancelFn('resolve');
   native.freeRecords = () => calls.push(['freeRecords']); native.freeInstance = () => calls.push(['freeInstance']);
-  return { native, calls, released, callbacks };
+  return { native, calls, released, callbacks, allocations, operations, fire };
 }
 
-test('Windows DNS-SD resolves only advertised PTR names, frees records and waits to release canceled callbacks', async () => {
+test('Windows DNS-SD defers advertised PTR resolution and frees native storage while retaining lifetime callbacks', async () => {
   const f = fakeDns(); const result = await windowsDiscovery({ native: f.native, timeout: 100 });
   assert.deepEqual(result, [candidate]); assert.deepEqual(f.calls.filter(call => ['browse', 'resolve'].includes(call[0])), [['browse', '_adb-tls-connect._tcp.local'], ['resolve', identity.guid + '._adb-tls-connect._tcp.local']]);
   await new Promise(done => setImmediate(() => setImmediate(done)));
-  assert.equal(f.native.pending.size, 0); assert.equal(f.callbacks.size, 0); assert.equal(f.released.length, 2);
+  assert.equal(f.native.pending.size, 0); assert.equal(f.native.requests.size, 0); assert.equal(f.callbacks.size, 2); assert.equal(f.released.length, 0); assert.equal(f.allocations.size, 0);
   assert.equal(f.calls.filter(call => call[0] === 'freeRecords').length, 1); assert.equal(f.calls.filter(call => call[0] === 'freeInstance').length, 1);
 });
 
-test('Windows DNS-SD abort cancels its own request and retains callback until final cancellation acknowledgement', async () => {
+test('Windows DNS-SD abort frees its own native storage after the cancellation call returns', async () => {
   const f = fakeDns(), controller = new AbortController();
   const promise = windowsDiscovery({ native: f.native, signal: controller.signal, timeout: 2000 }); controller.abort();
-  await assert.rejects(promise, { name: 'AbortError' }); assert.equal(f.native.pending.size, 1);
+  await assert.rejects(promise, { name: 'AbortError' }); assert.equal(f.native.pending.size, 0);
   await new Promise(done => setImmediate(() => setImmediate(done)));
-  assert.equal(f.native.pending.size, 0); assert.equal(f.callbacks.size, 0); assert.equal(f.calls.filter(call => call[0] === 'resolve').length, 0);
+  assert.equal(f.native.pending.size, 0); assert.equal(f.native.requests.size, 0); assert.equal(f.callbacks.size, 2); assert.equal(f.allocations.size, 0); assert.equal(f.calls.filter(call => call[0] === 'resolve').length, 0);
+});
+
+test('repeated resolve results and late callbacks keep valid lifetime trampolines and free every result', async () => {
+  const f = fakeDns({ resolveNever: true }), response = port => ({ name: identity.guid + '._adb-tls-connect._tcp.local', ipv4: [100, 78, 23, 41], ipv6: null, port });
+  const task = windowsDiscovery({ native: f.native, timeout: 100 });
+  await new Promise(done => setImmediate(() => setImmediate(done)));
+  const request = f.operations.find(op => op.mode === 'resolve').request;
+  f.fire(request, 0, response(39271)); f.fire(request, 0, response(39272));
+  const result = await task; assert.equal(result.length, 2);
+  await new Promise(done => setImmediate(() => setImmediate(done)));
+  f.fire(request, 0, response(39273)); f.fire(request, 1223, null);
+  assert.equal(f.calls.filter(call => call[0] === 'freeInstance').length, 3);
+  assert.equal(f.native.requests.size, 0); assert.equal(f.callbacks.size, 2); assert.equal(f.allocations.size, 0);
+});
+
+test('forty unanswered resolves cancel without any final native callback and never exhaust discovery', async () => {
+  const f = fakeDns({ resolveNever: true, cancelHasCallback: false });
+  for (let i = 0; i < 40; i++) {
+    const controller = new AbortController(), task = windowsDiscovery({ native: f.native, signal: controller.signal, timeout: 5000 });
+    await new Promise(done => setImmediate(() => setImmediate(done))); controller.abort();
+    await assert.rejects(task, { name: 'AbortError' }); await new Promise(done => setImmediate(() => setImmediate(done)));
+    assert.equal(f.native.pending.size, 0); assert.equal(f.native.requests.size, 0); assert.equal(f.allocations.size, 0);
+  }
+  assert.equal(f.operations.filter(op => op.mode === 'resolve').length, 40); assert.equal(f.callbacks.size, 2); assert.equal(f.released.length, 0);
+});
+
+test('stale cached endpoint fallback has a five-second connection deadline', async () => {
+  let timeout; const f = fixture({ restoredEndpoint: oldAddress, restoredIdentity: identity, discovery: async () => [], wirelessRun: async (_file, _args, options) => { timeout = options.timeout; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); } });
+  const result = await f.mirror.resolveWireless(); assert.equal(result.wireless.phase, 'error'); assert.equal(timeout, 5000); await f.mirror.dispose();
 });

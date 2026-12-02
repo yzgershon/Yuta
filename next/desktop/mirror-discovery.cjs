@@ -75,7 +75,10 @@ let api;
 function dnsApi() {
   if (api) return api;
   if (process.platform !== 'win32') throw new Error('Windows DNS-SD is unavailable');
-  const koffi = require('koffi'), dll = koffi.load('dnsapi.dll');
+  const koffi = require('koffi'), kernel = koffi.load('kernel32.dll');
+  const directory = Buffer.alloc(2048), length = kernel.func('uint32 __stdcall GetSystemDirectoryW(void*, uint32)')(directory, 1024);
+  if (!length || length >= 1024) throw new Error('Windows system directory is unavailable');
+  const dll = koffi.load(path.join(directory.subarray(0, length * 2).toString('utf16le'), 'dnsapi.dll'));
   const Request = koffi.struct({ version: 'uint32', interfaceIndex: 'uint32', query: 'void*', callback: 'void*', context: 'void*' });
   const Record = koffi.struct({ next: 'void*', name: 'void*', type: 'uint16', length: 'uint16', flags: 'uint32', ttl: 'uint32', reserved: 'uint32', target: 'void*' });
   const Instance = koffi.struct({ name: 'char16_t*', host: 'char16_t*', ipv4: 'void*', ipv6: 'void*', port: 'uint16', priority: 'uint16', weight: 'uint16', count: 'uint32', keys: 'void*', values: 'void*', interfaceIndex: 'uint32' });
@@ -91,37 +94,64 @@ function dnsApi() {
   return api;
 }
 
-// Registered callbacks and UTF-16/request/cancel buffers must outlive the native
-// operation. Browse cancellation supplies a final ERROR_CANCELLED callback.
-// A capped set retains them until that callback, rather than freeing pointers
-// still owned by Windows. Queries are never kept running between user actions.
+// Windows can issue repeated resolve results and callbacks after cancellation.
+// Keep just two trampolines for the module lifetime. Integer contexts route
+// results without dereferencing request memory; late/unknown results are freed.
+function callbackRouter(native) {
+  if (native.callbacks) return native.callbacks;
+  native.requests = new Map(); native.nextContext = 1n;
+  const register = resolveMode => native.koffi.register((status, context, pointer) => {
+    const request = native.requests.get(String(context || 0));
+    try { if (request && !request.cancelled && status === 0 && pointer) request.receive(pointer); }
+    catch { /* Ignore malformed/unusable service records. */ }
+    finally {
+      if (pointer) { if (resolveMode) native.freeInstance(pointer); else native.freeRecords(pointer, 1); }
+      if (request && status === 1223 && !request.cancelled) {
+        native.pending.delete(request);
+        // Never free Windows-owned memory while inside its relayed callback.
+        setImmediate(request.cleanup);
+      }
+    }
+  }, native.koffi.pointer(native.Callback));
+  native.callbacks = { browse: register(false), resolve: register(true) };
+  return native.callbacks;
+}
+
+// Request/query/cancel storage is allocated outside the moving JS heap. A
+// cancellation is complete when its native call returns; ResolveCancel does not
+// promise a final callback, so waiting for one would leak every stale service.
 function windowsDiscovery({ signal, timeout = 4500, preferredServices = [], native = dnsApi() } = {}) {
   if (signal?.aborted) return Promise.reject(abortError());
-  const { koffi, Request, Record, Instance, Callback } = native;
+  const { koffi, Request, Record, Instance } = native, callbacks = callbackRouter(native);
   if (native.pending.size >= 32) return Promise.reject(new Error('Windows phone discovery is still stopping. Try again shortly.'));
   return new Promise((resolve, reject) => {
     let done = false, timer, early;
     const preferred = new Set(preferredServices.map(serviceGuid).filter(Boolean));
     const rows = [], requests = new Set(), names = new Set();
-    const release = request => { if (request.released) return; request.released = true; requests.delete(request); native.pending.delete(request); setImmediate(() => koffi.unregister(request.callback)); };
-    const cancel = request => { if (request.released || request.cancelled || request.completing) return; request.cancelled = true; request.cancelFn.async(request.cancel, () => {}); };
+    const cancel = request => {
+      if (request.released || request.cancelled) return;
+      request.cancelled = true; native.pending.delete(request);
+      // Use the async binding: dnsapi may wait for an in-flight callback, which
+      // Koffi relays to this event loop. A synchronous cancel can deadlock it.
+      request.cancelFn.async(request.cancel, () => setImmediate(request.cleanup));
+    };
     const finish = error => { if (done) return; done = true; clearTimeout(timer); clearTimeout(early); signal?.removeEventListener('abort', aborted); for (const request of requests) cancel(request); error ? reject(error) : resolve(uniqueCandidates(rows)); };
     const aborted = () => finish(abortError());
     const begin = (name, resolveMode, receive) => {
-      const request = { query: Buffer.from(name + '\0', 'utf16le'), data: Buffer.alloc(koffi.sizeof(Request)), cancel: Buffer.alloc(koffi.sizeof('void*')), cancelFn: resolveMode ? native.cancelResolve : native.cancelBrowse, released: false, cancelled: false };
-      request.callback = koffi.register((status, _context, pointer) => {
-        request.completing = resolveMode || status === 1223;
-        try { if (!done && status === 0 && pointer) receive(pointer); }
-        catch { /* Ignore malformed/unusable service records. */ }
-        finally {
-          if (pointer) { if (resolveMode) native.freeInstance(pointer); else native.freeRecords(pointer, 1); }
-          if (resolveMode || status === 1223) release(request);
-        }
-      }, koffi.pointer(Callback));
-      koffi.encode(request.data, Request, { version: 1, interfaceIndex: 0, query: request.query, callback: request.callback, context: null });
+      if (done || native.pending.size >= 32) return;
+      const context = native.nextContext++, request = { query: koffi.alloc('char16_t', name.length + 1), data: koffi.alloc(Request, 1), cancel: koffi.alloc('void*', 1), cancelFn: resolveMode ? native.cancelResolve : native.cancelBrowse, released: false, cancelled: false, receive: pointer => { if (!done) receive(pointer); } };
+      request.cleanup = () => {
+        if (request.released) return; request.released = true;
+        native.requests.delete(String(context)); native.pending.delete(request); requests.delete(request);
+        koffi.free(request.query); koffi.free(request.data); koffi.free(request.cancel);
+      };
+      const units = Array.from(name, letter => letter.charCodeAt(0)).concat(0);
+      koffi.encode(request.query, 'char16_t', units, units.length); koffi.encode(request.cancel, 'void*', null);
+      koffi.encode(request.data, Request, { version: 1, interfaceIndex: 0, query: request.query, callback: resolveMode ? callbacks.resolve : callbacks.browse, context });
+      native.requests.set(String(context), request);
       requests.add(request); native.pending.add(request);
       const status = (resolveMode ? native.resolve : native.browse)(request.data, request.cancel);
-      if (status !== 9506) { release(request); if (!resolveMode) finish(new Error('Windows could not discover nearby phones. Check Wireless debugging and the local network.')); }
+      if (status !== 9506) { request.cleanup(); if (!resolveMode) finish(new Error('Windows could not discover nearby phones. Check Wireless debugging and the local network.')); }
       return request;
     };
     const resolveName = name => {
@@ -153,9 +183,11 @@ function windowsDiscovery({ signal, timeout = 4500, preferredServices = [], nati
           const record = koffi.decode(current, Record);
           // The DNS_RECORD data union is not always a pointer (A/AAAA contain
           // address bytes). Decode a UTF-16 target only after the PTR tag check.
-          if (record.type === 12 && record.ttl > 0 && record.length >= koffi.sizeof('void*')) {
+          if (record.type === 12 && record.ttl > 0 && record.target) {
             const target = koffi.decode(current, koffi.offsetof(Record, 'target'), 'char16_t*');
-            if (serviceGuid(target)) resolveName(target.replace(/\.$/, ''));
+            // Copy only the name now. Starting another dnsapi operation while
+            // Windows is blocked in this callback could deadlock its DNS lock.
+            if (serviceGuid(target)) setImmediate(() => { if (!done) resolveName(target.replace(/\.$/, '')); });
           }
           current = record.next;
         }
