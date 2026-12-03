@@ -33,7 +33,7 @@ internal static class Program
         if(startupArgs.Contains("--audio-self-test")) { SpectrumMeter.Verify(); return; }
         if(startupArgs.Contains("--migration-self-test")) { LegacyProfile.Verify();return; }
         if(startupArgs.Contains("--notification-policy-self-test")) { NotificationPolicy.Verify();return; }
-        if(startupArgs.Contains("--notification-policy-read")) { Emit(NotificationPolicy.Read());return; }
+        if(startupArgs.Contains("--notification-policy-read")) { Emit(NotificationPolicy.Read(startupArgs.Contains("--during-do-not-disturb")));return; }
         Console.InputEncoding=System.Text.Encoding.UTF8;
         Console.OutputEncoding=new System.Text.UTF8Encoding(false);
         try { MediaManager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); }
@@ -138,7 +138,11 @@ internal static class Program
         switch(name)
         {
             case "wifi.toggle": await WifiService.Toggle();Emit(new{type="wifi",data=await WifiService.Read()});break;
-            case "notifications.configure": await Notifications.Configure(args.GetProperty("enabled").GetBoolean(),args.TryGetProperty("request",out var request)&&request.GetBoolean());break;
+            case "notifications.configure":
+                await Notifications.Configure(args.GetProperty("enabled").GetBoolean(),
+                    args.TryGetProperty("request",out var request)&&request.GetBoolean(),
+                    args.TryGetProperty("duringDoNotDisturb",out var duringDnd)&&duringDnd.GetBoolean());
+                break;
             case "bluetooth.refresh": await ReadBluetooth();break;
             case "runtime.meter": MeterEnabled=args.GetProperty("enabled").GetBoolean();Audio.SetMeterEnabled(MeterEnabled);break;
             case "teleprompter.voice": Audio.SetPrompterVoice(args.GetProperty("enabled").GetBoolean());break;

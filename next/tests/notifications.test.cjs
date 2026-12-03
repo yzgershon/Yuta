@@ -1,5 +1,21 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');const {NotificationPreviews}=require('../desktop/notifications.cjs');
 const {notificationDisposition}=require('../desktop/notifications.cjs');
+test('existing profiles keep following Windows DND until the notch override is selected',t=>{
+ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+ const {StateStore}=require('../desktop/state.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'yuta-dnd-'));
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({settings:{notificationPreviews:true}}));
+ const store=new StateStore(dir);
+ assert.equal(store.data.settings.notificationsDuringDnd,false);
+ store.updateSettings({notificationsDuringDnd:true});
+ const restored=new StateStore(dir);
+ assert.equal(restored.data.settings.notificationsDuringDnd,true);
+ assert.equal(restored.data.settings.notificationPreviews,true);
+ assert.throws(()=>restored.updateSettings({notificationsDuringDnd:'yes'}));
+ restored.updateSettings({notificationsDuringDnd:false});
+ assert.equal(new StateStore(dir).data.settings.notificationsDuringDnd,false);
+});
 test('notification previews are bounded, short-lived and never replay while hidden',()=>{let now=100000,current;const n=new NotificationPreviews(v=>current=v,()=>now);n.enable(true);const item=id=>({id,createdAt:now,app:'App',title:'Message',body:'Private text'});n.accept(item('one'));n.tick(true);assert.equal(current.id,'one');n.accept(item('one'));n.accept(item('two'));now+=5001;n.tick(true);assert.equal(current,null);now+=501;n.tick(true);assert.equal(current.id,'two');n.dismiss('two');n.accept(item('three'));n.tick(false);n.tick(true);assert.equal(current,null);n.accept({...item('old'),createdAt:now-21000});n.tick(true);assert.equal(current,null);});
 test('revoking permission clears content, sanitizes bidi, rejects unsafe icons',()=>{let current;const n=new NotificationPreviews(v=>current=v,()=>100000);n.enable(true);n.accept({id:'x',createdAt:100000,title:'a\u202eb\n',icon:'file:///private.png'});n.tick(true);assert.equal(current.title,'ab');assert.equal(current.icon,null);n.enable(false);assert.equal(current,null);n.accept({id:'y',createdAt:100000});n.tick(true);assert.equal(current,null);});
 test('open menu and brief competing surfaces defer a fresh preview until it can be read',()=>{

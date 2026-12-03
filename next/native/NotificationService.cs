@@ -9,7 +9,7 @@ internal sealed class NotificationService : IDisposable
     private readonly SemaphoreSlim gate=new(1,1);
     private readonly Dictionary<uint,DateTimeOffset> seen=new();
     private UiDispatcher? ui;
-    private bool baseline,enabled;
+    private bool baseline,enabled,duringDoNotDisturb;
     private string previousAccess="";
     internal NotificationService(Action<object> output){emit=output;}
     private static bool Packaged(){try{return !string.IsNullOrEmpty(Windows.ApplicationModel.Package.Current.Id.Name);}catch{return false;}}
@@ -24,22 +24,26 @@ internal sealed class NotificationService : IDisposable
         var key=$"{status}:{enabled}:{policy}:{code}";if(key==previousAccess)return;previousAccess=key;
         emit(new{type="notificationAccess",data=new{status,enabled,diagnosticCode=code,policy.PreviewAllowed,policy.WindowsMode,policy.Suppression}});
     }
-    internal async Task Configure(bool value,bool request)
+    internal async Task Configure(bool value,bool request,bool duringDnd)
     {
         await gate.WaitAsync();try{
-            if(enabled!=value){baseline=false;seen.Clear();}enabled=value;
+            if(enabled!=value){baseline=false;seen.Clear();}
+            enabled=value;
+            duringDoNotDisturb=duringDnd;
             if(request&&value&&Packaged()){
                 ui??=new UiDispatcher();
                 await ui.Run(async()=>await UserNotificationListener.Current.RequestAccessAsync());
             }
-            Report(Access(),NotificationPolicy.Read());
+            var policy=NotificationPolicy.Read(duringDoNotDisturb);
+            if(!policy.PreviewAllowed){baseline=false;seen.Clear();}
+            Report(Access(),policy);
         }finally{gate.Release();}
     }
     internal async Task Poll()
     {
         if(!await gate.WaitAsync(0))return;
         try{
-            var access=Access();var policy=NotificationPolicy.Read();Report(access,policy);
+            var access=Access();var policy=NotificationPolicy.Read(duringDoNotDisturb);Report(access,policy);
             if(!enabled||access!="allowed"||!policy.PreviewAllowed){baseline=false;seen.Clear();return;}
             var list=await UserNotificationListener.Current.GetNotificationsAsync(NotificationKinds.Toast);
             var now=DateTimeOffset.UtcNow;
@@ -61,7 +65,7 @@ internal sealed class NotificationService : IDisposable
             }catch{/* One unavailable notification must not discard the rest. Contents are never logged. */}
             baseline=true;
             if(seen.Count>512){var keep=seen.OrderByDescending(x=>x.Value).Take(256).ToArray();seen.Clear();foreach(var entry in keep)seen[entry.Key]=entry.Value;}
-        }catch(Exception e){Report("unavailable",NotificationPolicy.Read(),$"0x{e.HResult:X8}");}
+        }catch(Exception e){Report("unavailable",NotificationPolicy.Read(duringDoNotDisturb),$"0x{e.HResult:X8}");}
         finally{gate.Release();}
     }
     private static string Clean(string? text,int max)=>new string((text??"").Where(c=>!char.IsControl(c)&&c is not ('\u202a' or '\u202b' or '\u202c' or '\u202d' or '\u202e' or '\u2066' or '\u2067' or '\u2068' or '\u2069')).Take(max).ToArray()).Trim();
