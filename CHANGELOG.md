@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.17 - 2026-12-03
+
+- Add an optional Show during Do Not Disturb preference for brief Yuta notification previews.
+- Keep following Windows DND by default, with locked, fullscreen and presentation states still suppressing previews.
+- Explain delivery status without changing Windows notification settings, priority or history.
+
 ## 0.5.0-preview.16 - 2026-12-02
 
 - Keep a week of clipboard history, retain pinned items, and add a configurable Alt + Shift + V clipboard shortcut.

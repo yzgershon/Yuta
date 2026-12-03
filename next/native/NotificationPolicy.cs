@@ -9,11 +9,11 @@ internal sealed record NotificationPolicyState(bool PreviewAllowed,string Window
 internal static class NotificationPolicy
 {
     [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
-    internal static NotificationPolicyState Evaluate(int? mode,int? shellState,bool modeSupported=true)
+    internal static NotificationPolicyState Evaluate(int? mode,int? shellState,bool modeSupported=true,bool duringDoNotDisturb=false)
     {
         var name=!modeSupported?"unsupported":mode switch {0=>"unrestricted",1=>"priority-only",2=>"alarms-only",_=>"unavailable"};
-        if(modeSupported&&mode is 1 or 2)return new(false,name,"do-not-disturb");
-        if(modeSupported&&mode is not 0)return new(false,name,"windows-policy-unavailable");
+        if(modeSupported && mode is not (0 or 1 or 2))return new(false,name,"windows-policy-unavailable");
+        if(modeSupported && mode is (1 or 2) && !duringDoNotDisturb)return new(false,name,"do-not-disturb");
         // Earlier Windows versions expose only the documented shell suitability
         // check. An absent newer API is distinct from a supported API failing.
         return shellState switch {
@@ -25,7 +25,7 @@ internal static class NotificationPolicy
             _=>new(false,name,"windows-policy-unavailable")
         };
     }
-    internal static NotificationPolicyState Read()
+    internal static NotificationPolicyState Read(bool duringDoNotDisturb=false)
     {
         int? mode=null,shellState=null;var modeSupported=true;
         try {
@@ -33,18 +33,25 @@ internal static class NotificationPolicy
             if(modeSupported)mode=ReadMode();
         }catch {/* Fail closed if Windows cannot confirm its notification policy. */}
         try {if(SHQueryUserNotificationState(out var state)>=0)shellState=state;}catch {}
-        return Evaluate(mode,shellState,modeSupported);
+        return Evaluate(mode,shellState,modeSupported,duringDoNotDisturb);
     }
     private static int ReadMode()=>(int)ToastNotificationManager.GetDefault().NotificationMode;
     internal static void Verify()
     {
-        void Check(bool condition,string name){if(!condition)throw new InvalidOperationException(name);}
+        int checks=0;
+        void Check(bool condition,string name){if(!condition)throw new InvalidOperationException(name);checks++;}
         Check(Evaluate(0,5).PreviewAllowed,"Unrestricted desktop allows previews");
         Check(!Evaluate(1,5).PreviewAllowed&&!Evaluate(2,5).PreviewAllowed,"Windows DND is respected");
         foreach(var state in new[]{1,2,3,4,6,7})Check(!Evaluate(0,state).PreviewAllowed,"Windows suppression is respected");
         Check(!Evaluate(null,5).PreviewAllowed&&!Evaluate(0,null).PreviewAllowed,"Unknown policy never bypasses Windows preferences");
         Check(Evaluate(null,5,false) is {PreviewAllowed:true,WindowsMode:"unsupported"},"An absent newer API uses the supported shell fallback");
         Check(!Evaluate(null,2,false).PreviewAllowed&&!Evaluate(null,null,false).PreviewAllowed,"The older fallback still requires shell acceptance");
-        Console.WriteLine("{\"ok\":true,\"checks\":11,\"preferencesChanged\":false,\"notificationContentRead\":false}");
+        foreach(var mode in new[]{1,2}){
+            Check(Evaluate(mode,5,duringDoNotDisturb:true) is {PreviewAllowed:true,Suppression:""},"DND opt-in allows a notch preview on an active desktop");
+            foreach(int? state in new int?[]{null,1,2,3,4,6,7})
+                Check(!Evaluate(mode,state,duringDoNotDisturb:true).PreviewAllowed,"DND opt-in still checks shell suitability");
+        }
+        Check(!Evaluate(null,5,duringDoNotDisturb:true).PreviewAllowed,"DND preference cannot bypass a failed Windows API");
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{ok=true,checks,preferencesChanged=false,notificationContentRead=false}));
     }
 }

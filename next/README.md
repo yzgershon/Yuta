@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.16**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.17**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/Yuta-0.5.0-preview.16-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/Yuta-0.5.0-preview.16-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.16) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.16/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/Yuta-0.5.0-preview.17-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/Yuta-0.5.0-preview.17-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.17) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -65,7 +65,11 @@ disable that shortcut in **Settings > General > Shortcuts**. The main Yuta short
 and Flow shortcut stay separate.
 
 Brief notification previews require an installed Windows package identity and
-notification access. Yuta respects Windows Do Not Disturb and presentation state.
+notification access. Yuta follows Windows Do Not Disturb by default. To allow
+brief Yuta previews while DND is on, enable **Settings > General > Notifications >
+Show during Do Not Disturb**. This changes only Yuta's delivery preference; it
+does not change Windows DND, notification priority or notification history.
+Locked, fullscreen and presentation states still suppress previews.
 When the menu is open, eligible previews wait until it closes; suppressed items
 are not replayed later. Settings explains when Windows is preventing previews.
 The portable ZIP cannot grant notification-listener access.
