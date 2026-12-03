@@ -6,14 +6,15 @@ const {chromium}=require('playwright');const http=require('node:http');const fs=
  server.removeAllListeners('request');server.on('request',(req,res)=>{const url=new URL(req.url,'http://localhost');const file=path.resolve(dist,'.'+(url.pathname==='/'?'/index.html':decodeURIComponent(url.pathname)));if(!file.startsWith(dist+path.sep)){res.writeHead(403).end();return;}try{res.setHeader('Content-Type',({'.html':'text/html','.js':'application/javascript','.css':'text/css'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));}catch{res.writeHead(404).end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage({viewport:{width:900,height:800},deviceScaleFactor:2});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
-  const initial=new StateStore(path.join(dir,'never-saved')).data;initial.settings.keepOpen=true;
+  const initial=new StateStore(path.join(dir,'never-saved')).data;initial.settings.keepOpen=true;initial.settings.hiddenTabs=[];
   await page.addInitScript(state=>{let listeners=[],events=[];window.__fixture=(changes)=>{state={...state,...changes,settings:{...state.settings,...changes.settings}};listeners.forEach(fn=>fn(structuredClone(state)));};window.__ui=event=>events.forEach(fn=>fn(event));window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{listeners.push(fn);return()=>listeners=listeners.filter(x=>x!==fn);},onUi:fn=>{events.push(fn);return()=>events=events.filter(x=>x!==fn);},command:async(name,args)=>{if(name==='settings.update')window.__fixture({settings:args});return{ok:true};}};},initial);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.getByRole('button',{name:'Open Notch',exact:true}).waitFor();
   const flow={protocol:1,connected:true,ready:true,phase:'listening',text:'This is a display fixture, not a recorded transcript.',level:.2,elapsed:12,captureId:1,owner:'hotkey',hotkey:'Ctrl + Space',error:''};
   const receipts=[];
-  for(const phase of['listening','processing','complete','cancelled','error']){
+  const phases={listening:[326,98],processing:[260,60],complete:[304,60],cancelled:[234,60],error:[304,60]};
+  for(const [phase,[width,height]] of Object.entries(phases)){
    await page.evaluate(data=>window.__fixture({flow:data}),{...flow,phase,error:phase==='error'?'Microphone permission is unavailable.':''});await page.waitForTimeout(500);
-   const box=await page.locator('.island').boundingBox();assert.ok(Math.abs(box.width-356)<1&&Math.abs(box.height-132)<1,'Flow transient bounds');assert.equal(await page.getByRole('tab',{name:/Flow/}).count(),0);assert.equal(await page.locator('.flow-surface').count(),1);
+   const box=await page.locator('.island').boundingBox();assert.ok(Math.abs(box.width-width)<1&&Math.abs(box.height-height)<1,phase+' Flow bounds');assert.equal(await page.getByRole('tab',{name:/Flow/}).count(),0);assert.equal(await page.locator('.flow-surface').count(),1);
    receipts.push({phase,box});await page.screenshot({path:path.join(dir,`flow-${phase}.png`)});
   }
   await page.evaluate(()=>window.__fixture({flow:undefined}));await page.getByRole('button',{name:'Open Notch',exact:true}).click();await page.getByRole('tab',{name:'Home',exact:true}).waitFor();
