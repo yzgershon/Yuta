@@ -47,6 +47,7 @@ internal static class Program
         var privacy=Loop(2000,()=>{var state=PrivacyState.Read();MicrophoneActive=state.Microphone;Emit(new{type="privacy",data=state});return Task.CompletedTask;});
         var mixer=Loop(2000,()=> { Emit(new {type="mixer",data=Audio.ReadMixer()}); return Task.CompletedTask; });
         var slow=Loop(15000,()=> { ReadBrightness();return Task.CompletedTask; });
+        using var usb=UsbArrivals.Start(name=>Emit(new{type="usbAccessory",data=new{name}}));
         var bluetooth=Loop(1000,async()=>{if(Bluetooth.NeedsRead)await ReadBluetooth();});
         Emit(new {type="ready"});
         string? line;

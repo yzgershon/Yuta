@@ -1,3 +1,4 @@
+import {ConnectionNotice} from './connection-notice';
 import {CompactSpectrum} from './spectrum';
 import {StatusBattery,shortTrack} from './compact';
 import React,{useState} from 'react';
@@ -5,9 +6,10 @@ import type {AppState,Command} from './contract';
 import {BatteryRing,ClockTime,Empty,I,IconButton,bytes} from './components';
 import './activity.css';
 export interface DownloadItem {id:string;path:string;currentPath?:string;name:string;source:string;status:'active'|'paused'|'stalled'|'complete'|'cancelled'|'interrupted';received:number;total:number;startedAt:number;modifiedAt:number;}
-export interface Morph {kind:'music'|'timerDone'|'downloadDone'|'power'|'batteryCritical'|'device';id:number;expires:number;title?:string;detail?:string;artwork?:string;value?:number;charging?:boolean;battery?:number|null;connected?:boolean;deviceId?:string;}
+export interface Morph {kind:'music'|'timerDone'|'downloadDone'|'power'|'batteryCritical'|'device'|'usb';id:number;expires:number;title?:string;detail?:string;artwork?:string;value?:number;charging?:boolean;battery?:number|null;connected?:boolean;deviceId?:string;}
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
 export function MorphSurface({morph,state,run,select}:{morph:Morph;state:AppState;run:Run;select:(tab:'media'|'focus')=>void}){
+ if(morph.kind==='usb')return <ConnectionNotice label="USB connected" title={morph.title||'USB accessory'} dismiss={()=>void run('morph.dismiss')}/>;
  const music=morph.kind==='music',power=['power','batteryCritical'].includes(morph.kind),color=morph.kind==='batteryCritical'?'#ff453a':power?morph.charging?'#34c759':'#ff9f0a':morph.kind==='timerDone'?'#ffd60a':morph.kind==='downloadDone'?'#30d158':state.settings.accent;
  return <div className={`morph-surface morph-${morph.kind}`} style={{'--morph-color':color} as React.CSSProperties}>
   {music?<button className="morph-art" aria-label="Open now playing" onClick={()=>{void run('morph.dismiss');select('media');}}>{morph.artwork?<img src={morph.artwork} alt=""/>:<I name="media" size={25}/>}</button>:!power&&<span className="morph-symbol"><I name={morph.kind==='timerDone'?'focus':morph.kind==='downloadDone'?'download':'bluetooth'} size={24}/></span>}

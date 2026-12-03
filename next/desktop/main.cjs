@@ -207,6 +207,7 @@ function nativeEvent(event){
  if(event.type==='stats'){store.data.stats={...event.data,cpuHistory:[...(store.data.stats?.cpuHistory||[]),event.data.cpu].slice(-40)};morphs?.observe('stats',store.data.stats);delete store.data.errors.stats;applyPerformance();broadcast();return;}
  if(event.type==='wifi'){store.data.wifi=event.data;store.data.capabilities.wifi=!!event.data;broadcast();return;}
  if(event.type==='notificationAccess'){store.data.notificationAccess=event.data;notifications.enable(store.data.settings.notificationPreviews&&event.data.enabled!==false&&event.data.status==='allowed');if(event.data.previewAllowed===false)notifications.tick('suppress');broadcast();return;}
+ if(event.type==='usbAccessory'){if(typeof event.data?.name==='string')morphs?.push('usb',{title:event.data.name},4000);return;}
  if(event.type==='notification'){notifications.accept(event.data);return;}
  if(event.type==='privacy'){store.data.privacy=event.data;broadcast();return;}
  if(event.type==='memoryOptimization'){store.data.memoryOptimization=event.data;broadcast();return;}

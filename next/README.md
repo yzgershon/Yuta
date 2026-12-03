@@ -2,14 +2,14 @@
 
 A compact Windows companion for your day, music, files and agents.
 
-This is **0.5.0-preview.17**, available for Windows ARM64 and x64. The older stable
+This is **0.5.0-preview.18**, available for Windows ARM64 and x64. The older stable
 application remains at the repository root. The preview uses its own profile.
 
 ## Download
 
-- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/Yuta-0.5.0-preview.17-win-arm64.zip) for Snapdragon and Windows on ARM.
-- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/Yuta-0.5.0-preview.17-win-x64.zip) for Intel and AMD.
-- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.17) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.17/SHA256SUMS.txt).
+- [Windows ARM64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.18/Yuta-0.5.0-preview.18-win-arm64.zip) for Snapdragon and Windows on ARM.
+- [Windows x64](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.18/Yuta-0.5.0-preview.18-win-x64.zip) for Intel and AMD.
+- [Release notes](https://github.com/yzgershon/Yuta/releases/tag/v0.5.0-preview.18) and [SHA-256 checksums](https://github.com/yzgershon/Yuta/releases/download/v0.5.0-preview.18/SHA256SUMS.txt).
 
 Close an older Yuta instance, extract the ZIP, and run `Yuta/Yuta.exe`. Keep the
 whole folder together. Electron and .NET are included. The portable preview is
@@ -303,5 +303,8 @@ connections, voice, system feedback and activity. Stop the local server with
 Ctrl + C. To run its browser checks, use `node studio/verify.mjs` (Microsoft Edge
 is required). The studio uses generated fixture content and the app's renderers;
 it does not capture your notifications, microphone or other personal content.
-**USB accessory** and **app-specific incoming call** signals are labeled concepts,
-not claims that those integrations are implemented in the installed app.
+Choose **Refined** for the current desktop design or **Original** to compare it
+with the previous release. On Windows, connecting a USB accessory shows its
+reported device name. The signed app can show a ringing preview when a calling
+app sends a recognizable incoming-call notification in English. Apps that use
+their own call window can still trigger the microphone indicator during a call.
