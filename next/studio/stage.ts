@@ -12,10 +12,19 @@ const publish = (patch:Partial<AppState>)=>{state={...state,...patch};updates.fo
 const after:(()=>void)[]=[];
 let tick=0, generation=0, phase=0, playing=false;
 let lastScene='music', source='', glow=true, theme='none', scale=1;
+let refined=true;
+let shell:typeof import('./preview-shell');
 let resetState:()=>AppState;
 const notify=(type:string,extra:Record<string,unknown>={})=>parent.postMessage({studio:'yuta-stage',type,...extra},'*');
-function clearTimers(){after.splice(0).forEach(fn=>fn());clearInterval(tick);generation++;playing=false;}
+function clearTimers(){delete document.documentElement.dataset.leaving;after.splice(0).forEach(fn=>fn());clearInterval(tick);generation++;playing=false;}
 function later(ms:number,fn:()=>void){const id=setTimeout(fn,ms);after.push(()=>clearTimeout(id));}
+function settle(ms:number,action:()=>void){
+  later(ms-140,()=>{
+    if(refined&&document.querySelector('.island.is-open,.compact-media,.closed-recording,.privacy-dots i,.idea-notch,.screen-edge-light'))
+      document.documentElement.dataset.leaving='true';
+  });
+  later(ms,()=>{delete document.documentElement.dataset.leaving;action();});
+}
 function reset(){state=resetState();updates.forEach(fn=>fn(state));}
 function end(){clearTimers();ui('forceCollapse');ui('avoidance',false);reset();overlay('');notify('ended');}
 function art(){
@@ -29,21 +38,39 @@ function art(){
 const artwork=art();
 const sampleTrack={title:'Blue Hour',artist:'North Window',source:'Music',album:'Field Notes',playing:true,position:43,duration:188,artwork,updatedAt:0,canSeek:true};
 function voice(t:number){const words=Math.max(0,Math.sin(t*5.5)+.22*Math.sin(t*11));return words*(.19+.65*Math.sin(t*3.1)**2);}
+// The same deterministic audio fixture drives both designs. Distinct beat
+// envelopes leave visible space between transients across the frequency bands.
+function bandLevels(t:number){
+  const beat=t*2.04;
+  const kick=Math.exp(-(beat%1)*8.8);
+  const snare=Math.exp(-((beat+1)%2)*10.5);
+  const hat=Math.exp(-((beat*2+.12)%1)*7);
+  const phrase=(Math.floor(beat)%8===7)?.48:1;
+  return Array.from({length:24},(_,i)=>{
+    const x=i/23;
+    const band=(center:number,width:number)=>Math.exp(-((x-center)**2)/(2*width**2));
+    const note=.52+.2*Math.sin(t*3.3);
+    const detail=Math.sin(t*(5.7+i*.29)+i*2.31)**2;
+    return Math.min(.87,phrase*(.025+kick*.80*band(.13,.115)+snare*.8*band(.48,.15)+hat*.55*band(.88,.10)+detail*.32*band(note,.21)));
+  });
+}
 function startMeter(mic=false){
   const start=performance.now();
   tick=window.setInterval(()=>{const t=(performance.now()-start)/1000;
-    const levels=Array.from({length:24},(_,i)=>Math.min(.87,(.08+.72*Math.max(0,Math.sin(t*(4.7+i*.13)+Math.cos(i*.37)*2.2))**3)*(.35+.58*Math.sin(i*.23+.45*t)**2)));
-    audio.forEach(fn=>fn(levels,mic?voice(t)*.6:0));},42);
+    audio.forEach(fn=>fn(bandLevels(t),mic?voice(t)*.45:0));},42);
 }
 function overlay(type:string){
   let layer=document.getElementById('studio-overlay');
   if(!layer){layer=document.createElement('div');layer.id='studio-overlay';document.body.append(layer);}
   layer.replaceChildren();
+  document.documentElement.dataset.concept=String(type==='ring'||type==='usb');
+  layer.className='';
   if(!type)return;
   if(type==='edge'){void Promise.all([import('react'),import('react-dom/client'),import('../src/screen-overlays')]).then(([React,ReactDOM,{EdgeLight}])=>{
     if(!playing||lastScene!=='edge')return;const host=document.createElement('div');layer!.append(host);
     const root=ReactDOM.createRoot(host);root.render(React.createElement(EdgeLight,{state}));after.push(()=>root.unmount());});return;}
   layer.className='concept-layer';
+  if(refined){after.push(shell.renderConcept(layer,type,source));return;}
   const panel=document.createElement('div');panel.className='idea-notch '+type;
   const symbol=document.createElement('span');symbol.className='idea-symbol';symbol.textContent=type==='ring'?'↗':'⇄';
   const copy=document.createElement('div');const line=document.createElement('small');line.textContent=type==='ring'?source+' · Incoming call':'USB accessory connected';
@@ -54,19 +81,19 @@ function flow(p:FlowState['phase'],text='',level=0,elapsed=0):FlowState{
   return {phase:p,text,level,elapsed,connected:true,ready:true,captureId:1,owner:'hotkey',hotkey:'Ctrl+Space',hosted:true,error:p==='error'?'Transcription is unavailable. Try again.':''};
 }
 function play(id:string,app:string){
-  const scene=scenes.find(item=>item.id===id);if(!scene)return;clearTimers();overlay('');lastScene=id;source=app||scene.sources?.[0]||'';playing=true;phase=0;
+  const scene=scenes.find(item=>item.id===id);if(!scene)return;clearTimers();overlay('');lastScene=id;source=app||scene.sources?.[0]||'';playing=true;phase=0;document.documentElement.dataset.scene=id;
   ui('forceCollapse');ui('avoidance',false);ui('visibility',true);reset();
   const at=Date.now();const expires=at+60000;const serial=generation;
   const morph=(kind:NonNullable<AppState['morph']>['kind'],data:Partial<NonNullable<AppState['morph']>>)=>publish({morph:{id:serial,kind,expires,...data}});
   const talk=(part:FlowState['phase'])=>{phase++;publish({flow:flow(part,part==='complete'?'Send the updated notes after the meeting.':'')});};
   const start=()=>{switch(id){
-    case 'music':publish({media:{...sampleTrack,updatedAt:at}});morph('music',{title:sampleTrack.title,detail:sampleTrack.artist,artwork});startMeter();later(2000,()=>publish({morph:null}));break;
+    case 'music':publish({media:{...sampleTrack,updatedAt:at}});morph('music',{title:sampleTrack.title,detail:sampleTrack.artist,artwork});startMeter();settle(2000,()=>publish({morph:null}));break;
     case 'call':publish({privacy:{camera:false,microphone:true}});startMeter(true);break;
     case 'ring':case 'usb':overlay(id);break;
     case 'edge':overlay('edge');break;
-    case 'message':case 'toast':publish({notification:{id:'sample',app:id==='toast'?'Calendar':source,title:id==='toast'?'Design review':'Maya Chen',body:id==='toast'?'Starts in 10 minutes':'I just sent over the new sketches.',createdAt:at,expires:Date.now()+5000,icon:null}});later(5000,()=>publish({notification:null}));break;
-    case 'bt-on':case 'bt-off':morph('device',{title:'Studio headphones',detail:id==='bt-on'?'Connected':'Disconnected',connected:id==='bt-on',battery:id==='bt-on'?76:null});later(4500,()=>publish({morph:null}));break;
-    case 'charging':case 'battery':case 'low':morph(id==='low'?'batteryCritical':'power',{title:id==='charging'?'Charging':id==='low'?'Battery low':'On battery',value:id==='low'?10:72,charging:id==='charging'});later(id==='low'?6000:3500,()=>publish({morph:null}));break;
+    case 'message':case 'toast':publish({notification:{id:'sample',app:id==='toast'?'Calendar':source,title:id==='toast'?'Design review':'Maya Chen',body:id==='toast'?'Starts in 10 minutes':'I just sent over the new sketches.',createdAt:at,expires:Date.now()+5000,icon:null}});settle(5000,()=>publish({notification:null}));break;
+    case 'bt-on':case 'bt-off':morph('device',{title:'Studio headphones',detail:id==='bt-on'?'Connected':'Disconnected',connected:id==='bt-on',battery:id==='bt-on'?76:null});settle(4500,()=>publish({morph:null}));break;
+    case 'charging':case 'battery':case 'low':morph(id==='low'?'batteryCritical':'power',{title:id==='charging'?'Charging':id==='low'?'Battery low':'On battery',value:id==='low'?10:72,charging:id==='charging'});settle(id==='low'?6000:3500,()=>publish({morph:null}));break;
     case 'flow':case 'error':case 'cancel':{const begin=performance.now();const words='Send the updated notes after the meeting.'.split(' ');
       publish({flow:flow('listening')});tick=window.setInterval(()=>{if(phase)return;const t=(performance.now()-begin)/1000;
         publish({flow:flow('listening',words.slice(0,Math.max(0,Math.floor(t*1.5))).join(' '),voice(t),Math.floor(t))});},70);
@@ -82,7 +109,7 @@ function play(id:string,app:string){
     case 'pocket':{ui('expand');const dt=new DataTransfer();dt.items.add(new File(['sample'],'Studio notes.txt',{type:'text/plain'}));
       const drag=(type:string)=>document.querySelector('.yh')?.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));later(1000,()=>drag('dragenter'));later(2350,()=>drag('drop'));break;}
   }};
-  later(320,start);later(scene.seconds*1000,end);
+  later(320,start);settle(scene.seconds*1000,end);
   notify('started',{id,seconds:scene.seconds});
 }
 async function boot(){
@@ -98,12 +125,17 @@ async function boot(){
   const {emptyState}=await import('../src/bridge');
   resetState=()=>{const data=emptyState();data.settings={...data.settings,sensory:glow,theme,scale,themeClosed:theme!=='none',hover:false,performance:'balanced'};return data;};
   state=resetState();
-  await import('../src/main');
+  shell=await import('./preview-shell');
+  shell.renderShell(refined);
   window.addEventListener('message',event=>{if(event.source!==parent||event.data?.studio!=='yuta-control')return;
     const msg=event.data;if((msg.type==='play'||msg.type==='fit')&&Number.isFinite(msg.scale))scale=Math.max(.25,Math.min(1,msg.scale));
     if(msg.type==='fit')publish({settings:{...state.settings,scale}});
-    if(msg.type==='play')play(msg.id,msg.source);if(msg.type==='stop')end();
-    if(msg.type==='settings'){glow=msg.glow!==false;theme=typeof msg.theme==='string'?msg.theme:'none';publish({settings:{...state.settings,sensory:glow,theme,themeClosed:theme!=='none'}});}
+    if(msg.type==='play'){
+      refined=msg.design!=='original';shell.renderShell(refined);
+      play(msg.id,msg.source);
+    }
+    if(msg.type==='stop')end();
+    if(msg.type==='settings'){glow=msg.glow!==false;document.documentElement.dataset.sensory=String(glow);theme=typeof msg.theme==='string'?msg.theme:'none';publish({settings:{...state.settings,sensory:glow,theme,themeClosed:theme!=='none'}});}
   });
   notify('ready');
 }

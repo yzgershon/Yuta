@@ -1,0 +1,124 @@
+/* Preview-only treatment. Original uses the same renderer with its shipped CSS. */
+html[data-design=refined] {
+  --soft-edge: 0 0 32px 32px / 0 0 min(58%, 32px) min(58%, 32px);
+  --ear: 23px;
+  --notch-ink: #0b0c11;
+  --event-ink: #a49af1;
+}
+html[data-scene="charging"], html[data-scene="bt-on"], html[data-scene="usb"] { --event-ink: #96d8be }
+html[data-scene="low"], html[data-scene="battery"] { --event-ink: #efbc88 }
+html[data-scene="message"], html[data-scene="toast"] { --event-ink: #abbde9 }
+
+/* The upper concave shoulder and lower convex lip share a vertical tangent.
+   Distances follow height while the content and controls stay at native scale. */
+@supports (clip-path:shape(from 0 0, hline to 100%, vline to 100%, close)) {
+  html[data-design=refined] :is(.island.shoulders:not(.slim),.idea-notch) {
+    background:transparent; box-shadow:none; border:0; isolation:isolate;
+    --tip: min(44%,25px); --bend: min(56%,41px);
+    filter:drop-shadow(0 4px 4px #15152732);
+  }
+  html[data-design=refined] :is(.island.shoulders:not(.slim),.idea-notch)::before {
+    content:""; position:absolute; inset:0 calc(-1 * var(--ear)); width:auto; height:auto; z-index:-1;
+    pointer-events:none; background:linear-gradient(174deg,#15161c 0%,var(--notch-ink) 70%);
+    clip-path:shape(from 0 0, hline to 100%,
+      curve to calc(100% - var(--ear)) var(--tip) with calc(100% - 16px) 0 / calc(100% - var(--ear)) min(28%,9px),
+      vline to calc(100% - var(--bend)),
+      curve to calc(100% - var(--ear) - 31px) 100% with calc(100% - var(--ear)) calc(100% - min(12%,8px)) / calc(100% - var(--ear) - 9px) 100%,
+      hline to calc(var(--ear) + 31px),
+      curve to var(--ear) calc(100% - var(--bend)) with calc(var(--ear) + 9px) 100% / var(--ear) calc(100% - min(12%,8px)),
+      vline to var(--tip), curve to 0 0 with var(--ear) min(28%,9px) / 16px 0, close);
+  }
+  html[data-design=refined] .island.shoulders::after { display:none }
+}
+html[data-design=refined] .island:not(.slim) :is(.island-clip,.sensory-halo) { border-radius:var(--soft-edge) }
+html[data-design=refined] .island.slim { border-radius:0 0 8px 8px!important }
+html[data-design=refined] .sense-line { border:0;box-shadow:none;background:radial-gradient(ellipse 59% 1.6px at 50% 100%,var(--sense-a),transparent) }
+html[data-design=refined] .sense-bloom { background:radial-gradient(ellipse 58% 82% at 50% 125%,color-mix(in srgb,var(--sense-a) 54%,transparent),transparent 85%);box-shadow:none }
+html[data-design=refined] :is(.sense-power,.sense-complete) { --sense-a:var(--event-ink) }
+html[data-design=refined] .morph-surface { gap:9px;padding:7px 18px;box-shadow:none }
+html[data-design=refined] .morph-copy {gap:2px}
+html[data-design=refined] .morph-copy strong {font-weight:625;letter-spacing:-.2px}
+html[data-design=refined] .morph-symbol,
+html[data-design=refined] .notification-icon,
+html[data-design=refined] .concept-symbol {
+  width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:color-mix(in srgb,var(--event-ink) 10%,transparent);color:var(--event-ink);box-shadow:none;
+}
+html[data-design=refined] .morph-symbol svg {width:18px;height:18px}
+html[data-design=refined] .morph-music .morph-art {width:35px;height:35px;border-radius:11px;padding:0}
+html[data-design=refined] .morph-art img {width:100%;height:100%;object-fit:cover;display:block}
+html[data-design=refined] .morph-surface>.icon-button {width:21px;height:24px}
+html[data-design=refined] .morph-surface>.icon-button:last-child {color:#9496a6}
+html[data-design=refined] .compact-art {width:25px;height:25px;border-radius:8px}
+html[data-design=refined] .compact-voice .compact-art {border-radius:50%}
+html[data-design=refined] .status-battery {color:var(--event-ink);gap:6px}
+html[data-design=refined] .status-battery-shell {border-radius:7px;height:15px}
+html[data-design=refined] .status-battery-fill {border-radius:4px}
+html[data-design=refined] .notification-preview {gap:11px;padding:7px 18px}
+html[data-design=refined] .notification-icon img {width:27px;height:27px;border-radius:50%}
+html[data-design=refined] .notification-copy small {color:#a5b5d7;font-size:10px}
+html[data-design=refined] .notification-copy strong {font-size:13px;font-weight:625;letter-spacing:-.15px}
+html[data-design=refined] .notification-copy p {margin-top:2px}
+html[data-design=refined] .notification-preview>.icon-button {align-self:center}
+html[data-design=refined] .system-hud {padding:6px 20px;gap:12px}
+html[data-design=refined] .system-hud strong {font-size:11px}
+html[data-design=refined] .system-hud small {display:none}
+html[data-design=refined] .system-hud .hud-meter {height:3px;background:#292a35}
+html[data-design=refined] .system-hud .hud-meter i {background:linear-gradient(90deg,#ae97f2,#9dc7ed);transition:width .24s cubic-bezier(.2,.85,.25,1)}
+html[data-design=refined] .flow-surface {width:100%;height:100%;padding:10px 19px;background:none}
+html[data-design=refined] .flow-surface::after {display:none}
+html[data-design=refined] .flow-voice {height:40px;gap:8px}
+html[data-design=refined] .flow-voice canvas {max-width:calc(100% - 34px)}
+html[data-design=refined] .flow-surface p {margin:2px 0 0}
+html[data-design=refined] .flow-surface:not(.phase-listening) .flow-voice {display:none}
+html[data-design=refined] .flow-surface:not(.phase-listening) p {margin-top:3px}
+html[data-design=refined] :is(.agent-completion,.agent-peek){padding:9px 19px;gap:10px}
+html[data-design=refined] .agent-completion p {line-height:1.3;margin-top:3px}
+html[data-design=refined] :is(.agent-completion,.agent-peek) .agent-face{border-radius:50%;width:30px;height:30px;flex-basis:30px}
+html[data-design=refined] .idea-notch {width:255px;height:52px;padding:7px 19px;gap:10px;transform-origin:top center}
+html[data-design=refined] .idea-notch small {font-size:10px;color:#afafbf;margin:0}
+html[data-design=refined] .idea-notch strong {font-size:13px;line-height:18px}
+html[data-design=refined] .call-rings {display:grid;place-items:center;margin-left:auto;color:#b0cfbf}
+html[data-design=refined] .device-online {margin-left:auto;width:7px;height:7px;background:#9ed9ba;border-radius:50%}
+html[data-design=refined] .closed-recording {padding:2px 7px;border-radius:99px;background:#f29a9814;color:#f2c4c1}
+html[data-design=refined] .closed-recording i {height:5px;width:5px;background:#fa9c98}
+html[data-design=refined] .closed-timer {font-weight:650;letter-spacing:.2px}
+html[data-design=refined] .privacy-dots .camera {background:#8cdfb3}
+html[data-design=refined][data-scene=bt-off] .morph-symbol {color:#a5a5b0;background:#ffffff0a}
+html[data-design=refined] .morph-device .morph-symbol {position:relative}
+html[data-concept=true] .island-position {visibility:hidden}
+html[data-design=refined] .screen-edge-light {background:none;box-shadow:inset 0 0 18px 3px var(--light-color),inset 0 0 46px -10px var(--light-color);border-radius:15px}
+html[data-design=refined] .screen-edge-light i {display:none}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-design=refined] :is(.morph-surface,.notification-preview,.system-hud,.flow-surface,.agent-completion,.agent-peek,.compact-media) {animation:resolve-content .32s cubic-bezier(.22,.85,.25,1) both}
+  html[data-design=refined] .idea-notch {animation:concept-arrive .42s cubic-bezier(.22,.9,.22,1) both}
+  html[data-design=refined] .idea-notch>* {animation:resolve-content .28s .06s both}
+  html[data-design=refined] .sense-attention .sense-bloom {animation:notice-light .9s ease-out both}
+  html[data-design=refined] .call-rings {animation:call-light 1.4s ease-in-out infinite alternate}
+  html[data-design=refined] .privacy-dots .camera {animation:camera-arrive .65s ease-out}
+  html[data-design=refined] .closed-recording i {animation:record-light 2.8s ease-in-out infinite}
+  html[data-design=refined][data-sensory=true][data-scene=bt-on] .morph-symbol::after {
+    content:"";position:absolute;inset:0;border:1px solid var(--event-ink);border-radius:50%;animation:connection-ring .68s ease-out both;
+  }
+  html[data-design=refined][data-sensory=true][data-scene=charging] .status-battery-fill {
+    position:relative;overflow:hidden;
+  }
+  html[data-design=refined][data-sensory=true][data-scene=charging] .status-battery-fill::after {
+    content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,#fff9,transparent 75%);animation:charge-glint .74s .15s ease-out both;
+  }
+  html[data-design=refined] :is(.morph-downloadDone,.morph-timerDone) .morph-symbol {animation:mark-arrive .42s ease-out both}
+  html[data-design=refined] .screen-edge-light {animation:edge-arrive .55s ease-out both}
+  html[data-design=refined][data-leaving=true] :is(.island-clip,.sensory-halo,.idea-notch,.screen-edge-light) {animation:resolve-away .14s ease-in both}
+}
+@keyframes edge-arrive {from{opacity:0}to{opacity:1}}
+@keyframes camera-arrive {from{box-shadow:0 0 0 5px #8cdfb344}to{box-shadow:0 0 0 0 #8cdfb300}}
+@keyframes record-light {0%,100%{opacity:1}50%{opacity:.57}}
+@keyframes connection-ring {from{scale:.76;opacity:.7}to{scale:1.28;opacity:0}}
+@keyframes charge-glint {from{translate:-110%}to{translate:110%}}
+@keyframes mark-arrive {from{translate:0 -3px;opacity:.2}to{translate:0 0;opacity:1}}
+@keyframes resolve-away {from{opacity:1}to{opacity:0}}
+@keyframes resolve-content {from{opacity:0;translate:0 -3px}to{opacity:1;translate:0 0}}
+@keyframes concept-arrive {from{width:195px;height:32px}to{width:255px;height:52px}}
+@keyframes notice-light {0%{opacity:0}30%{opacity:.77}100%{opacity:.22}}
+@keyframes call-light {from{opacity:.45}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){html[data-design=refined] .hud-meter i {transition:none}}
