@@ -33,7 +33,7 @@ const {StateStore}=require('../desktop/state.cjs');
   await page.locator('.connection-notice.ring').getByText('Casey',{exact:true}).waitFor();
   await capture('incoming-call','.connection-copy,.concept-symbol,.call-rings');
   await page.getByRole('button',{name:'Dismiss notice'}).click();
-  assert.equal(await page.evaluate(()=>window.__calls.at(-1).name),'notifications.dismiss');
+  assert.ok(await page.evaluate(()=>window.__calls.some(c=>c.name==='notifications.dismiss'&&c.args.id==='fixture-notification')),'The call notice dismisses its own notification');
   await fixture({notification:{...notification,app:'Discord',title:'Casey',body:'Missed call'}});
   await page.locator('.notification-preview').getByText('Missed call',{exact:true}).waitFor();
   await fixture({notification:{...notification,app:'Calendar',title:'Incoming call from Casey'}});
