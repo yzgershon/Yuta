@@ -303,5 +303,8 @@ connections, voice, system feedback and activity. Stop the local server with
 Ctrl + C. To run its browser checks, use `node studio/verify.mjs` (Microsoft Edge
 is required). The studio uses generated fixture content and the app's renderers;
 it does not capture your notifications, microphone or other personal content.
-**USB accessory** and **app-specific incoming call** signals are labeled concepts,
-not claims that those integrations are implemented in the installed app.
+Choose **Refined** for the current desktop design or **Original** to compare it
+with the previous release. On Windows, connecting a USB accessory shows its
+reported device name. The signed app can show a ringing preview when a calling
+app sends a recognizable incoming-call notification in English. Apps that use
+their own call window can still trigger the microphone indicator during a call.
