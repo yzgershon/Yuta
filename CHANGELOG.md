@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-preview.18 - 2026-12-03
+
+- The desktop notch uses continuous shoulders and content-sized transitions for music, Bluetooth, charging, notifications, Flow and agent updates.
+- New USB arrivals and recognizable incoming-call notifications have their own compact notices. Call coverage depends on the app sending a Windows notification. Existing notification privacy settings apply.
+- Motion Studio lets you replay the same event with the current and previous designs.
+
 ## 0.5.0-preview.17 - 2026-12-03
 
 - Add an optional Show during Do Not Disturb preference for brief Yuta notification previews.

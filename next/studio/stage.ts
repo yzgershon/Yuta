@@ -70,7 +70,6 @@ function overlay(type:string){
     if(!playing||lastScene!=='edge')return;const host=document.createElement('div');layer!.append(host);
     const root=ReactDOM.createRoot(host);root.render(React.createElement(EdgeLight,{state}));after.push(()=>root.unmount());});return;}
   layer.className='concept-layer';
-  if(refined){after.push(shell.renderConcept(layer,type,source));return;}
   const panel=document.createElement('div');panel.className='idea-notch '+type;
   const symbol=document.createElement('span');symbol.className='idea-symbol';symbol.textContent=type==='ring'?'↗':'⇄';
   const copy=document.createElement('div');const line=document.createElement('small');line.textContent=type==='ring'?source+' · Incoming call':'USB accessory connected';
@@ -89,7 +88,8 @@ function play(id:string,app:string){
   const start=()=>{switch(id){
     case 'music':publish({media:{...sampleTrack,updatedAt:at}});morph('music',{title:sampleTrack.title,detail:sampleTrack.artist,artwork});startMeter();settle(2000,()=>publish({morph:null}));break;
     case 'call':publish({privacy:{camera:false,microphone:true}});startMeter(true);break;
-    case 'ring':case 'usb':overlay(id);break;
+    case 'ring':if(refined)publish({notification:{id:'call-sample',app:source,title:'Incoming call from Maya Chen',body:'',createdAt:at,expires,icon:null}});else overlay(id);break;
+    case 'usb':if(refined)morph('usb',{title:'Portable SSD'});else overlay(id);break;
     case 'edge':overlay('edge');break;
     case 'message':case 'toast':publish({notification:{id:'sample',app:id==='toast'?'Calendar':source,title:id==='toast'?'Design review':'Maya Chen',body:id==='toast'?'Starts in 10 minutes':'I just sent over the new sketches.',createdAt:at,expires:Date.now()+5000,icon:null}});settle(5000,()=>publish({notification:null}));break;
     case 'bt-on':case 'bt-off':morph('device',{title:'Studio headphones',detail:id==='bt-on'?'Connected':'Disconnected',connected:id==='bt-on',battery:id==='bt-on'?76:null});settle(4500,()=>publish({morph:null}));break;

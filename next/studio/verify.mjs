@@ -25,9 +25,9 @@ try{
   await stage.getByRole('button',{name:'Open Notch'}).waitFor({state:'attached'});
   const stageFrame=page.frames().find(f=>f.url().includes('stage.html'));
   const cases={
-    'Audio & calls':[['Music playback','.morph-music'],['Active microphone','.compact-voice'],['Incoming call','.idea-notch.ring']],
+    'Audio & calls':[['Music playback','.morph-music'],['Active microphone','.compact-voice'],['Incoming call','.connection-notice.ring,.idea-notch.ring']],
     Messages:[['Message received','.notification-preview'],['App notification','.notification-preview']],
-    Connections:[['Bluetooth connected','.morph-device'],['Bluetooth disconnected','.morph-device'],['USB accessory','.idea-notch.usb'],['Charger connected','.morph-power'],['Charger unplugged','.morph-power'],['Low battery','.morph-batteryCritical']],
+    Connections:[['Bluetooth connected','.morph-device'],['Bluetooth disconnected','.morph-device'],['USB accessory','.connection-notice.usb,.idea-notch.usb'],['Charger connected','.morph-power'],['Charger unplugged','.morph-power'],['Low battery','.morph-batteryCritical']],
     Voice:[['Flow dictation','.flow-surface.phase-complete'],['Flow cancelled','.flow-surface.phase-cancelled'],['Flow error','.flow-surface.phase-error']],
     System:[['Volume','.system-hud'],['Mute','.system-hud'],['Brightness','.system-hud'],['Open and flatten','.island.slim'],['Screen edge light','.screen-edge-light'],['Camera activity','.privacy-dots .camera']],
     Activity:[['Focus timer','.morph-timerDone'],['Download','.morph-downloadDone'],['Screen recording','.closed-recording'],['Agent question','.agent-peek'],['Agent completion','.agent-completion'],['Companion file pocket','.companion-chew,.yh .mood-chew,.yh .phase-chew,.yh .is-chewing,.yh .is-chew']]
