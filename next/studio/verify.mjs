@@ -22,8 +22,8 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
   const stage=page.frameLocator('iframe');
-  const stageFrame=page.frames().find(f=>f.url().includes('stage.html'));
   await stage.getByRole('button',{name:'Open Notch'}).waitFor({state:'attached'});
+  const stageFrame=page.frames().find(f=>f.url().includes('stage.html'));
   const cases={
     'Audio & calls':[['Music playback','.morph-music'],['Active microphone','.compact-voice'],['Incoming call','.idea-notch.ring']],
     Messages:[['Message received','.notification-preview'],['App notification','.notification-preview']],
