@@ -15,17 +15,18 @@ const {StateStore}=require('../desktop/state.cjs');
   assert.deepEqual(await page.getByRole('tab').evaluateAll(items=>items.map(e=>e.getAttribute('aria-label'))),['Home','Darch','Now playing']);
   await page.waitForTimeout(600);
   const rail=page.getByRole('tablist',{name:'Notch panels'});
-  for(const count of [1,4,5,state.settings.tabOrder.length]){
-   await page.evaluate(hiddenTabs=>window.__fixture({settings:{hiddenTabs}}),state.settings.tabOrder.slice(count));
+  const tabOrder=state.settings.tabOrder.filter(tab=>tab!=='shelf');
+  for(const count of [1,4,5,tabOrder.length]){
+   await page.evaluate(hiddenTabs=>window.__fixture({settings:{hiddenTabs}}),tabOrder.slice(count));
    await page.waitForFunction(n=>document.querySelectorAll('.notch-tabs [role=tab]').length===n,count);
    const geometry=await rail.evaluate(el=>{
     const header=el.closest('header').getBoundingClientRect(),rect=el.getBoundingClientRect();
-    return {offset:rect.left-header.left,buttons:[...el.querySelectorAll('button')].map(btn=>({
+    return {offset:header.right-rect.right,buttons:[...el.querySelectorAll('button')].map(btn=>({
      label:btn.getAttribute('aria-label'),text:btn.textContent.trim(),w:btn.offsetWidth,h:btn.offsetHeight,
      radius:parseFloat(getComputedStyle(btn).borderRadius)
     }))};
    });
-   assert.ok(geometry.offset<28,'Tab rail starts at the left edge for '+count+' tabs');
+   assert.ok(geometry.offset>=-1&&geometry.offset<28,'Tab rail stays inside the right edge for '+count+' tabs');
    assert.ok(geometry.buttons.every(btn=>btn.label&&!btn.text&&btn.w===btn.h&&btn.radius>=btn.w/2),'Circular named icons for '+count+' tabs');
   }
   await page.evaluate(hiddenTabs=>window.__fixture({settings:{hiddenTabs,batteryPercent:false},stats:{battery:86,charging:true}}),state.settings.hiddenTabs);
@@ -60,7 +61,7 @@ const {StateStore}=require('../desktop/state.cjs');
   await page.getByRole('button',{name:'Open Notch',exact:true}).click();await frame.getByText('Retained draft: 1',{exact:true}).waitFor();
   await page.evaluate(()=>window.dispatchEvent(new MessageEvent('message',{origin:'https://foreign.invalid',source:window,data:{source:'darch-yuta',type:'open',section:'today'}})));assert.equal((await page.evaluate(()=>window.__calls)).some(c=>c.name==='darch.open'),false,'Untrusted messages cannot launch Chrome');await capture('darch-retained-fixture');
   await page.getByRole('tab',{name:'Home',exact:true}).click();await page.getByRole('button',{name:'Tools',exact:true}).click();await capture('tools');const menu=await page.locator('.yuta-tools-menu').boundingBox(),island=await page.locator('.island').boundingBox();assert.ok(menu.y+menu.height<=island.y+island.height+1,'Tools fit inside compact Home');
-  await page.getByRole('button',{name:'Teleprompter Stay near the camera',exact:true}).click();await page.getByRole('button',{name:'Follow my voice',exact:true}).click();await page.getByRole('button',{name:'Start',exact:true}).click();await page.waitForTimeout(600);assert.equal((await page.getByRole('slider').inputValue()),'0','Voice-follow does not scroll in silence');
+  await page.getByRole('dialog',{name:'Tools'}).getByRole('button',{name:'Teleprompter',exact:true}).click();await page.getByRole('button',{name:'Follow my voice',exact:true}).click();await page.getByRole('button',{name:'Start',exact:true}).click();await page.waitForTimeout(600);assert.equal((await page.getByRole('slider').inputValue()),'0','Voice-follow does not scroll in silence');
   for(let i=0;i<12;i++){await page.evaluate(()=>window.__levels(Array(24).fill(0),.1));await page.waitForTimeout(50);}assert.ok(Number(await page.getByRole('slider').inputValue())>0,'Voice energy advances the script');await page.getByRole('button',{name:'Pause',exact:true}).click();assert.equal((await page.evaluate(()=>window.__calls)).filter(c=>c.name==='teleprompter.voice').at(-1).args.enabled,false,'Pause releases the input stream');await capture('teleprompter-voice');
   await page.evaluate(()=>window.__ui({type:'forceCollapse'}));await page.evaluate(()=>window.__fixture({flow:{connected:true,ready:true,phase:'listening',text:'',level:.34,elapsed:4,captureId:1,owner:'hotkey',hotkey:'Ctrl + Space',error:''}}));await capture('flow-listening');const transient=await page.evaluate(()=>{const root=document.querySelector('.island').getBoundingClientRect(),clip=document.querySelector('.island-clip');return {scroll:clip.scrollTop,parts:[...document.querySelectorAll('.flow-header,.flow-voice,.flow-surface p')].map(e=>{const r=e.getBoundingClientRect();return r.top>=root.top&&r.left>=root.left&&r.right<=root.right+1&&r.bottom<=root.bottom;})};});assert.equal(transient.scroll,0,'Transient surfaces cannot inherit scrolling from a previous panel');assert.ok(transient.parts.every(Boolean),'Flow content stays inside its notch');
   await page.evaluate(()=>window.__fixture({flow:null,hud:{kind:'volume',value:46,label:'Headphones',muted:false,expires:Date.now()+30000}}));await capture('volume-glow');
@@ -73,6 +74,6 @@ const {StateStore}=require('../desktop/state.cjs');
   await page.getByRole('button',{name:'Review',exact:true}).click();await page.getByRole('radio').first().waitFor();await capture('agent-review');
   await page.evaluate(()=>window.__ui({type:'forceCollapse'}));await page.waitForTimeout(600);assert.equal(await page.locator('.agent-peek').count(),0,'Review consumes its brief preview');await page.waitForTimeout(4600);assert.ok((await page.locator('.island').boundingBox()).height<=40,'Agent preview expires while request remains in the agent panel');
   await page.evaluate(()=>window.__ui({type:'expand'}));await page.getByRole('tab',{name:'Home',exact:true}).waitFor();
-  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({at:new Date().toISOString(),evidence:'Isolated renderer fixtures, simulated Darch and microphone levels only',views,tabCounts:[1,4,5,state.settings.tabOrder.length],errors},null,2));console.log(JSON.stringify({views,tabCounts:[1,4,5,state.settings.tabOrder.length],errors}));
+  assert.deepEqual(errors,[]);fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({at:new Date().toISOString(),evidence:'Isolated renderer fixtures, simulated Darch and microphone levels only',views,tabCounts:[1,4,5,tabOrder.length],errors},null,2));console.log(JSON.stringify({views,tabCounts:[1,4,5,tabOrder.length],errors}));
  }catch(e){await page.screenshot({path:path.join(out,'failure.png')});throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
