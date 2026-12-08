@@ -72,6 +72,11 @@ does not change Windows DND, notification priority or notification history.
 Locked, fullscreen and presentation states still suppress previews.
 When the menu is open, eligible previews wait until it closes; suppressed items
 are not replayed later. Settings explains when Windows is preventing previews.
+Open the bell tab for your notification inbox. Its badge counts unread entries.
+Opening an entry or choosing Mark all as read updates Yuta immediately. When
+Phone Link removes a mirrored Android notification from Windows, Yuta marks
+its saved entry read. Availability depends on the phone app and Phone Link
+forwarding that change. Allow Claude Duet in Phone Link to include its alerts.
 The portable ZIP cannot grant notification-listener access.
 
 ## Power and compact status
@@ -258,7 +263,7 @@ private signing key or certificate trust changes are included in this repo.
 The new app uses `%LOCALAPPDATA%\YutaNext`. Clipboard history is encrypted for
 the current Windows user. Preview thumbnails use opaque in-memory image URLs;
 embedded websites cannot read their bytes. Original full images stay in the
-encrypted clipboard store. Notification preview text is not saved.
+encrypted clipboard store. Notification history is encrypted locally and limited to seven days or 100 entries. Recognized verification codes are redacted from saved history.
 
 An in-place upgrade under the existing `Yuta.Notch` MSIX identity imports
 compatible preferences, up to six pinned apps, file-pocket references and encrypted clipboard history

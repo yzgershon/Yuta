@@ -1,0 +1,73 @@
+.yni-inbox {
+  --yni-line: #ffffff12;
+  --yni-subtle: #a7a4b3;
+  --yni-select: #dacbf3;
+  color:#f1eff5;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  container-type:inline-size;
+  height:100%;
+  min-height:0;
+  min-width:0;
+  text-align:left;
+}
+.yni-inbox button {color:inherit;font:inherit;cursor:pointer}
+.yni-inbox button:focus-visible,.yni-inbox h2:focus-visible {outline:2px solid var(--yni-select);outline-offset:-2px}
+.yni-top,.yni-all,.yni-controls,.yni-open,.yni-meta,.yni-back,.yni-content header {display:flex;align-items:center}
+.yni-top {justify-content:space-between;gap:10px;min-height:27px;margin-bottom:8px}
+.yni-top h2,.yni-content h2 {font-size:19px;font-weight:625;line-height:1.25;letter-spacing:-.044em;margin:0}
+.yni-top h2 {border-radius:4px}
+.yni-inbox .yni-all,.yni-inbox .yni-back,.yni-empty button {font-size:11.5px;font-weight:550;white-space:nowrap;background:#ffffff08;border:1px solid #ffffff12;border-radius:8px}
+.yni-all,.yni-back,.yni-empty button {gap:5px;padding:5px 8px;color:#d5cedf}
+.yni-inbox .yni-all:hover,.yni-inbox .yni-back:hover,.yni-empty button:hover {background:#ffffff13}
+.yni-controls {align-self:flex-start;padding:2px;gap:1px;border-radius:20px;background:#ffffff09;margin:0 0 5px}
+.yni-controls button {background:transparent;border:0;padding:4px 11px;display:flex;align-items:center;gap:5px;min-height:23px;line-height:1.1;font-size:11px;border-radius:20px;color:var(--yni-subtle)}
+.yni-controls button[aria-pressed=true] {color:#ebe4f4;background:#ffffff15}
+.yni-controls button:hover {color:#fff}
+.yni-controls button span {color:#cfbfe3;font:600 10px/1 monospace}
+.yni-feed {list-style:none;margin:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#514d5b transparent;min-height:0;flex:1;padding:0 2px 0 0}
+.yni-feed li+li {border-top:1px solid var(--yni-line)}
+.yni-open {width:100%;gap:10px;min-width:0;padding:6px 5px 6px 3px;text-align:left;border:0;background:transparent;border-radius:7px}
+.yni-open:hover,.yni-open:focus-visible {background:#ffffff09}
+.yni-mark {height:33px;width:33px;flex:0 0 33px;display:grid;place-items:center;border-radius:10px;font-size:16px;font-weight:620}
+.yni-mark.other {background:#33313c;color:#d3cbdf}
+.yni-mark.duet {background:#473229;color:#ebaa83}
+.yni-mark.messages {background:transparent}.yni-mark.messages svg,.yni-mark.duet svg {width:88%;height:88%}
+.yni-mark.whatsapp {background:#244136;color:#87ddac}
+.yni-mark.phone {background:#2b3546;color:#96b6ef}
+.yni-mark.gmail {background:#46313a;color:#ecaaa9}
+.yni-copy {display:grid;align-content:center;gap:1px;min-width:0;flex:1}
+.yni-copy>span,.yni-copy strong,.yni-copy small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yni-byline {color:var(--yni-subtle);font-size:9.5px;font-weight:540;line-height:1.25}
+.yni-copy strong {color:#eeeeF4;font-size:12.5px;line-height:1.25;font-weight:610}
+.yni-copy small {color:#b6b3c1;font-size:11px;font-weight:400;line-height:1.33}
+.yni-feed li.read .yni-copy strong {color:#d0ccd8;font-weight:525}
+.yni-meta {gap:7px;align-self:flex-start;padding-top:2px;color:var(--yni-subtle);flex:none}
+.yni-meta time,.yni-content time {font-variant-numeric:tabular-nums;font-size:10px;line-height:1.35}
+.yni-meta i {width:5px;height:5px;border-radius:50%;flex:none}
+.yni-feed li.unread .yni-meta i {background:var(--yni-select)}
+.yni-empty {display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:14px 8px;min-height:0;overflow-y:auto}
+.yni-empty>span {display:grid;place-items:center;width:39px;height:39px;border-radius:14px;background:#c3a8e30d;color:#cbbbd9;margin-bottom:3px}
+.yni-empty h3 {line-height:1.3;font-size:13px;font-weight:610;letter-spacing:-.018em;margin:0}
+.yni-empty p {color:var(--yni-subtle);font-size:11.5px;line-height:1.4;margin:0}
+.yni-empty button {margin-top:4px}
+.yni-inbox .yni-back {align-self:flex-start;margin:1px 0 10px}
+.yni-content {border:1px solid var(--yni-line);border-radius:13px;background:#ffffff05;padding:12px 14px;min-height:0;overflow-y:auto;scrollbar-width:thin;flex:1}
+.yni-content header {gap:8px;margin-bottom:12px}
+.yni-content header>div {display:grid;gap:2px}
+.yni-content header strong {font-size:12px;font-weight:590}
+.yni-content time {color:var(--yni-subtle)}
+.yni-content h2 {font-size:16px;overflow-wrap:anywhere}
+.yni-content p {font-size:12.5px;line-height:1.55;color:#d4cfdc;margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@container (max-width:360px) {
+  .yni-top h2 {font-size:17px}
+  .yni-open {gap:7px}
+  .yni-mark {width:29px;height:29px;flex-basis:29px}
+  .yni-meta {gap:4px}
+  .yni-content {padding:9px}
+}
+@media (forced-colors:active) {
+  .yni-feed li.unread .yni-meta i {background:Highlight;forced-color-adjust:none}
+  .yni-controls button[aria-pressed=true] {border:1px solid Highlight}
+}

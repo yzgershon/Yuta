@@ -26,7 +26,7 @@ import {DetachedWidget} from './widgets';
 import {EdgeLight,PrivacyCloak} from './screen-overlays';
 import {NotificationSurface} from './notifications';
 import {SystemHud,BarSurface} from './shell';
-const dimensions:Record<Tab,[number,number]>={darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
+const dimensions:Record<Tab,[number,number]>={notifications:[640,336],darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
 function Clock({state,now}:{state:AppState;now:Date}){const s=state.settings;const time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:s.clockFormat==='12'}).split(' ');return <div className="closed-clock" style={{fontSize:s.clockSize==='small'?13:s.clockSize==='large'?16:14.5,fontWeight:s.clockWeight}}>{s.clockDate!=='off'&&<span className="closed-date">{s.clockDate==='day'?now.toLocaleDateString([],{weekday:'short'}):s.clockDate==='both'?now.toLocaleDateString([],{weekday:'short',day:'numeric'}):now.toLocaleDateString([],{month:'short',day:'numeric'})}</span>}<b>{time[0]}</b>{time[1]&&<small>{time[1]}</small>}</div>;}
 export function App({refined=true}:{refined?:boolean}={}){
  const [state,setState]=useState<AppState>(emptyState);const [tab,setTab]=useState<Tab>('home');const [open,setOpen]=useState(isPreview);const [manualSlim,setSlim]=useState(false);const [avoiding,setAvoiding]=useState(false);const slim=manualSlim||avoiding&&!open;const [notice,setNotice]=useState('');const [now,setNow]=useState(new Date());const [idle,setIdle]=useState(false);const [previewSettings,setPreviewSettings]=useState(false);const [previewFullscreen,setPreviewFullscreen]=useState(false);const [viewportWidth,setViewportWidth]=useState(window.innerWidth);const [viewportHeight,setViewportHeight]=useState(window.innerHeight);const [visible,setVisible]=useState(true);
@@ -86,7 +86,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&!mirrorOpen&&['media','teleprompter'].includes(tab)||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
  useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
  const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
- const sideHeights:Partial<Record<Tab,number>>={home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
+ const sideHeights:Partial<Record<Tab,number>>={notifications:520,home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
  const mirrorSize=mirrorOpen?mirrorNotchSize(state.mirror,{
   side,
   setupOpen:wirelessSetup,
@@ -222,20 +222,19 @@ export function App({refined=true}:{refined?:boolean}={}){
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
  {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
  <div className="header-status">
-  <PrivacyDots state={state}/>
-  <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
-  <IconButton name="shelf" label="Files" active={!mirrorOpen&&tab==='shelf'} onClick={()=>select('shelf')}/>
-  <AgentBadge state={state} open={openAgents}/>
-  <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
-  {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
-  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
-  {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
-  <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>
-  <IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>
+  <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
+  {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
+  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
+  {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
+  <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
+  <AgentBadge state={state} open={openAgents}/>
+  <IconButton name="shelf" label="Files" active={!mirrorOpen&&tab==='shelf'} onClick={()=>select('shelf')}/>
+  <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
+  <PrivacyDots state={state}/>
  </div>
  { (mirrorOpen||!tabs.includes(tab))&&<IconButton className="context-back" name="left" label="Back to Home" onClick={()=>select('home')}/> }
- <TabRail tabs={tabs} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
+ <TabRail tabs={tabs} unread={state.notificationInbox?.unread??0} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
   const order=s.tabOrder.filter(k=>k!==from);
   order.splice(order.indexOf(to),0,from);
   void run('settings.update',{tabOrder:order});

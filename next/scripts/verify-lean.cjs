@@ -12,7 +12,7 @@ const {StateStore}=require('../desktop/state.cjs');
  const capture=async name=>{await page.waitForTimeout(500);await page.screenshot({path:path.join(out,name+'.png')});views.push(name);};
  try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.getByRole('button',{name:'Open Notch',exact:true}).click();
-  assert.deepEqual(await page.getByRole('tab').evaluateAll(items=>items.map(e=>e.getAttribute('aria-label'))),['Home','Darch','Now playing']);
+  assert.deepEqual(await page.getByRole('tab').evaluateAll(items=>items.map(e=>e.getAttribute('aria-label'))),['Home','Darch','Now playing','Notifications']);
   await page.waitForTimeout(600);
   const rail=page.getByRole('tablist',{name:'Notch panels'});
   const tabOrder=state.settings.tabOrder.filter(tab=>tab!=='shelf');

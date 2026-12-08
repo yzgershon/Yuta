@@ -96,18 +96,20 @@ const wifi = {id: choices[1].address, name: choices[1].name, status: 'device', t
       const button = document.querySelector('.header-status button[aria-label="Files"]');
       const p = phone.getBoundingClientRect(), d = button?.getBoundingClientRect();
       return {
-        sibling: phone.nextElementSibling === button,
+        sibling: phone.previousElementSibling === button,
         sameSize: !!d && Math.abs(p.width - d.width) < 0.1 && Math.abs(p.height - d.height) < 0.1,
-        left: !!d && p.right <= d.left + 1,
+        left: !!d && d.right <= p.left + 1,
         hit: phone.contains(document.elementFromPoint(p.x + p.width / 2, p.y + p.height / 2)),
         tooltip: phone.title,
       };
     });
-    check(result.sibling && result.sameSize && result.left && result.hit && result.tooltip === 'Mirror phone', label + ': Phone immediately precedes Files with matching accessible chrome', result);
+    check(result.sibling && result.sameSize && result.left && result.hit && result.tooltip === 'Mirror phone', label + ': Files immediately precedes Phone with matching accessible chrome', result);
   };
   try {
     const page = await open();
     await geometry(page, 'Top header');
+    check(await page.locator('.header-status>button').first().getAttribute('aria-label')==='Settings','Settings is the leftmost toolbar button');
+    check(await page.getByRole('button',{name:'Quit Notch',exact:true}).count()===0,'Quit action is outside the toolbar');
     check(await page.getByRole('button',{name:'Downloads',exact:true}).count()===0,
       'The standalone download button is absent when tracking is enabled');
     const actions=await page.locator('.header-status').boundingBox();
