@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import type {AppState,Command,Tab} from './contract';
 import {I,IconButton} from './components';
+import {PowerToolsView} from './power-tools-view';
 import './tools-menu.css';
 export function widgetForPanel(active:Tab|'mirror'){
  switch(active){
@@ -13,19 +14,22 @@ export function widgetForPanel(active:Tab|'mirror'){
   default: return {view:'now',label:'Open Now widget'};
  }
 }
-export function ToolsMenu({state,run,select,active}:{active:Tab|'mirror';state:AppState;run:(name:Command,args?:unknown)=>Promise<unknown>;select:(tab:Tab)=>void}){
- const widget=widgetForPanel(active);
+export function ToolsMenu({state,run}:{state:AppState;run:(name:Command,args?:unknown)=>Promise<unknown>}){
  const [open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null);
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),pending=useRef(false);
+ async function execute(name:Command,args?:unknown){
+  if(pending.current)return;
+  pending.current=true;setBusy(true);setMessage('');
+  try{await run(name,args);}catch(e){setMessage(e instanceof Error?e.message:'Windows could not update the power setting.');}
+  finally{pending.current=false;setBusy(false);}
+ }
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(!root.current?.contains(e.target as Node))setOpen(false);};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);root.current?.querySelector('button')?.focus();}};window.addEventListener('pointerdown',outside);window.addEventListener('keydown',key);return()=>{window.removeEventListener('pointerdown',outside);window.removeEventListener('keydown',key);};},[open]);
  return <div className="yuta-tools" ref={root}>
-  <button className="icon-button" title="Tools" aria-label="Tools" aria-expanded={open} onClick={()=>setOpen(v=>!v)}><I name="tools"/></button>
+  <button className="icon-button" title="Tools" aria-label="Tools" aria-expanded={open} onClick={()=>{if(!open)void execute('power.refresh');setOpen(!open);}}><I name="tools"/></button>
   {open&&<section className="yuta-tools-menu" role="dialog" aria-label="Tools">
    <header><strong>Tools</strong><IconButton name="close" label="Close tools" onClick={()=>setOpen(false)}/></header>
-   <div className="tool-commands">
-    <button onClick={()=>{select('teleprompter');setOpen(false);}}><I name="teleprompter"/><span>Teleprompter</span><I name="right"/></button>
-    <button onClick={()=>{void run('edgeLight.toggle');setOpen(false);}}><I name="brightness"/><span>Screen light</span><small>{state.overlays?.edgeLight?'On':'Off'}</small></button>
-    <button onClick={()=>{void run('widget.open',{view:widget.view});setOpen(false);}}><I name="widget"/><span>{widget.label}</span><I name="arrow"/></button>
-   </div>
+   <PowerToolsView power={state.power} busy={busy} message={message} toggleLid={enabled=>void execute('power.lid',{enabled})}
+     start={minutes=>void execute('power.awake.start',{minutes})} stop={()=>void execute('power.awake.stop')}/>
   </section>}
  </div>;
 }

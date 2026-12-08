@@ -21,6 +21,8 @@ const {ScreenOverlays}=require('./overlays.cjs');
 const {NotificationPreviews,notificationDisposition,notificationPeeking}=require('./notifications.cjs');
 const {NotificationInbox,sourceOf}=require('./notification-inbox.cjs');
 let notificationInbox;
+const {AgentNotices}=require('./agent-notices.cjs');
+let agentNotices,agentSurfaceAvailable=false,agentEditorId=null;
 const {QuickApps}=require('./quick-apps.cjs');
 const {Downloads}=require('./downloads.cjs');
 const {Morphs}=require('./morphs.cjs');
@@ -144,7 +146,8 @@ function pollPointer(force=false){
  const suppressed=visibility?.suppressed(appWindow?.path,siteContext.host)||shouldSuppress(settings,appWindow,display,flowActive);
  notificationSuppressed=!!suppressed;
  const notificationPeek=notificationPeeking(store.data.notification,store.data.notificationAccess);
- const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!notificationPeek&&!current&&Date.now()>peekUntil);
+ const agentPeek=!!agentEditorId||!!(agentNotices?.active&&agentNotices.active.expires>Date.now());
+ const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!notificationPeek&&!agentPeek&&!current&&Date.now()>peekUntil);
  if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);reconcileMouse(hidden||!current);if(hidden)ui('forceCollapse');}
  if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&region.hoverOpen,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450,region:region.key}))ui('expand','hover');
  overlays?.pointer(point,current&&!hidden);
@@ -253,7 +256,14 @@ async function command(name,args={},event){
  if(name==='notifications.read'){if(typeof args.id!=='string')throw new Error('Choose a notification');notificationInbox.read(args.id);return;}
  if(name==='notifications.readAll'){notificationInbox.read();return;}
  if(name==='notifications.dismiss'){notifications.dismiss(args.id);return;}
- if(name==='ui.notificationAvailability'){if(event.sender===island?.webContents&&typeof args.available==='boolean')notificationSurfaceAvailable=args.available;return;}
+ if(name==='ui.notificationAvailability'){
+   if(event.sender===island?.webContents&&typeof args.available==='boolean'){
+     notificationSurfaceAvailable=args.available;
+     agentSurfaceAvailable=args.agentAvailable===true;
+     agentEditorId=typeof args.agentEditor==='string'&&args.agentEditor.length<120&&(agentEditorId===args.agentEditor||store.data.agents?.requests.some(r=>r.id===args.agentEditor))?args.agentEditor:null;
+   }
+   return;
+ }
  if(name==='apps.folder')return quickApps.folder(args.index);if(name==='apps.website')return quickApps.website(args.index,args.url);if(name==='apps.list')return quickApps.list(args.query);if(name==='apps.assign')return quickApps.assign(args.index,args.id);if(name==='apps.open')return quickApps.open(args.index);if(name==='apps.browse')return quickApps.browse(args.index);if(name==='apps.remove')return quickApps.remove(args.index);
  if(name.startsWith('lyrics.'))return mediaServices.command(name,args,store.data.media);
  if(name==='ui.audioInterest'){if(args.value===true)audioInterest.add(event.sender.id);else audioInterest.delete(event.sender.id);void bridge?.command('runtime.meter',{enabled:audioInterest.size>0}).catch(()=>{});return;}
@@ -266,7 +276,7 @@ async function command(name,args={},event){
  if(name==='ui.interactive'){if(event.sender===island?.webContents)pollPointer(true);return;}
  if(name==='ui.contextMenu'){await showContextMenu();return;}
  if(name.startsWith('darch.'))return darch.command(name,args);
- if(name==='agents.dismiss'){store.data.agentCompletion=null;broadcast();return;}
+ if(name==='agents.dismiss'){agentNotices.dismiss(typeof args.id==='string'?args.id:undefined);return;}
  if(name==='agents.respond')return agents.respond(args);
  if(name==='agents.changes')return agents.workspace(args.id);
  if(name==='agents.diff')return agents.diff(args.id);
@@ -366,9 +376,19 @@ app.whenReady().then(async()=>{
  // Portable candidates and verification profiles never touch the installed account.
  const darchDirectory=!verificationMode&&packageFamily.startsWith('Yuta.Notch_')&&fs.existsSync(path.join(legacyDarch,'darch-credentials.bin'))?legacyDarch:app.getPath('userData');
  darch=new Darch({root,directory:darchDirectory,verification:verificationMode,onUpdate:data=>{store.data.darch=data;broadcast();}});darch.start();
- agents=new Agents({directory:app.getPath('userData'),root,settings:()=>store.data.settings,shell,verification:verificationMode,onUpdate:data=>{store.data.agents=data;broadcast();},onNotice:session=>{store.data.agentCompletion={...session,expires:Date.now()+5000};broadcast();}});await agents.start();
+ agentNotices=new AgentNotices(active=>{
+   store.data.agentRequestPeek=active?.kind==='request'?{id:active.id,expires:active.expires}:null;
+   store.data.agentCompletion=active?.kind==='complete'?{...active.session,expires:active.expires}:null;
+   pollPointer(true);broadcast();
+ });
+ store.data.agentRequestPeek=null;
+ agents=new Agents({directory:app.getPath('userData'),root,settings:()=>store.data.settings,shell,verification:verificationMode,onUpdate:data=>{agentNotices.requests(data.requests);store.data.agents=data;broadcast();},onNotice:session=>agentNotices.complete(session)});await agents.start();
  quickApps=new QuickApps({directory:app.getPath('userData'),app,shell,dialog:appDialogs,onUpdate:slots=>{store.data.quickApps=slots;broadcast();}});await quickApps.publish();
  notifications=new NotificationPreviews(data=>{store.data.notification=data;pollPointer(true);broadcast();});
+ timers.push(setInterval(()=>{
+   const blocked=notificationSuppressed||!!fullWindow||store.data.notificationAccess?.previewAllowed===false;
+   agentNotices.tick(blocked?'suppress':agentSurfaceAvailable&&!agentEditorId?'show':'wait');
+ },250));
  notificationInbox=new NotificationInbox({directory:app.getPath('userData'),protection:safeStorage,onUpdate:data=>{store.data.notificationInbox=data;broadcast();},onError:message=>error('notificationInbox',message)});
  store.data.notificationInbox={items:[],unread:0};
  weatherService=new WeatherService(app.getPath('userData'));
@@ -376,6 +396,7 @@ app.whenReady().then(async()=>{
  downloads=new Downloads({directory:app.getPath('downloads'),dataDirectory:app.getPath('userData'),onUpdate:data=>{store.data.downloads=data;broadcast();},onComplete:item=>morphs.push('downloadDone',{title:'Download complete',detail:item.name},4000)});store.data.downloads=downloads.state;
  mediaServices=new MediaServices({directory:app.getPath('userData'),onUpdate:lyrics=>{store.data.lyrics=lyrics;broadcast();}});store.data.lyrics=mediaServices.snapshot;
  store.data.capabilities={media:false,audio:false,audioOutput:false,brightness:false,bluetooth:false,clipboard:true,shelf:true,weather:true,stats:true,capture:true,recording:true,agents:true,mixer:false,phone:true};loadClipboard();
+ require('./file-converter.cjs').registerFileConverter({ipcMain,trusted,store,app,appDialogs});
  ipcMain.handle('notch:getState',event=>{if(!trusted(event))throw new Error('Unknown window');return store.data;});
  ipcMain.handle('notch:command',async(event,name,args)=>{try{if(!trusted(event))throw new Error('Unknown window');if(typeof name!=='string'||JSON.stringify(args||{}).length>250000)throw new Error('Invalid request');return{ok:true,data:await command(name,args||{},event)};}catch(e){return{ok:false,error:e.message};}});
  capture=new CaptureService(require('electron'),path.join(app.getPath('videos'),'Notch Recordings'),data=>{store.data.recording=data;mirrorRouter?.protect();island?.setContentProtection(!!store.data.settings.hideFromCapture||store.data.settings.activeTab==='teleprompter'&&!!store.data.settings.teleHideFromCapture||['starting','recording','stopping'].includes(data.status));broadcast();},selectedDisplay);

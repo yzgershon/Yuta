@@ -110,18 +110,20 @@ assert.ok(selectedViews.length&&selectedViews.every(view=>WIDGET_PROFILES[view])
    await page.getByRole('button',{name:'Edit script',exact:true}).click();await page.getByRole('textbox',{name:'Teleprompter script'}).fill('Widget fixture paragraph one.\nWidget fixture paragraph two.');await page.getByRole('button',{name:'Save script',exact:true}).click();
    check(state.data.teleprompter.script.includes('Widget fixture'),'Teleprompter edit/save remains reachable');
   }else if(view==='agents'){
+   await page.getByRole('button',{name:/Review the widget layout.*Codex/}).click();
    await page.getByRole('button',{name:'Changes',exact:true}).click();
    await page.getByText('No tracked changes in this folder.',{exact:true}).waitFor();
    check(commands.some(command=>command.name==='agents.changes'),'Work changes are accessible in the widget');
    await page.getByRole('button',{name:'Activity',exact:true}).click();
+   await page.getByRole('button',{name:'Sessions',exact:true}).click();
   }
  };
  try{
-  // Entry from the normal notch Tools menu, then real controller navigation.
+  // Entry from the standalone widget action, then real controller navigation.
   const island=new Window({x:0,y:0,width:1000,height:720,minWidth:0,minHeight:0,alwaysOnTop:true});
   const home=await createPage(island,'');await home.getByRole('button',{name:'Open Notch',exact:true}).waitFor();await home.evaluate(()=>window.__ui({type:'expand',value:'hotkey'}));
-  await home.getByRole('button',{name:'Tools',exact:true}).click();await home.getByRole('button',{name:/Detach view|widget/i}).last().click();
-  await home.waitForTimeout(100);const opened=manager.windows()[0];check(opened?.widgetView==='now','Normal Tools widget action opens Now');await opened.page.locator('.detached-widget').waitFor();
+  await home.getByRole('button',{name:'Open Now widget',exact:true}).click();
+  await home.waitForTimeout(100);const opened=manager.windows()[0];check(opened?.widgetView==='now','Standalone widget action opens Now');await opened.page.locator('.detached-widget').waitFor();
   await opened.page.getByRole('combobox',{name:'Widget view'}).selectOption('network');await opened.page.locator('[data-widget-view=network]').waitFor();check(opened.bounds.height===WIDGET_PROFILES.network.size[1],'Widget selector restores function-specific default size');
   await manager.command('widget.resize',{width:400,height:270},opened.webContents);await settle();
   await opened.page.getByRole('combobox',{name:'Widget view'}).selectOption('now');await opened.page.locator('[data-widget-view=now]').waitFor();

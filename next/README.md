@@ -28,13 +28,15 @@ an installed package identity; the portable ZIP cannot provide that access.
   audio visualization. There is no separate lyrics tab.
 
 Tabs use icons throughout the header. The phone shortcut reconnects your paired
-Android phone. The wrench opens Tools; the widget button opens a separate widget
-for the current function. Pinned apps remain on Home,
+Android phone. The widget button opens the current function in a separate window. Pinned apps remain on Home,
 so there is no separate Quick launch rocket. Your existing tabs and preferences
 are preserved; battery text follows the existing visibility setting.
 
-Occasional tools live in one menu. Flow dictation, notification previews, agent
-requests and system feedback appear temporarily in the notch.
+**Tools** has two power controls. **Keep on with lid closed** sets both battery and plugged-in lid actions to Do nothing. Turning it off restores the actions Yuta changed. **Stay awake** pauses idle sleep for one to four hours. The normal Windows timeout resumes when the session ends.
+
+In **Files**, drag a supported image or text file toward the right edge to reveal the conversion wheel, then drop it on a format. You can also select **Convert** with the keyboard. Choose where to save the result.
+
+Flow dictation, notification previews, agent requests and system feedback appear temporarily in the notch.
 
 Yuta is the default companion; Panda and Rika are alternatives in Settings.
 Grouped blue connection controls, purple-blue audio bars and restrained feedback
@@ -115,7 +117,7 @@ action. The opaque glass surface keeps controls readable over other windows.
 Detached setup adjusts its height to the current state; manually chosen live-view
 dimensions remain remembered.
 
-Click the **Phone** icon in the header, or open **Tools > Phone mirror**.
+Click the **Phone** icon in the header.
 **Set up phone tools** downloads the official
 [scrcpy 5.0.1 Windows kit](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
 for your processor into Yuta's private profile, verifies the archive and every
@@ -176,7 +178,7 @@ may change the connection port after restarting wireless debugging or changing
 networks. Guest Wi-Fi or network isolation can prevent the PC reaching the phone.
 
 Use **Open in its own window** to detach the live screen, or **Stop** to end the
-session. **Tools > Detach view** also detaches the phone while its panel is open.
+session.
 Inside the phone screen, use the mouse and keyboard normally; **right-click** is
 Android **Back**, and **middle-click** is **Home**. A starting or live phone session
 keeps the notch open when the pointer moves away. Closing its owning window ends
@@ -208,11 +210,7 @@ The existing paired file-transfer tool remains a separate feature.
 
 ## GatedSpace
 
-The local adapter discovers an **already-enabled** authenticated GatedSpace
-connection. It shows open Codex and Claude sessions, pending questions and task
-completion summaries. It does not enable the connection, send prompts or answer
-requests automatically. Each explicit answer rechecks the conversation and
-request; an uncertain delivery is never automatically retried.
+Open the **GatedSpace** logo in the header to see Claude and Codex sessions. A finished turn shows a summary in the notch. Choose **Reply** on a question to select an option or type an answer. Permission prompts open for review. Yuta checks the session and pending request before sending your answer through the local GatedSpace connection.
 
 Standalone provider observations and optional hooks are also available. Hook
 installation is an explicit Settings action and preserves the original config.

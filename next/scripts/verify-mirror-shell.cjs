@@ -406,9 +406,8 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await geometry(island, 'live-restored-notch', false);
 
     const activeSession = session, stopCount = stopped;
-    await tools.click();
-    await island.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
-    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'Tools widget action selects Phone mirror rather than the underlying Home tab');
+    await island.getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
+    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'The standalone phone widget action selects the mirrored phone');
     await island.waitForFunction(() => !document.querySelector('.mirror-panel'));
     await phase(widget, 'live');
     await geometry(widget, 'live-detached');

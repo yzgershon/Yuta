@@ -1,5 +1,7 @@
 const {contextBridge,ipcRenderer,webUtils}=require('electron');
 contextBridge.exposeInMainWorld('notch',{
+ readConversion:id=>ipcRenderer.invoke('notch:read-conversion',id),
+ saveConversion:(meta,bytes)=>ipcRenderer.invoke('notch:save-conversion',meta,bytes),
  addDroppedFiles:async files=>{const paths=files.map(file=>webUtils.getPathForFile(file));if(!paths.length||paths.some(p=>!p))return{ok:false,error:'Only files on disk can be kept. Save this attachment or image first.'};return ipcRenderer.invoke('notch:command','shelf.drop',{paths});},
  getState:()=>ipcRenderer.invoke('notch:getState'),
  command:(name,args)=>ipcRenderer.invoke('notch:command',name,args),

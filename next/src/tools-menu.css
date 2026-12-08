@@ -1,12 +1,6 @@
 .yuta-tools{display:flex}
-.yuta-tools-menu{position:absolute;left:16px;top:48px;z-index:35;width:228px;max-width:calc(100% - 32px);max-height:calc(100% - 52px);overflow:auto;overscroll-behavior:contain;padding:10px;border-radius:16px;background:#1d1d24;box-shadow:0 10px 30px #0009,inset 0 0 0 1px #ffffff19}
-.yuta-tools-menu header,.tool-commands button{display:flex;align-items:center}
-.yuta-tools-menu header{justify-content:space-between;padding-left:7px;font-size:13px}
-.tool-commands button{width:100%;padding:9px 8px;gap:10px;text-align:left;border-radius:8px;font-size:12px}
-.tool-commands button:hover,.tool-commands button:focus-visible{background:#ffffff10}
-.tool-commands button>svg:first-child{color:#c5c0e2}
-.tool-commands button>span{flex:1}
-.tool-commands button>svg:last-child,.tool-commands small{color:#aaa6b7}
+.yuta-tools-menu{position:absolute;left:16px;top:48px;z-index:35;width:300px;max-width:calc(100% - 32px);max-height:calc(100% - 52px);overflow:auto;overscroll-behavior:contain;padding:10px;border-radius:16px;background:#1d1d24;box-shadow:0 10px 30px #0009,inset 0 0 0 1px #ffffff19}
+.yuta-tools-menu header{display:flex;align-items:center;justify-content:space-between;padding-left:5px;font-size:13px}
 .side-layout .yuta-tools-menu{top:86px;max-height:calc(100% - 90px)}
 .notch-header>.header-status{margin-left:0}
 .notch-header>.notch-tabs,.notch-header>.context-back{margin-left:auto}

@@ -27,7 +27,7 @@ export const scenes:Scene[] = [
   {id:'timer',name:'Focus timer',group:'Activity',detail:'The countdown gives way to the focus-complete notice.',seconds:7},
   {id:'download',name:'Download',group:'Activity',detail:'An active download adds a compact indicator, then a completion notice.',seconds:7},
   {id:'record',name:'Screen recording',group:'Activity',detail:'A red indicator and elapsed time appear while the recorder is active.',seconds:6},
-  {id:'request',name:'Agent question',group:'Activity',detail:'A pending agent question appears briefly with a Review action.',seconds:6},
+  {id:'request',name:'Agent question',group:'Activity',detail:'Reply to a sample question with a choice or a written answer.',seconds:6},
   {id:'done',name:'Agent completion',group:'Activity',detail:'A finished task shows its session title and summary.',seconds:6},
   {id:'pocket',name:'Companion file pocket',group:'Activity',detail:'A sample file is dragged to Home. The companion anticipates, chews and settles.',seconds:7}
 ];
