@@ -58,6 +58,7 @@ jobs:
       - run: node scripts/verify-darch-layout.cjs
       - run: node scripts/verify-clipboard-history.cjs
       - run: node scripts/verify-notifications.cjs
+      - run: node scripts/verify-weather.cjs
       - run: node studio/build.mjs
       - run: node studio/verify.mjs
       - run: node scripts/verify-flow-window.cjs

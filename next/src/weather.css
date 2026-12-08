@@ -1,1 +1,82 @@
-.weather-empty{gap:10px}.weather-empty>small{font-size:9px;color:#646472}.weather-locate{font-size:11px;color:#a4c4ed;padding:6px}.weather-sun{display:flex;flex-direction:column;gap:5px;font-size:10px;color:#777786;margin-top:2px}.weather-sun b{font-weight:500;color:#b1b1be;margin-left:8px}.weather-stale{color:#e9bc76!important;font-size:9px!important}.forecast-caption{font-size:8px;color:#686878}.forecast-card .weather-rain{color:#82acd4;font-size:9px}.weather-now>.text-button{font-size:9px}.side-layout .weather-sun{flex-direction:row;gap:16px}.side-layout .forecast-caption{padding-top:3px}
+.yw-panel {container-type:inline-size;min-width:0;width:100%;max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;color:#f7f6f8;font:13px/1.4 "Segoe UI Variable Text","Segoe UI",sans-serif}
+.yw-panel button {font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+.yw-panel button:focus-visible {outline:2px solid #d4c5ff;outline-offset:-2px}
+.yw-layout {display:grid;grid-template-columns:minmax(194px,.78fr) minmax(265px,1.22fr);gap:clamp(13px,2.5cqw,24px);align-items:stretch}
+.yw-current {
+  min-width:0;position:relative;isolation:isolate;overflow:hidden;border-radius:16px;
+  display:flex;flex-direction:column;align-items:flex-start;min-height:202px;padding:12px 16px 10px;
+  background:#3c536b linear-gradient(120deg,#354b68,#adb4c8 52%,#d7ba96 78%,#526c82);
+}
+.yw-current::before {
+  content:"";position:absolute;z-index:-1;inset:0;
+  background:linear-gradient(180deg,#25324424,transparent 58%,#1c273daf),linear-gradient(95deg,#192b40a6,#202e412e 78%),url("../studio/blue-ridge.jpg") center 48%/cover;
+}
+.yw-current-top,.yw-location,.yw-condition,.yw-range,.yw-sun,.yw-forecast>header,.yw-switch,.yw-condition-detail>div,.yw-condition-detail>div>span {display:flex;align-items:center}
+.yw-current-top {width:100%;justify-content:space-between}
+.yw-location {gap:4px;font-size:12px;font-weight:620;color:#fbfaff}
+.yw-panel .yw-unit {font-size:11px;line-height:1;font-weight:650;padding:6px;background:#16203259;min-width:27px;border:1px solid #ffffff36;border-radius:8px}
+.yw-panel .yw-unit:hover {background:#1c293b94}
+.yw-temperature {font-size:57px;font-weight:480;line-height:1;letter-spacing:-.075em;padding:7px 0 2px;text-shadow:0 1px 12px #15283f33;font-variant-numeric:tabular-nums}
+.yw-temperature span {font-size:.73em;vertical-align:top;line-height:1.1;font-weight:410}
+.yw-condition {gap:6px;font-size:14px;font-weight:580}
+.yw-range {gap:6px;color:#f2f0f3;font-size:11.5px;font-variant-numeric:tabular-nums;margin-top:2px}
+.yw-range i {display:inline-block;background:currentColor;width:2px;height:2px;border-radius:50%}
+.yw-sun {gap:6px;width:100%;padding-top:7px;margin-top:auto;border-top:1px solid #ffffff3b;font-size:11px}
+.yw-sun svg {color:#ffdfaa}
+.yw-sun strong {margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
+.yw-forecast {min-width:0;align-self:center}
+.yw-forecast>header {gap:6px;justify-content:space-between;margin-bottom:10px}
+.yw-forecast h2 {font-size:17px;line-height:1.2;font-weight:625;letter-spacing:-.04em;margin:0}
+.yw-switch {padding:2px;gap:1px;background:#ffffff09;border-radius:9px}
+.yw-panel .yw-switch button {min-height:25px;padding:2px 9px;font-size:11px;font-weight:530;color:#b9b4c3;border-radius:7px}
+.yw-panel .yw-switch button[aria-pressed=true] {background:#3c3845;color:#f5f1f9}
+.yw-scroll {overflow-x:auto;scrollbar-width:thin;scrollbar-color:#ffffff24 transparent}
+.yw-times {display:grid;gap:1px}
+.yw-panel .yw-times button {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;font-size:10.5px;border-radius:9px;padding:5px 0;font-variant-numeric:tabular-nums}
+.yw-times button>span {color:#bdb8c7}
+.yw-times button strong {font-size:14px;line-height:1.2;font-weight:580}
+.yw-panel .yw-times button[aria-pressed=true] {background:#ffffff0c}
+.yw-panel .yw-times button:hover {background:#ffffff12}
+.yw-sky[data-sky=sun],.yw-sky[data-sky=scattered] {color:#ffcf85}
+.yw-sky[data-sky=cloud],.yw-sky[data-sky=evening] {color:#c6cce9}
+.yw-sky[data-sky=rain] {color:#9acbe3}
+.yw-trend {display:block;width:100%;height:26px;margin-top:2px}
+.yw-condition-detail {margin-top:6px;border-top:1px solid #ffffff16;padding-top:7px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:3px 8px;color:#bcb7c8;font-size:10.5px;font-variant-numeric:tabular-nums}
+.yw-condition-detail b {font-weight:590;color:#e4dfe9}
+.yw-condition-detail>div {gap:9px}
+.yw-condition-detail>div>span {gap:3px}
+.yw-condition-detail svg {color:#aac1d5}
+@container (max-width:500px) {
+  .yw-layout {grid-template-columns:1fr;gap:10px}
+  .yw-current {display:grid;grid-template-columns:1fr auto;align-items:center;min-height:0;padding:8px 12px;border-radius:12px}
+  .yw-current-top {grid-column:1/-1}
+  .yw-temperature {grid-column:1;grid-row:2/4;font-size:39px;padding:0}
+  .yw-condition {grid-column:2;justify-content:flex-end;font-size:12px;gap:5px}
+  .yw-condition svg {width:16px;height:16px}
+  .yw-range {grid-column:2;justify-content:flex-end;font-size:10.5px;margin:0}
+  .yw-sun {grid-column:1/-1;padding:4px 0 0;margin-top:3px}
+  .yw-forecast>header {margin-bottom:4px}
+  .yw-times .yw-sky {width:16px;height:16px}
+  .yw-panel .yw-times button {gap:2px}
+  .yw-trend {height:18px}
+  .yw-condition-detail {margin-top:2px;padding-top:4px}
+}
+@media (prefers-contrast:more) {
+  .yw-current::before {background:linear-gradient(95deg,#152136ed,#283646ba),url("../studio/blue-ridge.jpg") center/cover}
+}
+.yw-current[data-night]::before {background:linear-gradient(110deg,#0e1939c9,#19224475),url("../studio/blue-ridge.jpg") center 48%/cover}
+.yw-panel .yw-location {display:flex;min-width:0;align-items:center;gap:4px;padding:0;color:#fbfaff;font-size:12px;font-weight:620}
+.yw-location span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.yw-location svg,.yw-unit {flex-shrink:0}
+.yw-panel button.yw-sun {font-size:11px;border-top:1px solid #ffffff3b;padding-inline:0}
+.yw-panel .yw-sun:hover,.yw-panel button.yw-location:hover {color:white;text-decoration:underline;text-underline-offset:2px}
+.yw-forecast {text-align:left}
+.yw-panel .yw-back,.yw-provider button {display:grid;place-items:center;padding:4px 6px;border-radius:6px}
+.yw-panel .yw-back:hover,.yw-provider button:hover {background:#ffffff18}
+.yw-observations {margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.yw-observations dt,.yw-provider,.yw-missing {color:#aca9b6;font-size:10.5px}
+.yw-observations dd {margin:0;overflow-wrap:anywhere;font-size:12px;color:#f6f4fa}
+.yw-provider {margin-top:4px;display:flex;align-items:center;justify-content:flex-end;gap:3px}
+.yw-provider [role=status] {color:#dcc598;margin-right:auto}
+.yw-sky[data-sky=snow],.yw-sky[data-sky=storm] {color:#b6cde3}
+.weather-empty{gap:8px}.weather-empty>small{font-size:10px;color:#a3a0af}.weather-locate{font-size:12px;color:#afceef;padding:4px}

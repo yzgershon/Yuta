@@ -3,9 +3,9 @@ import type {Tab} from './contract';
 import {I} from './components';
 import {tabNames} from './settings';
 
-type Props={tabs:Tab[];active:Tab|null;select:(tab:Tab)=>void;reorder:(from:Tab,to:Tab)=>void};
+type Props={tabs:Tab[];unread:number;active:Tab|null;select:(tab:Tab)=>void;reorder:(from:Tab,to:Tab)=>void};
 
-export function TabRail({tabs,active,select,reorder}:Props){
+export function TabRail({tabs,unread,active,select,reorder}:Props){
  const rail=useRef<HTMLElement>(null);
  const drag=useRef<Tab|null>(null);
  const wheel=useRef({sum:0,at:0});
@@ -60,12 +60,12 @@ export function TabRail({tabs,active,select,reorder}:Props){
    move(next,true);
   }}>
   {tabs.map((tab,index)=><button type="button" role="tab" key={tab} aria-selected={active===tab}
-   title={tabNames[tab]} aria-label={tabNames[tab]} tabIndex={active===tab||(!active||!tabs.includes(active))&&index===0?0:-1}
-   className={active===tab?'active':''} draggable onDragStart={()=>{drag.current=tab;}}
+   title={tab==='notifications'&&unread?`Notifications ? ${unread} unread`:tabNames[tab]} aria-label={tabNames[tab]} aria-description={tab==='notifications'?`${unread} unread`:undefined} tabIndex={active===tab||(!active||!tabs.includes(active))&&index===0?0:-1}
+   className={[(active===tab?'active':''),(tab==='notifications'&&unread>0?'tab-with-count':'')].filter(Boolean).join(' ')} draggable onDragStart={()=>{drag.current=tab;}}
    onDragEnd={()=>{drag.current=null;}} onDragOver={e=>e.preventDefault()} onDrop={e=>{
     e.preventDefault();
     if(drag.current&&drag.current!==tab)reorder(drag.current,tab);
     drag.current=null;
-   }} onClick={()=>select(tab)}><I name={tab}/></button>)}
+   }} onClick={()=>select(tab)}><I name={tab}/>{tab==='notifications'&&unread>0&&<small className="tab-count" aria-hidden="true">{unread>99?'99+':unread}</small>}</button>)}
  </nav>;
 }

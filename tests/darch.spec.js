@@ -3,7 +3,7 @@ import {useNativeBridge} from './native-bridge.fixture.js';
 const snapshot={account:{displayName:'Sample Student'},tabs:['today','assignments','calendar','focus','timelog','grades','games','settings'].map(id=>({id,label:{today:'Today',assignments:'Assignments',calendar:'Calendar',focus:'Focus',timelog:'Time log',grades:'Grades',games:'Brain games',settings:'Settings'}[id]}))};
 async function connected(page){
  let requests=0;
- await page.route('https://darch-sepia.vercel.app/**',async route=>{
+ await page.route('https://darch-rho.vercel.app/**',async route=>{
   requests++;
   await route.fulfill({contentType:'text/html',body:`<!doctype html><html><body><nav aria-label="Darch sections">${snapshot.tabs.map(t=>`<button data-section="${t.id}">${t.label}</button>`).join('')}</nav><h1 id="section">today</h1><label>Draft<input id="draft"></label><button id="modal">Open edit dialog</button><script>
   parent.postMessage({source:'darch-yuta',type:'ready'},'http://127.0.0.1:4179');

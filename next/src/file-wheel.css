@@ -1,0 +1,18 @@
+.yfw-zone{position:relative;isolation:isolate}
+.yfw-panel{position:absolute;z-index:6;right:2px;top:50%;transform:translateY(-50%);display:grid;justify-items:center;gap:4px;width:clamp(143px,35%,192px);padding:9px 10px;background:#27242f;border:1px solid #65576e;border-radius:16px;box-shadow:0 7px 25px #07061085;animation:yfw-appear .15s ease-out;color:#f1eaf8}
+.yfw-panel header{display:flex;align-items:center;justify-content:space-between;width:100%;line-height:1.15}.yfw-panel header strong{font-size:11px;font-weight:600}
+.yfw-panel header button{display:grid;place-items:center;width:21px;height:21px;border:0;background:#ffffff0d;color:#cbc2d3;border-radius:9px;padding:0}
+.yfw-panel>small{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c6bdcf;font-size:10px;line-height:1.35}
+.yfw-disc{position:relative;isolation:isolate;overflow:hidden;width:min(100%,139px);aspect-ratio:1;border:1px solid #c8b5d050;border-radius:50%;background:#77668390}
+.yfw-disc button{position:absolute;display:grid;place-items:center;overflow:hidden;border:0;border-radius:0;padding:0;font:inherit;font-size:10px;line-height:1.2;font-weight:600;letter-spacing:.025em;background:#3a3341;color:#e8dfed;cursor:pointer}
+.yfw-disc button[data-format=PDF]{inset:0 0 50%;clip-path:polygon(0 0,100% 0,50% 98.8%);align-items:start;padding-top:9%;color:#e5c5ce}
+.yfw-disc button[data-format=PNG]{inset:0 0 0 50%;clip-path:polygon(100% 0,100% 100%,1.2% 50%);justify-items:end;padding-right:7%;color:#c4d7ee}
+.yfw-disc button[data-format=JPEG]{inset:50% 0 0;clip-path:polygon(100% 100%,0 100%,50% 1.2%);align-items:end;padding-bottom:9%;color:#c2dbd5}
+.yfw-disc button[data-format=WebP]{inset:0 50% 0 0;clip-path:polygon(0 100%,0 0,98.8% 50%);justify-items:start;padding-left:4%;color:#dac9ef}
+.yfw-disc button:not(:disabled):is(:hover,:focus-visible,[data-over=true]){color:#fff;background:#796386;outline:0}
+.yfw-disc button:disabled{opacity:.46;cursor:default}.yfw-hub{width:37%;aspect-ratio:1;position:absolute;z-index:1;left:31.5%;top:31.5%;display:grid;place-items:center;border:1px solid #ffffff2a;background:#272430;color:#e3d7ed;border-radius:50%;pointer-events:none}
+.yfw-status{color:#c9c0d4;font-size:11px;line-height:1.4;margin:0}
+.yfw-status:empty{display:none}
+.yfw-hint{display:flex;align-items:center;gap:5px;color:#b2a9bf;font-size:10px}
+@keyframes yfw-appear{from{opacity:0;translate:6px 0}to{opacity:1;translate:0}}
+@media(prefers-reduced-motion:reduce){.yfw-panel{animation:none}}

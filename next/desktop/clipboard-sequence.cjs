@@ -11,4 +11,10 @@ function clipboardSequence(getSequence){
   try{await consume();completed=sequence;return true;}finally{busy=false;}
  };
 }
-module.exports={clipboardSequence};
+async function readPublicClipboard({sequence,isPrivate,read}) {
+ const before=sequence();
+ if(isPrivate())return null;
+ const entry=await read();
+ return before===sequence()&&!isPrivate()?entry:null;
+}
+module.exports={clipboardSequence,readPublicClipboard};

@@ -63,6 +63,12 @@ internal static class Program
                 var command=root.GetProperty("command").GetString();
                 var args=root.TryGetProperty("args",out var supplied)?supplied:default;
                 if(command=="context.site"){var requestId=id;var handle=args.GetProperty("handle").GetString()??"";_ =Task.Run(async()=>Emit(new {type="reply",id=requestId,ok=true,data=await BrowserSite.ReadAsync(handle)}));continue;}
+                if(command=="explorer.windows"||command=="explorer.focus"){
+                    var requestId=id;var handle=command=="explorer.focus"?args.GetProperty("handle").GetString():null;
+                    var expected=command=="explorer.focus"?args.GetProperty("path").GetString()??"":"";
+                    _=Task.Run(async()=>{try{Emit(new{type="reply",id=requestId,ok=true,data=await ExplorerWindows.Query(handle,expected)});}catch(Exception e){Emit(new{type="reply",id=requestId,ok=false,error=e.Message});}});
+                    continue;
+                }
                 object? result=null;if(command=="legacy.clipboard")result=LegacyProfile.Clipboard();else if(command=="legacy.pocket")result=LegacyProfile.Pocket();else await Command(command??"",args);
                 Emit(new {type="reply",id,ok=true,data=result});
             }
@@ -139,6 +145,8 @@ internal static class Program
         switch(name)
         {
             case "wifi.toggle": await WifiService.Toggle();Emit(new{type="wifi",data=await WifiService.Read()});break;
+            case "notifications.privateCopy":
+                await Notifications.CopyPrivate(args.GetProperty("text").GetString());break;
             case "notifications.configure":
                 await Notifications.Configure(args.GetProperty("enabled").GetBoolean(),
                     args.TryGetProperty("request",out var request)&&request.GetBoolean(),

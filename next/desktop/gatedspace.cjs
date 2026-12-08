@@ -16,10 +16,14 @@ function sessionFrom(live,view,history,previous){
  const messages=Array.isArray(view.messages)?view.messages:[],lastUser=messages.findLastIndex(m=>m.kind==='user'),turn=messages.slice(lastUser+1);
  const replies=turn.filter(m=>m.kind==='assistant').map(m=>clean(m.text)).filter(Boolean),summary=replies.at(-1)||'';
  const limited=!view.working&&/^(you.ve hit your .{0,40}limit|usage limit|rate limit)/i.test(summary);
- const status=view.questions?.length?'waiting':view.error?'error':view.working?'working':limited?'limited':summary?'complete':'idle';
+ const last=messages.at(-1);
+ const interrupted=last?.kind==='notice'&&/interrupt|cancelled|canceled|aborted/i.test(last.text||'');
+ const status=view.questions?.length?'waiting':view.error?'error':interrupted?'interrupted':view.loading?'loading':view.working?'working':limited?'limited':summary?'complete':'idle';
  const activity=messages.filter(m=>m.kind==='activity').slice(-12);const signature=JSON.stringify([status,messages.at(-1)?.id,summary]);
  const updatedAt=previous?.signature===signature?previous.updatedAt:Date.now();
- return {id:hash(`${live.provider}:${live.sessionId}`),provider:live.provider,sessionId:live.sessionId,pane:live.key,cwd:clean(live.cwd||history?.cwd,2000),title:clean(view.title||live.title,160),model:'',status,step:status==='limited'?'Usage limit reached':status==='waiting'?'Waiting for you':status==='error'?clean(view.error,180):status==='working'?clean(activity.at(-1)?.title,180)||'Working':'Ready to review',summary,updatedAt,connection:'gatedspace',steps:activity.map(m=>({label:clean(m.title,200),at:updatedAt})),tokens:null,limits:null,signature};
+ const final=turn.findLast(m=>m.kind==='assistant'&&m.text?.trim());
+ const completionKey=final?hash(JSON.stringify([messages[lastUser]?.id||'',final.id||summary])):'';
+ return {id:hash(`${live.provider}:${live.sessionId}`),provider:live.provider,sessionId:live.sessionId,pane:live.key,cwd:clean(live.cwd||history?.cwd,2000),title:clean(view.title||live.title,160),model:'',status,step:status==='limited'?'Usage limit reached':status==='waiting'?'Waiting for you':status==='error'?clean(view.error,180):status==='working'?clean(activity.at(-1)?.title,180)||'Working':'Ready to review',summary,updatedAt,connection:'gatedspace',steps:activity.map(m=>({label:clean(m.title,200),at:updatedAt})),tokens:null,limits:null,signature,completionKey};
 }
 class GatedSpace{
  constructor({onUpdate,onNotice,discoverOrigins=discover,requestLocal=request,readToken=()=>fs.readFile(path.join(os.homedir(),'.superset/bridge-token'),'utf8')}){Object.assign(this,{onUpdate,onNotice,discoverOrigins,requestLocal,readToken});this.sessions=[];this.pending=new Map();this.dismissed=new Set();this.inflight=new Set();this.uncertain=new Set();this.status='disconnected';this.message='Open GatedSpace with its local connection enabled.';this.stopped=true;this.epoch=0;}
@@ -39,24 +43,28 @@ class GatedSpace{
   for(let index=0;index<rows.length;index+=2)await Promise.all(rows.slice(index,index+2).map(async live=>{try{
    const endpoint=`/api/mobile/${live.provider}/${encodeURIComponent(live.key)}`;const view=await this.api(endpoint);if(view.sessionId!==live.sessionId)return;
    const previous=this.sessions.find(s=>s.provider===live.provider&&s.sessionId===live.sessionId),history=data.history?.find(s=>s.provider===live.provider&&s.sessionId===live.sessionId),session=sessionFrom(live,view,history,previous);next.push(session);
-   if(previous?.status==='working'&&session.status==='complete'&&session.summary)notices.push(session);
+   if(previous&&previous.status!=='loading'&&session.status==='complete'&&session.summary&&
+      (previous.status==='working'||previous.completionKey!==session.completionKey))notices.push(session);
    for(const raw of (view.questions||[]).slice(0,8)){
-    if(typeof raw.id!=='string'||raw.questions?.some(q=>q.secret))continue;
-    const questions=(raw.questions||[]).slice(0,4).map(q=>({header:clean(q.id,80),question:clean(q.question,2000),multiSelect:q.multiSelect===true,options:(q.options||[]).slice(0,8).map((label,i)=>({label:clean(label,300),description:clean(q.descriptions?.[i],1000)}))}));
-    const id='gs-'+hash(`${live.provider}:${live.key}:${live.sessionId}:${raw.id}`);pending.set(id,{id,sessionId:session.id,provider:live.provider,kind:questions.length?'question':'permission',tool:clean(raw.title,140),detail:clean(raw.detail),expires:Date.now()+60000,questions,alwaysLabel:null,acceptDisabled:raw.acceptDisabled===true,source:'gatedspace',raw,live,fingerprint:JSON.stringify(raw)});
+    if(typeof raw.id!=='string'||raw.questions?.some(q=>q.secret||!q.id||!q.question)||raw.questions?.length>4)continue;
+    const questions=(raw.questions||[]).map((q,index)=>({id:String(index),header:clean(q.id,80),question:clean(q.question,2000),multiSelect:q.multiSelect===true,options:(q.options||[]).slice(0,8).map((label,i)=>({label:clean(label,300),description:clean(q.descriptions?.[i],1000)}))}));
+    const fingerprint=JSON.stringify(raw);
+    const id='gs-'+hash(JSON.stringify([live.provider,live.key,live.sessionId,raw.id,fingerprint]));pending.set(id,{id,sessionId:session.id,provider:live.provider,kind:questions.length?'question':'permission',tool:clean(raw.title,140),detail:clean(raw.detail),expires:Date.now()+60000,questions,alwaysLabel:null,acceptDisabled:raw.acceptDisabled===true,source:'gatedspace',raw,live,fingerprint});
    }
   }catch{unavailable++;const previous=this.sessions.find(s=>s.provider===live.provider&&s.sessionId===live.sessionId);if(previous)next.push({...previous,status:'disconnected',step:'Reconnecting to this session'});}}));
-  if(this.stopped||epoch!==this.epoch)return;this.sessions=next;this.pending=pending;for(const id of this.dismissed)if(!pending.has(id))this.dismissed.delete(id);for(const id of this.uncertain)if(!pending.has(id))this.uncertain.delete(id);this.status='connected';this.message=`${next.length} open agent session${next.length===1?'':'s'}${unavailable?' ? reconnecting to '+unavailable:''}`;this.publish();for(const session of notices)this.onNotice?.(session);
+  if(this.stopped||epoch!==this.epoch)return;this.sessions=next;this.pending=pending;this.status='connected';this.message=`${next.length} open agent session${next.length===1?'':'s'}${unavailable?' ? reconnecting to '+unavailable:''}`;this.publish();for(const session of notices)this.onNotice?.(session);
  }catch{if(this.stopped||epoch!==this.epoch)return;this.origin=null;this.token=null;this.status='disconnected';this.message='GatedSpace is unavailable. Reconnecting…';this.pending.clear();this.sessions=this.sessions.map(s=>({...s,status:'disconnected',step:'Connection lost'}));this.publish();}finally{this.busy=false;if(!this.stopped){this.timer=setTimeout(()=>this.poll(),this.status==='connected'?2500:15000);this.timer.unref?.();}}}
- async respond(args){const p=this.pending.get(args.id);if(!p||p.expires<Date.now())throw new Error('This GatedSpace request has expired');if(args.choice==='defer'){this.dismissed.add(p.id);this.publish();return;}
+ remember(set,id){set.add(id);if(set.size>512)set.delete(set.values().next().value);}
+ async respond(args){const p=this.pending.get(args.id);if(!p||p.expires<Date.now()||this.dismissed.has(args.id))throw new Error('This GatedSpace request has expired');if(args.choice==='defer'){this.remember(this.dismissed,p.id);this.publish();return;}
   if(this.inflight.has(p.id)||this.uncertain.has(p.id))throw new Error('Inspect the original GatedSpace request before trying again');
-  if(!['allow','deny','answer'].includes(args.choice)||p.acceptDisabled&&args.choice!=='deny')throw new Error('This request must be handled in GatedSpace');
+  const allowed=p.kind==='question'?['answer','deny']:['allow','deny'];
+  if(!allowed.includes(args.choice)||p.acceptDisabled&&args.choice!=='deny')throw new Error('This request must be handled in GatedSpace');
   this.inflight.add(p.id);let posted=false;
   try{const data=await this.api('/api/mobile/sessions');if(!data.sessions?.some(s=>s.key===p.live.key&&s.provider===p.live.provider&&s.sessionId===p.live.sessionId))throw new Error('The GatedSpace conversation changed');
    const endpoint=`/api/mobile/${p.live.provider}/${encodeURIComponent(p.live.key)}`,view=await this.api(endpoint),current=view.questions?.find(q=>q.id===p.raw.id);if(view.sessionId!==p.live.sessionId||!current||JSON.stringify(current)!==p.fingerprint)throw new Error('The GatedSpace request changed or was already answered');
-   const answers={};if(p.kind==='question'&&args.choice!=='deny'){if(args.choice!=='answer')throw new Error('Answer each question');for(const q of p.raw.questions){const answer=args.answers?.[q.question];if(typeof answer!=='string'||!answer.trim()||answer.length>4000)throw new Error('Answer each question');answers[q.id]=answer;}}
-   posted=true;const result=await this.api(endpoint+'/answer',{id:p.raw.id,allow:args.choice!=='deny',...(p.kind==='question'?{answers}:{})});if(result.ok!==true)throw new Error('GatedSpace did not acknowledge the answer');this.pending.delete(p.id);this.publish();
-  }catch(e){if(posted){this.uncertain.add(p.id);this.publish();throw new Error('The reply could not be confirmed. Check this request in GatedSpace; it will not be resent automatically.');}throw e;}finally{this.inflight.delete(p.id);}
+   const answers=Object.create(null);if(p.kind==='question'&&args.choice!=='deny'){if(args.choice!=='answer')throw new Error('Answer each question');for(const [index,q] of p.raw.questions.entries()){const answer=args.answersById?.[String(index)]??args.answers?.[q.question];if(typeof answer!=='string'||!answer.trim()||answer.length>4000)throw new Error('Answer each question');answers[q.id]=answer;}}
+   posted=true;const result=await this.api(endpoint+'/answer',{id:p.raw.id,allow:args.choice!=='deny',...(p.kind==='question'?{answers:Object.fromEntries(Object.entries(answers))}:{})});if(result.ok!==true)throw new Error('GatedSpace did not acknowledge the answer');this.remember(this.dismissed,p.id);this.pending.delete(p.id);this.publish();
+  }catch(e){if(posted){this.remember(this.uncertain,p.id);this.publish();throw new Error('The reply could not be confirmed. Check this request in GatedSpace; it will not be resent automatically.');}throw e;}finally{this.inflight.delete(p.id);}
  }
 }
 module.exports={GatedSpace,localOrigin,origins,sessionFrom,request};
