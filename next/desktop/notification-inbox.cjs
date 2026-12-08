@@ -6,7 +6,7 @@ const {providerOf,validProvider,verificationCode}=require('./notification-action
 const MAX_ITEMS = 100;
 const RETENTION = 7 * 24 * 60 * 60 * 1000;
 const empty = () => ({items: [], unread: 0});
-const clean = (text, limit) => String(text || '').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, limit);
+const clean = (text, limit) => String(text || '').replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, limit);
 const phoneApps = new Map(Object.entries({
   'com.anthropic.aibo': 'Claude Duet', 'claude duet': 'Claude Duet',
   'com.google.android.apps.messaging': 'Messages', 'com.samsung.android.messaging': 'Messages',
@@ -29,9 +29,8 @@ function sourceOf(item) {
 function retained(item, now) {
   if (!item || typeof item.id !== 'string' || !/^\d{1,10}:\d{1,15}$/.test(item.id) ||
       !Number.isSafeInteger(item.createdAt) || item.createdAt <= now - RETENTION || item.createdAt > now + 2000) return null;
-  let title = clean(item.title, 180), body = clean(item.body, 240);
-  // Copyable codes belong to the ephemeral toast. Never retain a recognized challenge,
-  // even when its code is alphanumeric, separated by punctuation, or contained in a URL.
+  let title = clean(item.title, 240), body = clean(item.body, 2400);
+  // On disk we keep a placeholder. Live context and the copy target are separate.
   const text = title+' '+body;
   if (verificationCode(title, body) || /\b(?:otp|2fa|mfa|one[\s-]*time|passcode|authenticator|verification|security code|login code|sign[ -]?in code|confirmation code|authentication code|pin code)\b/i.test(text) ||
       /\bcode\b.{0,45}\d|\d.{0,45}\bcode\b/i.test(text) ||
@@ -54,12 +53,22 @@ class NotificationInbox {
     this.onError = onError;
     this.now = now;
     this.items = [];
+    this.challenges = new Map();
     this.visible = false;
     this.loaded = false;
     this.synced = false;
   }
   publish() {
-    this.onUpdate(this.visible && this.synced ? {items: this.items, unread: this.items.filter(row => !row.read).length} : empty());
+    const items=this.items.map(row=>{
+      const live=this.challenges.get(row.id);
+      if (row.title!=='Verification code' || row.body) return row;
+      return {...row, challenge:true, canCopyCode:!!live?.code,
+        title:live?.title || row.title, body:live?.body || '', inWindows:!!live};
+    });
+    this.onUpdate(this.visible && this.synced ? {items, unread: items.filter(row => !row.read).length} : empty());
+  }
+  codeFor(id) {
+    return this.visible && this.synced ? this.challenges.get(id)?.code : null;
   }
   access(preference, access) {
     if (!preference || access?.status === 'denied') {
@@ -70,11 +79,13 @@ class NotificationInbox {
     if (allowed === this.visible) return;
     this.visible = allowed;
     this.synced = false;
+    if (!allowed) this.challenges.clear();
     if (allowed && !this.loaded) this.restore();
     this.publish();
   }
   clear() {
     this.items = [];
+    this.challenges.clear();
     this.loaded = false;
     this.visible = false;
     this.synced = false;
@@ -88,7 +99,7 @@ class NotificationInbox {
     this.loaded = true;
     if (!fs.existsSync(this.file) || !this.protection.isEncryptionAvailable()) return;
     try {
-      if (fs.statSync(this.file).size > 1024 * 1024) throw Error();
+      if (fs.statSync(this.file).size > 3 * 1024 * 1024) throw Error();
       const {items} = JSON.parse(this.protection.decryptString(fs.readFileSync(this.file)));
       if (!Array.isArray(items)) throw Error();
       const seen = new Set();
@@ -118,16 +129,34 @@ class NotificationInbox {
     this.synced = true;
     const active = new Set(snapshot.activeIds), now = this.now();
     const rows = new Map();
+    let contextChanged=false;
     for (const item of this.items) {
       if (item.createdAt > now - RETENTION) rows.set(item.id, active.has(item.id) || item.read ? item : {...item, read: true});
     }
     for (const item of snapshot.items) {
       const row = retained(item, now);
-      if (row && active.has(row.id)) rows.set(row.id, {...row, read: rows.get(row.id)?.read === true});
+      if (!row || !active.has(row.id)) continue;
+      rows.set(row.id, {...row, read: rows.get(row.id)?.read === true});
+      if (row.title==='Verification code' && !row.body) {
+        const code=verificationCode(item.title,item.body);
+        const old=this.challenges.get(row.id);
+        // Show the sender's wording, keeping the actual code out of global renderer state.
+        const mask=value=>{
+          const text=clean(value,2400).normalize('NFKC').replace(/[‐‑‒–—]/g,'-');
+          if (code) return text.replace(new RegExp([...code].join('[ -]?'),'gi'),'••••••');
+          return text.replace(/https?:\/\/\S+|\b\d{2,4}[ -]\d{2,4}\b|\b(?=[a-z\d]*\d)[a-z\d]{4,}\b/gi,'••••••');
+        };
+        const title=mask(item.title), body=mask(item.body);
+        if (!old||old.code!==code||old.title!==title||old.body!==body) {
+          this.challenges.set(row.id,{code,title,body});contextChanged=true;
+        }
+      } else if (this.challenges.delete(row.id)) contextChanged=true;
     }
     const items = [...rows.values()].sort((a,b) => b.createdAt-a.createdAt || b.id.localeCompare(a.id)).slice(0, MAX_ITEMS);
+    const kept=new Set(items.map(item=>item.id));
+    for(const id of this.challenges.keys()) if(!active.has(id)||!kept.has(id)){this.challenges.delete(id);contextChanged=true;}
     if (JSON.stringify(this.items) === JSON.stringify(items)) {
-      if (first) this.publish();
+      if (first||contextChanged) this.publish();
       return;
     }
     this.items = items;

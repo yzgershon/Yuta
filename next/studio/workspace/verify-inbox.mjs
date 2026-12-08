@@ -21,6 +21,15 @@ export async function verifyInbox(page) {
   await button('Show all').click();
   await button('Read notification from Messages, Maya Chen').click();
   await detail.getByText('Meet at the south entrance? I have our tickets.').waitFor();
+  await detail.getByRole('button',{name:'Reply',exact:true}).click();
+  await detail.getByLabel('Reply using').selectOption('whatsapp');
+  await detail.getByLabel('Reply draft').fill('Fixture reply');
+  await detail.getByRole('button',{name:'Copy & open'}).click();
+  await page.getByText('App handoff previewed').waitFor();
+  await detail.getByRole('button',{name:'Notifications'}).click();
+  await button('Read notification from Messages, Verification code').click();
+  await detail.getByText(/Your verification code is/).waitFor();
+  await detail.getByRole('button',{name:'Copy verification code'}).waitFor();
   await detail.getByRole('button',{name:'Notifications'}).click();
   await button('New sample').click();await count(1);
   await panels.getByRole('button',{name:'Home',exact:true}).click();
@@ -28,5 +37,5 @@ export async function verifyInbox(page) {
   await button('Mark all read').click();await count(0);
   await button('Unread 0').click();await page.getByText('You’re all caught up').waitFor();
   await button('Show all').click();
-  assert.equal(await page.getByRole('list',{name:'All notifications'}).getByRole('listitem').count(),4);
+  assert.equal(await page.getByRole('list',{name:'All notifications'}).getByRole('listitem').count(),5);
 }

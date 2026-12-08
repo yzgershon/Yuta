@@ -109,3 +109,32 @@ test('app shortcuts survive an encrypted restart and remain derived from attribu
   assert.equal(state.value.items.find(row=>row.id===mail.id).provider,'gmail');
   assert.equal(state.value.items.find(row=>row.id===other.id).provider,undefined);
 });
+
+test('each current code remains independently copyable from its inbox row after previews end',async t=>{
+  const {inbox,state,make,file,protection}=fixture(t);
+  const {runAction}=require('../desktop/notification-actions.cjs');
+  const first=notice(1,date,{title:'Example Bank',body:'Your verification code is 003456.'});
+  const second=notice(2,date,{title:'Messages',body:'G-982137 is your Google verification code.'});
+  const third=notice(3,date,{title:'Sign in',body:'Use 73-15-49 to verify your account.'});
+  const all=[first,second,third];
+  const copy=(box,id)=>runAction('notifications.copyCode',{id},{previews:{active:null},inbox:box,allowed:true,writePrivate:async value=>value});
+  inbox.access(true,allowed);inbox.sync(snapshot(all));
+  for(const [i,code] of ['003456','982137','731549'].entries()){
+    assert.equal(await copy(inbox,all[i].id),code);
+    assert(state.value.items.find(x=>x.id===all[i].id).canCopyCode);
+    assert(!JSON.stringify(state.value).includes(code));
+    assert(!protection.decryptString(fs.readFileSync(file)).includes(code));
+  }
+  const restarted=make();restarted.access(true,allowed);restarted.sync(snapshot(all));
+  assert.equal(await copy(restarted,first.id),'003456');
+  restarted.sync(snapshot([],[second,third]));
+  await assert.rejects(copy(restarted,first.id));assert.equal(await copy(restarted,third.id),'731549');
+  restarted.access(true,{...allowed,previewAllowed:false});assert.equal(restarted.codeFor(third.id),null);
+});
+test('an updated Windows item replaces its content and preserves read state',t=>{
+  const {state,inbox}=fixture(t);const item=notice(8,date,{title:'Phone Link',body:''});
+  inbox.access(true,allowed);inbox.sync(snapshot([item]));inbox.read(item.id);
+  const full='First line\nSecond line. '+ 'Longer message. '.repeat(35);
+  inbox.sync(snapshot([{...item,title:'Maya',body:full}]));
+  assert.equal(state.value.items.length,1);assert.equal(state.value.items[0].body,full.trim());assert(state.value.items[0].read);
+});

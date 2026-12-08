@@ -11,7 +11,7 @@ const destinations = new Map([
 function providerOf(item) {
   const family = String(item.packageFamily || '').toLowerCase();
   if (family === 'microsoft.yourphone_8wekyb3d8bbwe') {
-    switch (String(item.attribution || '').trim().toLowerCase()) {
+    switch (String(item.attribution || item.app || '').trim().toLowerCase()) {
       case 'com.google.android.apps.messaging': case 'google messages': case 'messages': return 'messages';
       case 'com.whatsapp': case 'whatsapp': return 'whatsapp';
       case 'com.google.android.gm': case 'gmail': return 'gmail';
@@ -22,11 +22,33 @@ function providerOf(item) {
   if (family === 'microsoft.outlookforwindows_8wekyb3d8bbwe') return 'outlook';
   return null;
 }
+const challengeLabel = /\b(?:verif(?:y|ication)|one[- ]?time|sign[- ]?in|log[- ]?in|security|authenticat(?:e|ion|or)|confirmation|passcode|otp|[2m]fa|two[- ](?:factor|step))\b/i;
+const normalize = value => String(value || '').normalize('NFKC').replace(/[‐‑‒–—]/g,'-').trim();
 function verificationCode(title, body) {
-  const text = [title, body].filter(Boolean).join(' ');
-  if (!/\b(?:verification|one[ -]?time|sign[ -]?in|login|security|authentication|confirmation)\s+(?:code|pin|password)\b|\b(?:passcode|otp|2fa code|your code)\b/i.test(text)) return null;
-  const codes = new Set([...text.matchAll(/(?<![\p{L}\p{N}+\d-])(\d{4,8}|\d{3}[ -]\d{3})(?![\p{L}\p{N}-])/gu)].map(match => match[1].replace(/[ -]/g, '')));
-  return codes.size === 1 ? [...codes][0] : null;
+  const subject=normalize(title), message=normalize(body);
+  const text=[subject,message].filter(Boolean).join('\n');
+  const bare=/^(?:G-)?(?:\d{4,8}|\d{2}([ -])\d{2}\1\d{2}|\d{2,4}[- ]\d{2,4})$/i;
+  const labelled=challengeLabel.test(text) || /\b(?:your (?:[\w.-]+ ){0,3}(?:code|pin)\b|(?:code|pin)\s*[:=]|(?:code|pin) (?:is|for)\b)|\bis (?:your|the) (?:[\w.-]+ ){0,3}code\b/i.test(text);
+  if (!labelled && !bare.test(message || subject)) return null;
+  const candidates=[];
+  // Match complete tokens. Preserve leading zeroes and the case of mixed codes.
+  for (const part of [message,subject]) {
+    for (const m of part.matchAll(/(?<![\p{L}\p{N}+\-])(?:G-)?(\d{2}[- ]\d{2}[- ]\d{2}|\d{2,4}[- ]\d{2,4}|[A-Za-z0-9]{4,8})(?![\p{L}\p{N}\-])/gu)) {
+      const code=m[1].replace(/[- ]/g,'');
+      if (!/\d/.test(code) || !/^\d+$/.test(code) && (!/[A-Z]/.test(code) || !labelled)) continue;
+      const before=part.slice(0,m.index), after=part.slice(m.index+m[0].length);
+      if (/^\s*(?:minutes?|seconds?|hours?|days?)\b/i.test(after) || /(?:ending in|order|ticket|reference|account)\s*#?\s*$/i.test(before)) continue;
+      const anchored=/(?:\bcode|\bpin|\botp|\bpassword)\s*(?:is\s*)?[:=#-]?\s*$/i.test(before)
+        || /^\s+is (?:your|the)\b.{0,42}\b(?:code|otp|pin|passcode|password)\b/i.test(after) || (part===message||!message)&&bare.test(part);
+      candidates.push({code,anchored});
+    }
+  }
+  const distinct=new Set(candidates.map(c=>c.code));
+  if (distinct.size===1) return [...distinct][0];
+  // A sender's short number may appear in the title. Never choose between alternatives.
+  if (/\b(?:or|either)\b/i.test(text)) return null;
+  const anchored=new Set(candidates.filter(c=>c.anchored).map(c=>c.code));
+  return anchored.size===1 ? [...anchored][0] : null;
 }
 const chat = provider => provider === 'messages' || provider === 'whatsapp';
 
@@ -37,25 +59,29 @@ async function runAction(name, args, {previews, inbox, allowed, writePrivate, op
   const item = active || saved;
   if (!item) throw Error('This notification is no longer available.');
   if (name === 'notifications.copyCode') {
-    const code = active && verificationCode(active.title, active.body);
-    if (!code) throw Error('This verification code is no longer on screen.');
+    const code = (saved && inbox.codeFor?.(args.id)) || active?.code;
+    if (!code) throw Error('Windows no longer has a copyable code for this notification.');
     return writePrivate(code);
   }
   if (name === 'notifications.compose') {
-    if (!active || !chat(active.provider) || typeof args.open !== 'boolean') throw Error('This draft is unavailable.');
+    if (!active || !(chat(active.provider) || active.chooseChat) || typeof args.open !== 'boolean') throw Error('This draft is unavailable.');
     active.composing = args.open;
     active.expires = previews.now() + (args.open ? 3*60*1000 : 5000);
     previews.onUpdate({...active});
     return;
   }
-  const destination = destinations.get(item.provider);
+  // An unattributed phone toast cannot identify its messaging app. Only an
+  // explicit selection in Yuta may route it to one of the two supported clients.
+  const canChoose = !item.provider && (item.source === 'phone-link' || item.chooseChat);
+  const provider = canChoose && chat(args.destination) ? args.destination : item.provider;
+  const destination = destinations.get(provider);
   if (!destination) throw Error('This notification has no supported app shortcut.');
   if (name === 'notifications.continueDraft') {
-    if (!chat(item.provider) || typeof args.text !== 'string' || !args.text.trim() || args.text.length > 1500)
+    if (!chat(provider) || typeof args.text !== 'string' || !args.text.trim() || args.text.length > 1500)
       throw Error('Enter a reply of up to 1,500 characters.');
     await writePrivate(args.text.trim());
   } else if (name !== 'notifications.openApp') throw Error('Unknown notification action.');
-  if (item.provider === 'whatsapp' && hasWhatsApp()) {
+  if (provider === 'whatsapp' && hasWhatsApp()) {
     try { await open('whatsapp://'); }
     catch { await open(destination); }
   } else await open(destination);

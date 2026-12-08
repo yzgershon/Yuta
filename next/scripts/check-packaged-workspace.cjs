@@ -73,6 +73,39 @@ module.exports = async function checkPackagedWorkspace(app, page, out, arch) {
   await tools.getByRole('button',{name:'4 hours',exact:true}).waitFor();
   await button('Close tools').click();
   await page.getByRole('tab',{name:'Notifications',exact:true}).click();
-  await page.getByRole('region',{name:'Notifications inbox'}).waitFor();
-  return ['weather-hourly','weather-week','weather-details','files','sessions','tools','inbox'];
+  const feed=page.getByRole('region',{name:'Notifications inbox'});
+  await feed.waitFor();
+  // Seed the real inbox through its inventory path in the disposable process.
+  // Clipboard and external-app actions are tested separately with mock ports.
+  await app.evaluate(({app})=>{
+    const path=process.getBuiltinModule('node:path');
+    if(!process.argv.includes('--verify')||!path.basename(app.getPath('userData')).startsWith('run-'))throw Error('Expected a disposable profile');
+    const fromApp=process.getBuiltinModule('node:module').createRequire(path.join(app.getAppPath(),'desktop/main.cjs'));
+    const {NotificationInbox}=fromApp('./notification-inbox.cjs'),read=NotificationInbox.prototype.read;
+    NotificationInbox.prototype.read=function(){
+      NotificationInbox.prototype.read=read;
+      this.access(true,{enabled:true,status:'allowed',previewAllowed:true});
+      const now=Date.now(),phone='Microsoft.YourPhone_8wekyb3d8bbwe';
+      const rows=[['Messages','Acme ID','Your login code is 043218.'],['','Maya','Meet at the south entrance?\nI have the tickets.'],['WhatsApp','Weekend plans','I sent the map for Saturday.'],['Gmail','Updated proofs','The new proofs are ready for review.']].map(([attribution,title,body],i)=>({
+        id:(i+1)+':'+(now-i*60000),createdAt:now-i*60000,app:'Phone Link',packageFamily:phone,attribution,title,body
+      }));
+      this.sync({activeIds:rows.map(row=>row.id),items:rows});
+    };
+  });
+  await page.evaluate(()=>window.notch.command('notifications.readAll'));
+  await feed.getByRole('button',{name:'Copy verification code',exact:true}).waitFor();
+  await feed.screenshot({path:path.join(out,`packaged-${arch}-inbox.png`)});
+  await feed.getByRole('button',{name:/notification from Messages, Verification code/}).click();
+  const detail=page.getByRole('region',{name:'Notification details'});
+  await detail.getByRole('button',{name:'Copy verification code'}).waitFor();
+  await detail.getByText(/Your login code is/).waitFor();
+  await detail.getByRole('button',{name:'Notifications',exact:true}).click();
+  await feed.getByRole('button',{name:/notification from your phone, Maya/}).click();
+  await detail.getByText(/I have the tickets/).waitFor();
+  await detail.getByRole('button',{name:'Reply',exact:true}).click();
+  await detail.getByLabel('Reply using').selectOption('whatsapp');
+  await detail.getByLabel('Reply draft').fill('See you there.');
+  await detail.getByRole('button',{name:'Copy & open'}).waitFor();
+  await detail.screenshot({path:path.join(out,`packaged-${arch}-reply.png`)});
+  return ['weather-hourly','weather-week','weather-details','files','sessions','tools','inbox','inbox-code','inbox-phone-reply'];
 };

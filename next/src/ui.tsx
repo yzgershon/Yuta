@@ -134,7 +134,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  const compactSized=(surface==='track'||surface==='voice')&&refined&&!side&&!bar;
  const composingNotice=notificationActive&&!!state.notification?.composing;
  const actualW=composingNotice?Math.min(392,viewportWidth/scale-20):agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
- const actualH=composingNotice?Math.min(176,viewportHeight/scale-16):agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
+ const actualH=composingNotice?Math.min(state.notification?.chooseChat?210:176,viewportHeight/scale-16):agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
  const customTiming=reduced||morphActive&&(s.morphAnimation==='off'||s.morphSpeed!=='normal')||(state.performanceProfile||s.performance)==='saver';
  const transition=customTiming?shellTransition:shaped.transition;
  const scene=surface==='power'?(state.morph?.charging?'charging':'battery'):surface==='batteryCritical'?'low':surface==='device'?(state.morph?.connected?'bt-on':'bt-off'):surface;

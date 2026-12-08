@@ -75,6 +75,11 @@ Locked, fullscreen and presentation states still suppress previews.
 When the menu is open, eligible previews wait until it closes; suppressed items
 are not replayed later. Settings explains when Windows is preventing previews.
 Open the bell tab for your notification inbox. Its badge counts unread entries.
+Copy a verification code from its row or detail view while Windows still shares
+the digits. The inbox keeps the copy target in memory and saves a redacted entry
+in its encrypted history. When a phone alert omits the name of the messaging app,
+choose Google Messages or WhatsApp under **Reply**. **Copy & open** copies the draft
+privately and opens that app for the final send.
 Opening an entry or choosing Mark all as read updates Yuta immediately. When
 Phone Link removes a mirrored Android notification from Windows, Yuta marks
 its saved entry read. Availability depends on the phone app and Phone Link

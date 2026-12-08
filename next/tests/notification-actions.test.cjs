@@ -61,3 +61,32 @@ test('system-marked private clipboard entries and racing reads stay out of Yuta 
   assert.equal(await readPublicClipboard({...port,read:async()=>{sequence++;return 'replaced entry';}}),null);
   assert.equal(await readPublicClipboard({...port,read:async()=>{marked=true;return 'private';}}),null);
 });
+
+test('copy handles contextual and grouped codes and ignores competing incidental numbers',()=>{
+  for(const [subject,body,expected] of [
+    ['40404','Your Instagram code is 000472.','000472'],
+    ['Messages','G-098765 is your Google verification code.','098765'],
+    ['Login','Your one-time code: AC25F7','AC25F7'],
+    ['Bank','Use 73-15-49 to verify your account.','731549'],
+    ['Message','１２３４５６ is your sign-in code.','123456'],
+    ['Messages','Use 123456 to sign in. This was for the account ending in 3456.','123456'],
+    ['Message','Your OTP is hidden on this device.',null],
+    ['Event','The event starts in 2026.',null],
+  ])assert.equal(verificationCode(subject,body),expected);
+});
+test('unattributed Phone Link chats require a named app on handoff and never send a message',async()=>{
+  const t=fixture({app:'Phone Link',attribution:''});
+  await t.action('compose',{open:true});
+  await assert.rejects(t.action('continueDraft',{text:'Hi'}));
+  await assert.rejects(t.action('continueDraft',{text:'Hi',destination:'https://arbitrary.invalid'}));
+  await t.action('continueDraft',{text:'Hi',destination:'messages'});
+  assert.deepEqual(t.calls,[['clipboard','Hi'],['open','https://messages.google.com/web/']]);
+});
+test('an in-place update adds the code to the visible toast without replaying a dismissed toast',()=>{
+  const t=fixture({title:'Security alert',body:''});
+  const expiry=t.previews.active.expires;
+  t.previews.accept({...t.item,body:'Your sign-in code is 667744.'});
+  assert.equal(t.previews.active.code,'667744');assert.equal(t.previews.active.expires,expiry);
+  t.previews.dismiss(t.item.id);t.previews.accept(t.item);t.previews.tick('show');
+  assert.equal(t.previews.active,null);assert.equal(t.previews.queue.length,0);
+});
