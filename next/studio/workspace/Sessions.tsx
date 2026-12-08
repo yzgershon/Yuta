@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Activity, ArrowLeft, Check, CheckCheck, ChevronRight, CircleHelp, FileCode2, Files, GitBranch, Layers3} from 'lucide-react';
+import {Activity, ArrowLeft, Check, CheckCheck, ChevronRight, CircleHelp, FileCode2, Files, GitBranch} from 'lucide-react';
+import {GatedSpaceMark} from '../../src/gatedspace-mark';
 import './sessions.css';
 
 type Status = 'Needs input' | 'Running' | 'Ready';
@@ -82,7 +83,7 @@ export function Sessions() {
 
   return <section className="ys-panel" aria-label="Agent sessions">
     <header className="ys-heading">
-      <div className="ys-heading-title"><Layers3 size={18} aria-hidden="true"/><h2>Sessions</h2><span>{sessions.length}</span></div>
+      <div className="ys-heading-title"><GatedSpaceMark size={20}/><h2>Sessions</h2><span>{sessions.length}</span></div>
       <button ref={filter} className="ys-filter" aria-label="Filter sessions needing input" aria-pressed={attentionOnly} onClick={() => setAttentionOnly(!attentionOnly)}>
         <CircleHelp size={13}/>Needs input <b>{waiting.length}</b>
       </button>

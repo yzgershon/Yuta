@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {verifyInbox} from './verify-inbox.mjs';
+import {verifyFiles,verifyNarrowWedges} from './verify-files.mjs';
 
 export async function verifyWorkspace(browser,base){
   const page=await browser.newPage({viewport:{width:920,height:700}});
@@ -13,28 +14,23 @@ export async function verifyWorkspace(browser,base){
     const button=name=>page.getByRole('button',{name,exact:true});
     await verifyInbox(page);
     await open('Files');
-    const file=page.locator('.yf-file').filter({hasText:'Field notes.txt'});
-    await file.dragTo(button('Convert Blue Ridge.jpg to PDF'));
-    const pdf=page.getByRole('link',{name:'Save Field notes.pdf'});
-    assert.equal(await pdf.evaluate(async a=>(await (await fetch(a.href)).text()).slice(0,8)),'%PDF-1.4');
-    await button('Explorer').click();await button('Pair windows').click();await button('Pair with Design exports').click();
-    await button('Copy selected file here').click();
-    await page.locator('.yf-pane').last().getByText('Field notes.txt',{exact:true}).waitFor();
+    await verifyFiles(page);
+    await verifyNarrowWedges(page);
+    await page.setViewportSize({width:920,height:700});
     await open('Agent sessions');await button('Filter sessions needing input').click();
     await page.getByRole('button',{name:/Open Wallpaper picker/}).click();
     await button('Fit entire image').click();await page.getByText('Answered in preview').waitFor();
-    await open('Tools');await page.getByRole('button',{name:/Clean paste/}).click();
-    const original=page.getByRole('textbox',{name:'Original',exact:true}),cleaned=page.getByRole('textbox',{name:'Cleaned',exact:true});
-    await original.fill('   Send   this\nhttps://example.com/a?utm_campaign=new&id=12 ');
-    await page.getByLabel('Join lines').check();
-    assert.equal(await cleaned.inputValue(),'Send this https://example.com/a?id=12');
-    await button('All tools').click();await page.getByRole('button',{name:/Color inspector/}).click();
-    await button('RGB').click();await page.getByText('172, 156, 232',{exact:true}).waitFor();
-    await button('All tools').click();await page.getByRole('button',{name:/Stay awake/}).click();
-    await button('2 hours').click();await button('Start preview timer').click();await button('End session').click();
-    await button('All tools').click();await button('Teleprompter').click();await button('Next line').click();
-    assert.equal(await page.locator('blockquote').innerText(),'Look toward the camera.');
-    await button('All tools').click();await button('Screen light').click();await page.locator('.wk-light-demo').waitFor();
+    await open('Tools');
+    const tools=page.getByRole('region',{name:'Tools preview'}),lid=tools.getByRole('switch',{name:'Keep on with lid closed'});
+    assert.equal(await tools.getByRole('heading',{level:3}).count(),2);
+    assert.equal(await lid.getAttribute('aria-checked'),'false');
+    await lid.click();await tools.getByText(/Battery · Do nothing.*AC · Do nothing/).waitFor();
+    await lid.click();await tools.getByText(/Battery · Sleep.*AC · Hibernate/).waitFor();
+    for(const name of ['1 hour','2 hours','3 hours','4 hours']){
+      await button(name).click();assert.equal(await button(name).getAttribute('aria-pressed'),'true');
+    }
+    await button('Start keep-awake session').click();await tools.getByText(/^Until /).waitFor();
+    await button('End session').click();await button('Start keep-awake session').waitFor();
     await open('Weather');await button('7 days').click();await page.getByRole('button',{name:/Thursday, Rain/}).click();
     await page.getByText('75% rain').waitFor();await button('Switch to degrees Celsius').click();
     assert.equal(await button('Weather shortcut').innerText(),'6°');

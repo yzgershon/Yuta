@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {Activity,ArrowLeft,ArrowUpRight,BatteryCharging,Bell,CheckCheck,ChevronRight,CloudSun,Folder,Grid2X2,Layers3,PictureInPicture2,Pin,Power,Settings,Smartphone,Wrench,X} from 'lucide-react';
+import {Activity,ArrowLeft,ArrowUpRight,BatteryCharging,Bell,CheckCheck,ChevronRight,CloudSun,Folder,Grid2X2,PictureInPicture2,Pin,Power,Settings,Smartphone,Wrench,X} from 'lucide-react';
+import {GatedSpaceMark} from '../../src/gatedspace-mark';
 import {Files} from './Files';
 import {Sessions} from './Sessions';
 import {Weather,weatherTemperature,type WeatherUnit} from './Weather';
@@ -10,9 +11,9 @@ import '../studio.css';
 import './workspace.css';
 
 const surfaces=[
-  {id:'files',name:'Files',icon:Folder,detail:'Choose a recent file, then drag it onto a format. Open Explorer to try pairing two windows.'},
-  {id:'sessions',name:'Agent sessions',icon:Layers3,detail:'Find the session that needs you. Open it to answer the question or inspect its changed files.'},
-  {id:'tools',name:'Tools',icon:Wrench,detail:'Try cleaning a copied link, sampling a color, or starting a 45-minute keep-awake timer.'},
+  {id:'files',name:'Files',icon:Folder,detail:'Drag a recent file to the right to reveal its formats. Open Explorer to try pairing two windows.'},
+  {id:'sessions',name:'Agent sessions',icon:GatedSpaceMark,detail:'Find the session that needs you. Open it to answer the question or inspect its changed files.'},
+  {id:'tools',name:'Tools',icon:Wrench,detail:'Try a lid-close override or a timed keep-awake session. This preview simulates both power controls.'},
   {id:'weather',name:'Weather',icon:CloudSun,detail:'Choose an hour or day to see how the temperature, wind, and chance of rain change.'},
   {id:'inbox',name:'Notifications',icon:Bell,detail:'Open an unread notification, then try reading the sample message on the phone. Watch the count beside the bell.'},
 ] as const;
