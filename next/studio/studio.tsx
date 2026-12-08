@@ -40,7 +40,7 @@ function Studio(){
   useEffect(()=>{const change=()=>{if(document.hidden){clearTimeout(loopTimeout.current);send('stop');}else if(current.current.loop&&ready)replay(current.current.scene,current.current.source);};document.addEventListener('visibilitychange',change);return()=>document.removeEventListener('visibilitychange',change);},[ready]);
   const selectedScenes=scenes.filter(s=>s.group===group);
   return <main className="workspace">
-    <header className="mast"><div className="brand"><WaveMark/><span>Yuta</span></div><span className="slash" aria-hidden="true">/</span><h1>Motion studio</h1></header>
+    <header className="mast"><div className="brand"><WaveMark/><span>Yuta</span></div><span className="slash" aria-hidden="true">/</span><h1>Motion studio</h1><a className="studio-actions-link" href="./notifications/index.html"><Bell size={14}/>Notification actions</a></header>
     <div className="desk"><section className="player" aria-label="Animation preview">
       <div className="frame-top"><div className="compare" role="group" aria-label="Compare motion designs">
         {(['refined','original'] as const).map(version=><button key={version} aria-pressed={design===version} disabled={!ready} onClick={()=>{setDesign(version);replay(scene,source,version);}}>{version==='refined'?'Refined':'Original'}</button>)}
