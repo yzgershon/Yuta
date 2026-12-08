@@ -344,6 +344,21 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
 
     // A menu over the native child must conceal it; native windows otherwise paint above HTML.
     await tools.click();
+    const overlaps = await island.getByRole('dialog', {name:'Tools',exact:true}).evaluate(menu => {
+      const a=menu.getBoundingClientRect(), b=document.querySelector('.mirror-native').getBoundingClientRect();
+      return a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+    });
+    if (!overlaps) {
+      await island.waitForFunction(() => document.querySelector('.mirror-screen')?.dataset.screen === 'shown');
+      check(native.bounds.visible, 'A left-side Tools menu beside the phone keeps its screen visible');
+      // Cover the phone in the fixture to exercise occlusion independently of toolbar order.
+      await island.getByRole('dialog', {name:'Tools',exact:true}).evaluate(menu => {
+        const a=menu.getBoundingClientRect(), b=document.querySelector('.mirror-native').getBoundingClientRect();
+        const scale=a.width/menu.offsetWidth;
+        menu.style.translate=((b.left+b.width/2-a.left-a.width/2)/scale)+'px '+((b.top+b.height/2-a.top-a.height/2)/scale)+'px';
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
     await island.waitForFunction(() => document.querySelector('.mirror-screen')?.dataset.screen === 'covered');
     check(native.bounds.visible === false, 'Tools overlay hides the native phone child');
     await island.keyboard.press('Escape');
