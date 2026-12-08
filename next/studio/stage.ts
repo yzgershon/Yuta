@@ -104,7 +104,7 @@ function play(id:string,app:string){
     case 'timer':publish({timer:{...state.timer,running:true,remaining:2}});later(1000,()=>publish({timer:{...state.timer,remaining:1}}));later(2000,()=>{publish({timer:{...state.timer,running:false,remaining:0}});morph('timerDone',{title:'Focus complete',detail:'Time for a short break'});});break;
     case 'download':publish({downloads:{enabled:true,error:null,items:[{id:'demo',name:'Studio notes.pdf',source:'Browser',status:'active',path:'',received:30,total:100,startedAt:at,modifiedAt:at}]}});later(1600,()=>{publish({downloads:undefined});morph('downloadDone',{title:'Download complete',detail:'Studio notes.pdf'});});break;
     case 'record':publish({recording:{status:'recording',startedAt:at,bytes:0,file:'',error:''}});break;
-    case 'request':publish({agents:{observing:true,error:'',sessions:[],providers:{},requests:[{id:'sample'+serial,sessionId:'a',provider:'claude',kind:'question',tool:'',detail:'',expires,alwaysLabel:null,questions:[{header:'Motion',question:'Which easing should the notch use?',multiSelect:false,options:[]}]}]}});break;
+    case 'request':publish({agentRequestPeek:{id:'sample'+serial,expires},agents:{observing:true,error:'',sessions:[],providers:{},requests:[{id:'sample'+serial,sessionId:'a',provider:'claude',kind:'question',tool:'',detail:'',expires,alwaysLabel:null,questions:[{id:'0',header:'Motion',question:'Which easing should the notch use?',multiSelect:false,options:[{label:'Soft spring',description:''},{label:'Ease out',description:''}]}]}]}});break;
     case 'done':publish({agentCompletion:{id:'a',provider:'codex',sessionId:'a',cwd:'',title:'Clipboard update',model:'',status:'complete',step:'',summary:'Pinned items now survive the weekly cleanup.',updatedAt:at,connection:'gatedspace',steps:[],tokens:null,limits:null,expires:Date.now()+5000}});break;
     case 'pocket':{ui('expand');const dt=new DataTransfer();dt.items.add(new File(['sample'],'Studio notes.txt',{type:'text/plain'}));
       const drag=(type:string)=>document.querySelector('.yh')?.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));later(1000,()=>drag('dragenter'));later(2350,()=>drag('drop'));break;}
@@ -115,7 +115,17 @@ function play(id:string,app:string){
 async function boot(){
   const bridge:NotchBridge={getState:async()=>state,subscribe(fn){updates.add(fn);return()=>updates.delete(fn);},onUi(fn){events.add(fn);return()=>events.delete(fn);},subscribeLevels(fn){audio.add(fn);return()=>audio.delete(fn);},
     async addDroppedFiles(){publish({shelf:[{id:'sample',name:'Studio notes.txt',path:'',size:6,kind:'file'}]});return{ok:true};},
-    async command(name){
+    async command(name,args){
+      if(name==='agents.dismiss'&&lastScene==='request'&&state.agentRequestPeek){
+        after.splice(0).forEach(cancel=>cancel());delete document.documentElement.dataset.leaving;
+        publish({agentRequestPeek:null});return {ok:true};
+      }
+      if(name==='agents.respond'){
+        const answer=args as {id:string;choice:string;answersById?:Record<string,string>};
+        const request=state.agents?.requests.find(q=>q.id===answer?.id);
+        if(!request||request.expires<=Date.now()||answer.choice!=='answer'||!answer.answersById?.['0']?.trim())return {ok:false,error:'This sample question is no longer pending.'};
+        publish({agents:{...state.agents!,requests:[]},agentRequestPeek:null});return {ok:true};
+      }
       if(['notifications.dismiss','morph.dismiss','agents.dismiss','flow.cancel','window.collapse'].includes(name))end();
       if(name==='flow.stop'){phase++;publish({flow:flow('processing')});later(650,()=>publish({flow:flow('complete','Send the updated notes after the meeting.')}));}
       if(name==='media.playPause'&&state.media){publish({media:{...state.media,playing:!state.media.playing}});}

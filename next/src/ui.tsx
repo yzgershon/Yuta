@@ -8,8 +8,9 @@ import {CompactSpectrum} from './spectrum';
 import {CompactMedia} from './compact';
 import {SensoryHalo} from './sensory';
 import {DarchPanel,DarchHost} from './darch';
-import {AgentBadge,AgentPreview,AgentCompletion} from './agents';
-import {MorphSurface,DownloadButton,ClosedIndicator,PrivacyDots} from './activity';
+import {AgentBadge,AgentPreview,AgentCompletion,type AgentRequest} from './agents';
+import {AgentAnswer} from './agent-answer';
+import {MorphSurface,ClosedIndicator,PrivacyDots} from './activity';
 import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
 import {motion,useReducedMotion,type Transition} from 'framer-motion';
 import type {AppState,Command,Tab} from './contract';
@@ -26,7 +27,7 @@ import {DetachedWidget} from './widgets';
 import {EdgeLight,PrivacyCloak} from './screen-overlays';
 import {NotificationSurface} from './notifications';
 import {SystemHud,BarSurface} from './shell';
-const dimensions:Record<Tab,[number,number]>={darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
+const dimensions:Record<Tab,[number,number]>={notifications:[640,336],darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
 function Clock({state,now}:{state:AppState;now:Date}){const s=state.settings;const time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:s.clockFormat==='12'}).split(' ');return <div className="closed-clock" style={{fontSize:s.clockSize==='small'?13:s.clockSize==='large'?16:14.5,fontWeight:s.clockWeight}}>{s.clockDate!=='off'&&<span className="closed-date">{s.clockDate==='day'?now.toLocaleDateString([],{weekday:'short'}):s.clockDate==='both'?now.toLocaleDateString([],{weekday:'short',day:'numeric'}):now.toLocaleDateString([],{month:'short',day:'numeric'})}</span>}<b>{time[0]}</b>{time[1]&&<small>{time[1]}</small>}</div>;}
 export function App({refined=true}:{refined?:boolean}={}){
  const [state,setState]=useState<AppState>(emptyState);const [tab,setTab]=useState<Tab>('home');const [open,setOpen]=useState(isPreview);const [manualSlim,setSlim]=useState(false);const [avoiding,setAvoiding]=useState(false);const slim=manualSlim||avoiding&&!open;const [notice,setNotice]=useState('');const [now,setNow]=useState(new Date());const [idle,setIdle]=useState(false);const [previewSettings,setPreviewSettings]=useState(false);const [previewFullscreen,setPreviewFullscreen]=useState(false);const [viewportWidth,setViewportWidth]=useState(window.innerWidth);const [viewportHeight,setViewportHeight]=useState(window.innerHeight);const [visible,setVisible]=useState(true);
@@ -36,13 +37,18 @@ export function App({refined=true}:{refined?:boolean}={}){
  const timerSeconds=darchSeconds??(state.timer.running?state.timer.remaining:null);
  const compactVoice=!!state.privacy?.microphone,compactMedia=timerSeconds===null&&(compactVoice||!!state.media?.playing);
  const flowActive=!!state.flow&&['listening','processing','complete','cancelled','error'].includes(state.flow.phase);
- const agentRequest=state.agents?.requests.find(r=>r.expires>now.getTime());
+ const [answering,setAnswering]=useState<AgentRequest|null>(null);
+ const [answerHeight,setAnswerHeight]=useState(186);
+ const [agentSelection,setAgentSelection]=useState<{sessionId:string;requestId?:string}>();
+ const agentRequest=state.agents?.requests.find(r=>r.expires>now.getTime()&&(state.agentRequestPeek===undefined||state.agentRequestPeek?.id===r.id));
+ const currentAnswer=answering&&state.agents?.requests.find(r=>r.id===answering.id&&r.expires>now.getTime());
  const agentDone=state.agentCompletion&&state.agentCompletion.expires>now.getTime()?state.agentCompletion:null;
  const [requestPreviewUntil,setRequestPreviewUntil]=useState(0);
  useEffect(()=>{setRequestPreviewUntil(agentRequest?Date.now()+5000:0);},[agentRequest?.id]);
- const requestPeeking=!!agentRequest&&requestPreviewUntil>now.getTime();
+ const requestExpires=state.agentRequestPeek?.expires??requestPreviewUntil;
+ const requestPeeking=!!agentRequest&&requestExpires>now.getTime();
  const hudActive=!!state.hud&&state.hud.expires>now.getTime()&&!open&&!flowActive;
- const agentActive=visible&&!slim&&!open&&!flowActive&&!hudActive&&!!(requestPeeking||agentDone);
+ const agentActive=visible&&state.notificationAccess?.previewAllowed!==false&&!open&&!flowActive&&!hudActive&&!!(answering||requestPeeking||agentDone);
  const notificationActive=!open&&!flowActive&&!agentActive&&!hudActive&&!!state.notification&&state.notification.expires>now.getTime();
  const morphActive=!notificationActive&&!open&&!flowActive&&!agentActive&&!hudActive&&!!state.morph&&state.morph.expires>now.getTime();
  const displayOpen=open&&!flowActive&&!agentActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive;
@@ -59,14 +65,15 @@ export function App({refined=true}:{refined?:boolean}={}){
  // Only the primary surface grants preview time. Waiting for an open menu or a
  // higher-priority transient must not consume the notification offscreen.
  const notificationSurfaceAvailable=!open&&!flowActive&&!agentActive&&!hudActive&&!settingsRoute&&!fullscreen;
- useEffect(()=>{if(!isPreview&&!location.hash)void bridge.command('ui.notificationAvailability',{available:notificationSurfaceAvailable});},[notificationSurfaceAvailable]);
+ const agentSurfaceAvailable=!open&&!flowActive&&!hudActive&&!settingsRoute&&!fullscreen;
+ useEffect(()=>{if(!isPreview&&!location.hash)void bridge.command('ui.notificationAvailability',{available:notificationSurfaceAvailable,agentAvailable:agentSurfaceAvailable,agentEditor:answering?.id});},[notificationSurfaceAvailable,agentSurfaceAvailable,answering?.id]);
  // Button handlers may intentionally discard promises. Display their errors here without console noise.
  useEffect(()=>{const reject=(event:PromiseRejectionEvent)=>{event.preventDefault();setNotice(event.reason?.message||'The action could not be completed');};window.addEventListener('unhandledrejection',reject);return()=>window.removeEventListener('unhandledrejection',reject);},[]);
  const mirrorInUse=mirrorOpen&&(wirelessSetup||state.mirror?.phase==='starting'||state.mirror?.phase==='live'||['discovering','connecting','choosing'].includes(state.mirror?.wireless?.phase||''));
  useEffect(()=>{if(mirrorInUse)clearTimeout(closeTimer.current);},[mirrorInUse]);
  const collapse=useCallback(()=>{if(nativeDialog.current||darchDialog.current&&tab==='darch'&&!mirrorOpen||state.settings.keepOpen||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||''))return;setOpen(false);},[state.settings.keepOpen,tab,mirrorOpen]);
  useEffect(()=>{void bridge.getState().then(initial=>{setState(initial);if(initial.settings.lastTab&&initial.settings.tabOrder.includes(initial.settings.activeTab)&&!initial.settings.hiddenTabs.includes(initial.settings.activeTab))setTab(initial.settings.activeTab);});return bridge.subscribe(setState);},[]);
- useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive&&!(e.value==='hover'&&(agentActive||hudActive||notificationActive||morphActive))){if(!state.settings.lastTab){setMirrorOpen(false);setTab('home');}clearTimeout(closeTimer.current);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='openMirror'){clearTimeout(closeTimer.current);setMirrorOpen(true);setOpen(true);setSlim(false);}if(e.type==='mirrorDetached'){setMirrorOpen(false);setOpen(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){clearTimeout(closeTimer.current);setMirrorOpen(false);setTab(e.value as Tab);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse')setOpen(false);if(e.type==='collapse'&&!flowActive&&!(e.value==='pointer'&&mirrorInUse))collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,mirrorInUse,state.settings.lastTab,flowActive,agentActive,hudActive,notificationActive,morphActive]);
+ useEffect(()=>bridge.onUi(e=>{if(e.type==='expand'&&!flowActive&&!(e.value==='hover'&&(agentActive||hudActive||notificationActive||morphActive))){if(!state.settings.lastTab){setMirrorOpen(false);setTab('home');}clearTimeout(closeTimer.current);setAnswering(null);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='openMirror'){clearTimeout(closeTimer.current);setMirrorOpen(true);setOpen(true);setSlim(false);}if(e.type==='mirrorDetached'){setMirrorOpen(false);setOpen(false);}if(e.type==='nativeDialog')nativeDialog.current=e.value===true;if(e.type==='selectTab'&&typeof e.value==='string'){clearTimeout(closeTimer.current);setMirrorOpen(false);setTab(e.value as Tab);setOpen(true);setSlim(false);setIdle(false);}if(e.type==='avoidance')setAvoiding(e.value===true);if(e.type==='visibility')setVisible(e.value!==false);if(e.type==='forceCollapse'){setAnswering(null);setOpen(false);}if(e.type==='collapse'&&!flowActive&&!(e.value==='pointer'&&mirrorInUse))collapse();if(e.type==='settings')setPreviewSettings(true);if(e.type==='closeSettings')setPreviewSettings(false);if(e.type==='fullscreen')setPreviewFullscreen(v=>!v);}),[collapse,mirrorInUse,state.settings.lastTab,flowActive,agentActive,hudActive,notificationActive,morphActive]);
  // Edge avoidance and visibility are native state. Their first change may
  // precede this document's listener, including after a renderer reload.
  useEffect(()=>{if(!isPreview&&!location.hash)void bridge.command('ui.syncVisibility');},[]);
@@ -74,8 +81,8 @@ export function App({refined=true}:{refined?:boolean}={}){
  useEffect(()=>{const resize=()=>{setViewportWidth(window.innerWidth);setViewportHeight(window.innerHeight);};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
  useEffect(()=>{if(!notice)return;const i=setTimeout(()=>setNotice(''),4500);return()=>clearTimeout(i);},[notice]);
  useEffect(()=>{clearTimeout(idleTimer.current);setIdle(false);if(!open&&!state.media?.playing&&!state.timer.running)idleTimer.current=setTimeout(()=>setIdle(true),15000);return()=>clearTimeout(idleTimer.current);},[open,state.media?.playing,state.timer.running]);
- const tabs=state.settings.tabOrder.filter(t=>!state.settings.hiddenTabs.includes(t));
- useEffect(()=>{if(!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
+ const tabs=state.settings.tabOrder.filter(t=>t!=='shelf'&&!state.settings.hiddenTabs.includes(t));
+ useEffect(()=>{if(tab!=='shelf'&&!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
  const previousHidden=useRef(state.settings.hiddenTabs);
  useEffect(()=>{
   if(state.settings.hiddenTabs.includes(tab)&&!previousHidden.current.includes(tab))setTab('home');
@@ -86,7 +93,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&!mirrorOpen&&['media','teleprompter'].includes(tab)||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
  useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
  const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
- const sideHeights:Partial<Record<Tab,number>>={home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
+ const sideHeights:Partial<Record<Tab,number>>={notifications:520,home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
  const mirrorSize=mirrorOpen?mirrorNotchSize(state.mirror,{
   side,
   setupOpen:wirelessSetup,
@@ -119,12 +126,12 @@ export function App({refined=true}:{refined?:boolean}={}){
  const baselineW=agentActive?(side?350:requestPeeking?420:580):notificationActive?(side?180:420):morphActive?morphWidth:flowActive?356:hudActive?(side?180:300):slim?(side?8:baseWidth):bar?(side?barW+(displayOpen?width:0):Math.max(barW,displayOpen?width:0)):displayOpen?width:side?(s.shape==='pill'?44:42):baseWidth;
  const baselineH=agentActive?(side?150:requestPeeking?76:110):notificationActive?(side?150:72):morphActive?morphHeight:flowActive?132:hudActive?(side?100:54):slim?(side?120:4):bar?(side?Math.max(barH,displayOpen?height:0):barH+(displayOpen?height:0)):displayOpen?height:side?(canShrink?130:Math.max(180,s.notchLength)):s.shape==='pill'?(compactMedia?Math.max(40,s.notchThickness+4):canShrink?36:s.notchThickness+4):(compactMedia?Math.max(36,s.notchThickness):canShrink?28:s.notchThickness);
  const caller=notificationActive&&state.notification?incomingCaller(state.notification):null;
- const surface=agentActive?(requestPeeking?'request':'done'):notificationActive?(caller?'ring':'notification'):morphActive?state.morph!.kind:flowActive?'flow-'+state.flow!.phase:hudActive?'hud':flattened?'flat':displayOpen?'open':compactVoice?'voice':compactMedia?'track':'rest';
+ const surface=agentActive?(answering?'agent-answer':requestPeeking?'request':'done'):notificationActive?(caller?'ring':'notification'):morphActive?state.morph!.kind:flowActive?'flow-'+state.flow!.phase:hudActive?'hud':flattened?'flat':displayOpen?'open':compactVoice?'voice':compactMedia?'track':'rest';
  const baseFrame={width:baselineW,height:baselineH,transition:shellTransition};
  const shaped=refined&&!side&&!bar?refinedFrame(baseFrame,surface):baseFrame;
  const compactSized=(surface==='track'||surface==='voice')&&refined&&!side&&!bar;
- const actualW=compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
- const actualH=compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
+ const actualW=agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
+ const actualH=agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
  const customTiming=reduced||morphActive&&(s.morphAnimation==='off'||s.morphSpeed!=='normal')||(state.performanceProfile||s.performance)==='saver';
  const transition=customTiming?shellTransition:shaped.transition;
  const scene=surface==='power'?(state.morph?.charging?'charging':'battery'):surface==='batteryCritical'?'low':surface==='device'?(state.morph?.connected?'bt-on':'bt-off'):surface;
@@ -135,7 +142,7 @@ export function App({refined=true}:{refined?:boolean}={}){
   data.scene=scene;data.sensory=String(s.sensory!==false);
   data.motionOff=String(!!reduced||!!morphActive&&s.morphAnimation==='off');
  },[refined,side,s.shape,scene,s.sensory,reduced,morphActive,s.morphAnimation]);
- const expires=notificationActive?state.notification?.expires:morphActive?state.morph?.expires:hudActive?state.hud?.expires:agentActive?(requestPeeking?requestPreviewUntil:agentDone?.expires):undefined;
+ const expires=notificationActive?state.notification?.expires:morphActive?state.morph?.expires:hudActive?state.hud?.expires:agentActive&&!answering?(requestPeeking?requestExpires:agentDone?.expires):undefined;
  useEffect(()=>{
   if(!refined||reduced||!expires||location.hash||morphActive&&s.morphAnimation==='off')return;
   const element=islandRef.current;if(!element)return;
@@ -194,7 +201,11 @@ export function App({refined=true}:{refined?:boolean}={}){
   return()=>{observer.disconnect();clearInterval(interval);};
  },[mode,scale,side,s.shape,refined,flattened,stripX,stripY,stripWidth,stripHeight,settingsRoute,fullscreen,actualW,actualH]);
  const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive)?material:s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
- const openAgents=()=>{setRequestPreviewUntil(0);if(agentDone)void run('agents.dismiss');select('agents');};
+ function openAgents(target?:{sessionId:string;requestId?:string}){
+   setAgentSelection(target);setAnswering(null);setRequestPreviewUntil(0);
+   if(target)void run('agents.dismiss',{id:target.requestId??target.sessionId});
+   select('agents');
+ }
  const settingsButton=()=>{if(isPreview)setPreviewSettings(true);else void run('window.settings');};
  if(route.startsWith('#widget/'))return <div style={style}><DetachedWidget initialView={route.slice(8)} state={state} run={run}/>{notice&&<div className="toast" role="status">{notice}</div>}</div>;
  if(route==='#edge-light')return <EdgeLight state={state}/>;
@@ -205,7 +216,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
  <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
  <motion.div ref={islandRef} className={`island ${darchVisible?'darch-visible':''} ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={reduced?{duration:0}:transition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
- onDragEnterCapture={e=>{if(!acceptsPointer(e)||flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
+ onDragEnterCapture={e=>{if((open&&tab==='shelf'&&!mirrorOpen)||!acceptsPointer(e)||flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
  onDragOver={e=>{if(acceptsPointer(e)&&!flowActive&&Array.from(e.dataTransfer.types).includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';clearTimeout(closeTimer.current);}}}
  onWheel={e=>{if(!acceptsPointer(e)||displayOpen||flowActive||agentActive||notificationActive||morphActive||s.wheelControl==='off'||Date.now()-wheelHudAt.current<60)return;e.preventDefault();wheelHudAt.current=Date.now();void run('hud.adjust',{delta:e.deltaY>0?-2:2,brightness:e.shiftKey});}}
 
@@ -220,25 +231,26 @@ export function App({refined=true}:{refined?:boolean}={}){
  <div className="island-clip">
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
- {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
+ {agentActive&&answering?<AgentAnswer key={answering.id} onHeight={setAnswerHeight} request={currentAnswer||answering} stale={!currentAnswer} sessionTitle={state.agents?.sessions.find(s=>s.id===answering.sessionId)?.title} run={run} close={()=>{void run('agents.dismiss',{id:answering.id});setAnswering(null);setRequestPreviewUntil(0);}}/>:agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} sessionTitle={state.agents?.sessions.find(s=>s.id===agentRequest.sessionId)?.title} open={()=>{if(agentRequest.kind==='question'){setAnswerHeight(186);setAnswering(agentRequest);void run('agents.dismiss',{id:agentRequest.id});}else openAgents({sessionId:agentRequest.sessionId,requestId:agentRequest.id});}}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={()=>openAgents({sessionId:agentDone.id})}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
+ <div className="header-status">
+  <IconButton name="settings" label="Settings" onClick={settingsButton}/>
+  <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
+  {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
+  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
+  {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
+  <ToolsMenu state={state} run={run}/>
+  <AgentBadge state={state} open={()=>openAgents()}/>
+  <IconButton name="shelf" label="Files" active={!mirrorOpen&&tab==='shelf'} onClick={()=>select('shelf')}/>
+  <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
+  <PrivacyDots state={state}/>
+ </div>
  { (mirrorOpen||!tabs.includes(tab))&&<IconButton className="context-back" name="left" label="Back to Home" onClick={()=>select('home')}/> }
- <TabRail tabs={tabs} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
+ <TabRail tabs={tabs} unread={state.notificationInbox?.unread??0} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
   const order=s.tabOrder.filter(k=>k!==from);
   order.splice(order.indexOf(to),0,from);
   void run('settings.update',{tabOrder:order});
- }}/><div className="header-status">
-  <PrivacyDots state={state}/>
-  <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
-  <DownloadButton state={state} run={run}/>
-  <AgentBadge state={state} open={openAgents}/>
-  <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
-  {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
-  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
-  {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
-  <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
-  <IconButton name="settings" label="Settings" onClick={settingsButton}/>
-  <IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>
- </div></header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
+ }}/>
+ </header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab} initialAgent={agentSelection}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
  {darchMounted&&<DarchHost active={displayOpen&&!mirrorOpen&&tab==='darch'} layoutKey={`${s.position}|${s.shape}|${width}|${height}|${scale}|${tabs.length}|${barW}|${barH}`}><DarchPanel state={state} run={run} active={displayOpen&&!mirrorOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></DarchHost>}
  </div></motion.div></div>{notice&&<div className="toast" role="status">{notice}</div>}
  </div>;

@@ -50,6 +50,15 @@ try{
         if(name==='Message received'){
           await page.getByLabel('Sample app').selectOption('Discord');await stage.locator('.notification-copy small').getByText('Discord').waitFor();
         }
+        if(name==='Agent question'&&design==='Refined'){
+          await stage.getByRole('button',{name:'Reply',exact:true}).click();
+          const answer=stage.getByRole('form',{name:'Reply to Claude'});
+          await answer.getByRole('button',{name:'Soft spring'}).click();
+          // Simulate taking longer to answer than the original six-second animation.
+          await page.waitForTimeout(6200);
+          await answer.getByRole('button',{name:'Send answer'}).click();
+          await answer.getByRole('status').getByText('Answer sent to Claude.').waitFor();
+        }
         count++;
       }
     }
