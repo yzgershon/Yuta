@@ -1,5 +1,5 @@
 import {escapeHtml as esc} from './core.js';
-export const darchOrigin='https://darch-sepia.vercel.app';
+export const darchOrigin='https://darch-rho.vercel.app';
 export const darchTabs=[['today','Today'],['assignments','Assignments'],['calendar','Calendar'],['focus','Focus'],['timelog','Time log'],['grades','Grades'],['games','Brain games'],['sat','SAT practice'],['settings','Settings'],['admin','Admin']].map(([id,label])=>({id,label}));
 export function visibleDarchTabs(settings={},available=darchTabs){
  const hidden=new Set(settings.darchHiddenTabs||[]),order=[...new Set([...(settings.darchTabOrder||[]),...available.map(t=>t.id)])];
