@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {verifyNotificationActions} from './notifications/verify.mjs';
+import {verifyWorkspace} from './workspace/verify.mjs';
 
 const root=fileURLToPath(new URL('../artifacts/motion-studio/',import.meta.url));
 const types={'.html':'text/html','.css':'text/css','.js':'application/javascript','.png':'image/png','.jpg':'image/jpeg'};
@@ -20,6 +21,7 @@ let browser;
 try{
   browser=await chromium.launch({channel:'msedge',headless:true});
   await verifyNotificationActions(browser,'http://127.0.0.1:'+server.address().port);
+  await verifyWorkspace(browser,'http://127.0.0.1:'+server.address().port);
   const page=await browser.newPage({viewport:{width:1040,height:820},reducedMotion:'reduce'});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);

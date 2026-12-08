@@ -110,7 +110,7 @@ function Actions(){
   function reset(){setReplay(n=>n+1);}
   return <main className="workspace na-workspace">
     <header className="mast"><a href="../index.html" className="na-brand" aria-label="Back to Motion studio"><span className="wave-mark" aria-hidden="true">{[7,16,23,14,8].map((n,i)=><i key={i} style={{height:n}}/>)}</span>Yuta</a>
-      <span className="slash">/</span><a href="../index.html" className="na-back">Motion studio</a></header>
+      <span className="slash">/</span><a href="../index.html" className="na-back">Motion studio</a><a className="studio-actions-link" href="../workspace/index.html">Workspace preview <ArrowUpRight size={13}/></a></header>
     <div className="na-title" ref={title}><h1>Notification actions</h1><button className="na-replay" onClick={reset}><RotateCcw size={14}/>Replay</button></div>
     <div className="desk na-desk">
       <Preview key={id+':'+replay} item={item} conversation={threads[id]||emptyConversation} reset={reset}
