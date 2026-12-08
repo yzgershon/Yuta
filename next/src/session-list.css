@@ -75,3 +75,8 @@
 
 .session-avatar {flex:none;width:28px;height:28px;border-radius:8px}
 .session-avatar i {width:18px;height:18px}
+.ys-live .ys-disclosure {display:flex;align-items:center;gap:7px;width:100%;padding:10px 2px;margin-top:10px;border:0;border-top:1px solid #ffffff15;background:transparent;color:#c1bccb;text-align:left;font:inherit;font-size:12px;cursor:pointer}
+.ys-disclosure svg:last-child {margin-left:auto}
+.ys-disclosure[aria-expanded=true] svg:last-child {transform:rotate(90deg)}
+.ys-detail-scroll .agent-answer-form {height:auto}
+.ys-detail-scroll .agent-answer-form>header {display:none}

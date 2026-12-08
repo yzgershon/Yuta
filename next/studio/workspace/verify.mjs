@@ -18,8 +18,11 @@ export async function verifyWorkspace(browser,base){
     await verifyNarrowWedges(page);
     await page.setViewportSize({width:920,height:700});
     await open('Agent sessions');await button('Filter sessions needing input').click();
-    await page.getByRole('button',{name:/Open Wallpaper picker/}).click();
-    await button('Fit entire image').click();await page.getByText('Answered in preview').waitFor();
+    await page.getByRole('button',{name:/Wallpaper picker.*Claude/}).click();
+    await button('Fit entire image').click();await button('Send answer').click();
+    await page.getByText('Using “Fit entire image” for the wallpaper preview.').waitFor();
+    await button('Changed files').click();await page.getByRole('button',{name:/Wallpaper\.tsx/}).click();
+    await page.getByText('Sample change in Wallpaper.tsx',{exact:false}).waitFor();
     await open('Tools');
     const tools=page.getByRole('region',{name:'Tools preview'}),lid=tools.getByRole('switch',{name:'Keep on with lid closed'});
     assert.equal(await tools.getByRole('heading',{level:3}).count(),2);

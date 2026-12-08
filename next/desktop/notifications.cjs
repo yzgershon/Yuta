@@ -1,9 +1,10 @@
 'use strict';
 // Ephemeral previews only: no notification contents are written to disk.
+const {providerOf,verificationCode}=require('./notification-actions.cjs');
 class NotificationPreviews{
  constructor(onUpdate,now=Date.now){this.onUpdate=onUpdate;this.now=now;this.queue=[];this.active=null;this.seen=new Map();this.allowed=false;}
  enable(allowed){this.allowed=!!allowed;if(!this.allowed){this.queue=[];this.active=null;this.nextAt=0;this.onUpdate(null);}}
- accept(item){const now=this.now();if(!this.allowed||!item||typeof item.id!=='string'||this.seen.has(item.id)||!Number.isFinite(item.createdAt)||now-item.createdAt>20000||item.createdAt>now+2000)return;this.seen.set(item.id,now);if(this.seen.size>512)this.seen.delete(this.seen.keys().next().value);const clean=(s,n)=>String(s||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,n);this.queue.push({id:item.id,app:clean(item.app,60),title:clean(item.title,180),body:clean(item.body,240),icon:typeof item.icon==='string'&&/^data:image\/(?:png|jpeg);base64,[a-z0-9+/=]+$/i.test(item.icon)&&item.icon.length<350000?item.icon:null,createdAt:item.createdAt});this.queue=this.queue.slice(-3);}
+ accept(item){const now=this.now();if(!this.allowed||!item||typeof item.id!=='string'||this.seen.has(item.id)||!Number.isFinite(item.createdAt)||now-item.createdAt>20000||item.createdAt>now+2000)return;this.seen.set(item.id,now);if(this.seen.size>512)this.seen.delete(this.seen.keys().next().value);const clean=(s,n)=>String(s||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,n);this.queue.push({id:item.id,provider:providerOf(item),code:verificationCode(item.title,item.body),app:clean(item.app,60),title:clean(item.title,180),body:clean(item.body,240),icon:typeof item.icon==='string'&&/^data:image\/(?:png|jpeg);base64,[a-z0-9+/=]+$/i.test(item.icon)&&item.icon.length<350000?item.icon:null,createdAt:item.createdAt});this.queue=this.queue.slice(-3);}
  tick(available){const now=this.now();this.queue=this.queue.filter(x=>now-x.createdAt<=20000);if(!this.allowed||available===false||available==='suppress'){this.queue=[];this.nextAt=0;if(this.active){this.active=null;this.onUpdate(null);}return;}
   // Brief foreground work defers a fresh preview; explicit hiding and Windows
   // policy discard it. Its five-second reading time starts only when visible.

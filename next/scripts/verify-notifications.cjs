@@ -2,6 +2,7 @@
 // Real renderer + production queue/policy with generated notifications only.
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {StateStore}=require('../desktop/state.cjs');
+const {runAction}=require('../desktop/notification-actions.cjs');
 const {NotificationPreviews,notificationDisposition,notificationPeeking}=require('../desktop/notifications.cjs');
 (async()=>{
  const root=path.resolve(__dirname,'..'),dist=path.join(root,'dist'),out=path.join(root,'artifacts/verification/notifications');fs.mkdirSync(out,{recursive:true});
@@ -11,10 +12,17 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
  let access={status:'allowed',enabled:true,previewAllowed:true,windowsMode:'unrestricted',suppression:''},available=false,now=Date.now();state.notificationAccess=access;
  await page.exposeFunction('__availability',value=>available=value);
  await page.addInitScript(initial=>{let state=initial;const updates=[],events=[];window.__fixture=changes=>{state={...state,...changes};updates.forEach(fn=>fn(structuredClone(state)));};window.__ui=e=>events.forEach(fn=>fn(e));window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{updates.push(fn);return()=>{};},subscribeLevels:()=>()=>{},onUi:fn=>{events.push(fn);return()=>{};},command:async(name,args)=>{if(name==='ui.notificationAvailability')await window.__availability(args.available);
+  if(['notifications.copyCode','notifications.compose','notifications.continueDraft','notifications.openApp'].includes(name))return window.__noticeAction(name,args);
   if(name==='settings.update')window.__fixture({settings:{...state.settings,...args}});
   return{ok:true};}};},state);
  const pending=[];const previews=new NotificationPreviews(notification=>{pending.push(page.evaluate(({notification,visible})=>{window.__fixture({notification});window.__ui({type:'visibility',value:visible});},{notification,visible:notificationPeeking(notification,access,now)}));},()=>now);previews.enable(true);
  const apply=async()=>{previews.tick(notificationDisposition({access,surfaceAvailable:available}));await Promise.all(pending.splice(0));await page.waitForTimeout(80);};
+ const effects=[];
+ const inbox={visible:true,synced:true,items:[],read:()=>{}};
+ await page.exposeFunction('__noticeAction',async(name,args)=>{
+  await runAction(name,args,{previews,inbox,allowed:true,writePrivate:async text=>effects.push(['copy',text]),open:async url=>effects.push(['open',url]),hasWhatsApp:()=>false});
+  await Promise.all(pending.splice(0));return {ok:true};
+ });
  const send=id=>previews.accept({id,createdAt:now,app:'Generated fixture',title:'Your export is ready',body:'This is generated test content.',icon:null});
  const availability=async value=>{for(let i=0;i<50&&available!==value;i++)await page.waitForTimeout(20);assert.equal(available,value);};
  try{
@@ -23,6 +31,22 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
   send('hidden');await apply();await page.getByText('Your export is ready',{exact:true}).waitFor();await page.waitForTimeout(650);
   const frames=await page.evaluate(()=>window.__frames);assert.ok(frames.some(x=>x.height>33&&x.height<71),'Notification animates through intermediate heights');assert.equal(Math.round((await page.locator('.island').boundingBox()).height),66);assert.ok(await page.locator('.notification-preview').isVisible());
   await page.screenshot({path:path.join(out,'generated-preview.png')});now+=5100;await apply();assert.equal(await page.locator('.notification-preview').count(),0);
+  const appItem=(id,attribution,title,body)=>previews.accept({id,packageFamily:'Microsoft.YourPhone_8wekyb3d8bbwe',attribution,app:attribution,title,body,createdAt:now});
+  now+=600;appItem('code','Google Messages','Sign-in code','Your verification code is 048216');await apply();
+  await page.getByRole('button',{name:'Copy verification code'}).click();await page.getByText('Copied',{exact:true}).waitFor();
+  assert.deepEqual(effects,[['copy','048216']]);await page.screenshot({path:path.join(out,'generated-code.png')});
+  now+=5700;await apply();now+=600;appItem('chat','WhatsApp','Sample sender','A generated test message.');await apply();
+  await page.getByRole('button',{name:'Draft reply'}).click();const draft=page.getByRole('form',{name:'Draft reply'});
+  await draft.getByRole('textbox').fill('An unsent test draft.');await page.waitForTimeout(550);
+  const frame=await page.locator('.island').boundingBox(),footer=await draft.getByRole('button',{name:'Copy & open'}).boundingBox();
+  assert(footer.y+footer.height<frame.y+frame.height&&footer.x+footer.width<frame.x+frame.width);
+  await page.screenshot({path:path.join(out,'generated-reply-draft.png')});
+  await draft.getByRole('button',{name:'Copy & open'}).click();await draft.waitFor({state:'detached'});
+  assert.deepEqual(effects.slice(1),[['copy','An unsent test draft.'],['open','https://web.whatsapp.com/']]);
+  now+=600;appItem('email','Gmail','Sample subject','A generated email.');await apply();
+  await page.getByRole('button',{name:'Open Gmail app'}).click();await page.locator('.notification-preview').waitFor({state:'detached'});
+  assert.deepEqual(effects.at(-1),['open','https://mail.google.com/mail/']);
+  now+=600;
   await page.evaluate(()=>{window.__ui({type:'visibility',value:true});window.__ui({type:'expand'});});await availability(false);send('while-open');await apply();assert.equal(await page.locator('.notification-preview').count(),0);now+=2000;
   await page.evaluate(()=>window.__ui({type:'forceCollapse'}));await availability(true);await apply();assert.equal(previews.active?.id,'while-open');assert.equal(previews.active.expires,now+5000,'Preview reading time starts after the menu closes');
   access={...access,previewAllowed:false,windowsMode:'priority-only',suppression:'do-not-disturb'};await page.evaluate(access=>window.__fixture({notificationAccess:access}),access);await apply();send('during-dnd');await apply();assert.equal(previews.active,null);
@@ -40,6 +64,6 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
   await page.evaluate(()=>window.__ui({type:'settings'}));
   await page.evaluate(access=>window.__fixture({notificationAccess:{...access,windowsMode:'unsupported'}}),access);await page.getByText('Uses Windows\u2019 basic notification check. This Windows version cannot report its separate Do Not Disturb state.',{exact:true}).waitFor();
   await page.evaluate(access=>window.__fixture({notificationAccess:{...access,previewAllowed:false,windowsMode:'unavailable',suppression:'windows-policy-unavailable'}}),access);await page.getByText('Windows notification preferences could not be checked. Previews are paused.',{exact:true}).waitFor();
-  assert.deepEqual(errors,[]);const receipt={at:new Date().toISOString(),coverage:'Headless renderer and production queue/policy; generated notification content only',hiddenPeek:true,expandedDeferral:true,windowsRestriction:true,dndOptInPreview:true,lockGuard:true,noReplay:true,legacyFallbackExplanation:true,brokenPolicyExplanation:true,frames,errors};fs.writeFileSync(path.join(out,'renderer.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify({...receipt,frames:frames.length}));
+  assert.deepEqual(errors,[]);const receipt={at:new Date().toISOString(),coverage:'Headless renderer and production queue/policy; generated notification content only',actionFixtures:true,hiddenPeek:true,expandedDeferral:true,windowsRestriction:true,dndOptInPreview:true,lockGuard:true,noReplay:true,legacyFallbackExplanation:true,brokenPolicyExplanation:true,frames,errors};fs.writeFileSync(path.join(out,'renderer.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify({...receipt,frames:frames.length}));
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -111,10 +111,10 @@ assert.ok(selectedViews.length&&selectedViews.every(view=>WIDGET_PROFILES[view])
    check(state.data.teleprompter.script.includes('Widget fixture'),'Teleprompter edit/save remains reachable');
   }else if(view==='agents'){
    await page.getByRole('button',{name:/Review the widget layout.*Codex/}).click();
-   await page.getByRole('button',{name:'Changes',exact:true}).click();
+   await page.getByRole('button',{name:'Changed files',exact:true}).click();
    await page.getByText('No tracked changes in this folder.',{exact:true}).waitFor();
    check(commands.some(command=>command.name==='agents.changes'),'Work changes are accessible in the widget');
-   await page.getByRole('button',{name:'Activity',exact:true}).click();
+   await page.getByRole('button',{name:'Changed files',exact:true}).click();
    await page.getByRole('button',{name:'Sessions',exact:true}).click();
   }
  };

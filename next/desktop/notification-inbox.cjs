@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const {providerOf,validProvider,verificationCode}=require('./notification-actions.cjs');
 const MAX_ITEMS = 100;
 const RETENTION = 7 * 24 * 60 * 60 * 1000;
 const empty = () => ({items: [], unread: 0});
@@ -32,7 +33,7 @@ function retained(item, now) {
   // Copyable codes belong to the ephemeral toast. Never retain a recognized challenge,
   // even when its code is alphanumeric, separated by punctuation, or contained in a URL.
   const text = title+' '+body;
-  if (/\b(?:otp|2fa|mfa|one[\s-]*time|passcode|authenticator|verification|security code|login code|sign[ -]?in code|confirmation code|authentication code|pin code)\b/i.test(text) ||
+  if (verificationCode(title, body) || /\b(?:otp|2fa|mfa|one[\s-]*time|passcode|authenticator|verification|security code|login code|sign[ -]?in code|confirmation code|authentication code|pin code)\b/i.test(text) ||
       /\bcode\b.{0,45}\d|\d.{0,45}\bcode\b/i.test(text) ||
       /^\s*\d(?:[ -]?\d){3,7}\s*$/.test(title) || /^\s*\d(?:[ -]?\d){3,7}\s*$/.test(body)) {
     title = 'Verification code'; body = '';
@@ -41,7 +42,8 @@ function retained(item, now) {
     const mask = value => value.replace(/(?<![\p{L}\p{N}])\d(?:[ -]?\d){5,7}(?![\p{L}\p{N}])/gu, '••••••');
     title = mask(title); body = mask(body);
   }
-  return {id: item.id, ...sourceOf(item), title, body, createdAt: item.createdAt, read: false};
+  const provider = providerOf(item);
+  return {id: item.id, ...sourceOf(item), ...(provider ? {provider} : {}), title, body, createdAt: item.createdAt, read: false};
 }
 
 class NotificationInbox {
@@ -95,7 +97,7 @@ class NotificationInbox {
         if (!row || seen.has(row.id)) return [];
         seen.add(row.id);
         const source = ['phone-link', 'claude-duet'].includes(item.source) ? item.source : 'windows';
-        return [{...row, source, read: item.read === true}];
+        return [{...row, ...(validProvider(item.provider) ? {provider:item.provider} : {}), source, read: item.read === true}];
       }).sort((a,b) => b.createdAt-a.createdAt).slice(0, MAX_ITEMS);
       if (this.items.length !== items.length) this.persist();
     } catch { this.onError('Saved notification history could not be opened.'); }

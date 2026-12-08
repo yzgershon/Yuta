@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Activity, AlertCircle, ArrowLeft, CheckCheck, ChevronRight, CircleHelp, Clock, FileCode2, Folder, Terminal} from 'lucide-react';
 import type {AppState, Command} from './contract';
 import {AgentRequestCard, UsageLimits, type AgentRequest, type AgentSession} from './agents';
-import {Empty, I, Segments} from './components';
+import {Empty, I} from './components';
 import './session-list.css';
 
 type Run = (name:Command, args?:unknown)=>Promise<unknown>;
@@ -32,7 +32,7 @@ function lastUpdate(at:number) {
 }
 
 export function AgentPanel({state,run,initialSessionId,initialRequestId}:{
- state:AppState;run:Run;initialSessionId?:string;initialRequestId?:string;
+ state:Pick<AppState,'agents'>&{settings:Pick<AppState['settings'],'gatedspaceEnabled'>};run:Run;initialSessionId?:string;initialRequestId?:string;
 }) {
  const [target,setTarget]=useState({id:initialSessionId,request:initialRequestId});
  const [attention,setAttention]=useState(false);
@@ -75,7 +75,7 @@ export function AgentPanel({state,run,initialSessionId,initialRequestId}:{
 }
 
 function SessionDetail({session,request,requestedId,back,run}:{session?:AgentSession;request?:AgentRequest;requestedId?:string;back:()=>void;run:Run}) {
- const [view,setView]=useState<'activity'|'changes'|'usage'>('activity');
+ const [changes,setChanges]=useState(false);
  const [full,setFull]=useState(false);
  const backButton=useRef<HTMLButtonElement>(null);
  useEffect(()=>{backButton.current?.focus({preventScroll:true});},[]);
@@ -85,19 +85,19 @@ function SessionDetail({session,request,requestedId,back,run}:{session?:AgentSes
  }}>
    <div className="ys-heading"><button className="ys-back" ref={backButton} onClick={back}><ArrowLeft size={15}/>Sessions</button>
      {session&&<Status value={request?'waiting':session.status}/>}</div>
-   {request?<AgentRequestCard key={request.id} request={request} run={run}/>:!session?<p role="status">This session has closed.</p>:<>
+   {!session?(request?<AgentRequestCard key={request.id} request={request} run={run}/>:<p role="status">This session has closed.</p>):<>
      <div className="ys-detail-title"><Provider provider={session.provider}/><div><small>{providers[session.provider]||session.provider} · {session.connection==='gatedspace'?'GatedSpace':session.connection==='hook'?'Connected':'Observed'}</small><h3>{sessionTitle(session)}</h3></div>
        {session.cwd&&<div className="ys-actions"><button title="Open working folder" aria-label="Open working folder" onClick={()=>void run('agents.open',{id:session.id,kind:'folder'})}><Folder size={15}/></button><button title="Open in VS Code" aria-label="Open in VS Code" onClick={()=>void run('agents.open',{id:session.id,kind:'editor'})}><FileCode2 size={15}/></button></div>}
      </div>
-     {requestedId&&<small role="status">This request is no longer pending.</small>}
-     <Segments value={view} onChange={setView} options={[{value:'activity',label:'Activity'},...(session.cwd?[{value:'changes' as const,label:'Changes'}]:[]),...(session.tokens||session.limits?[{value:'usage' as const,label:'Usage'}]:[])]}/>
+     {requestedId&&!request&&<small role="status">This request is no longer pending.</small>}
      <div className="ys-detail-scroll">
-       {view==='activity'&&<>{summary&&<div className="ys-summary" data-full={full}>{full||summary.length<=220?summary:summary.slice(0,217).trimEnd()+'…'}</div>}
+       {request?<AgentRequestCard key={request.id} request={request} run={run}/>:<>{summary&&<div className="ys-summary" role="status" data-full={full}>{full||summary.length<=220?summary:summary.slice(0,217).trimEnd()+'…'}</div>}
          {summary.length>220&&<button className="ys-text" aria-expanded={full} onClick={()=>setFull(!full)}>{full?'Show less':'Read full update'}</button>}
          {session.steps.length>0&&<details className="ys-steps"><summary>Recent activity</summary><ol className="agent-steps">{session.steps.slice(-12).reverse().map((entry,i)=><li key={i}><span>{entry.label}</span><time>{lastUpdate(entry.at)}</time></li>)}</ol></details>}
        </>}
-       {view==='changes'&&<SessionChanges sessionId={session.id} run={run}/>}
-       {view==='usage'&&<><div className="agent-token-grid">{Object.entries(session.tokens||{}).filter(([,value])=>typeof value==='number').map(([key,value])=><div key={key}><small>{key.replaceAll('_',' ')}</small><strong>{Number(value).toLocaleString()}</strong></div>)}</div><UsageLimits value={session.limits}/></>}
+       {session.cwd&&<><button className="ys-disclosure" aria-expanded={changes} onClick={()=>setChanges(!changes)}><FileCode2 size={14}/>Changed files<ChevronRight size={13}/></button>
+         {changes&&<SessionChanges sessionId={session.id} run={run}/>}</>}
+       {Boolean(session.tokens||session.limits)&&<details className="ys-steps"><summary>Usage</summary><div className="agent-token-grid">{Object.entries(session.tokens||{}).filter(([,value])=>typeof value==='number').map(([key,value])=><div key={key}><small>{key.replaceAll('_',' ')}</small><strong>{Number(value).toLocaleString()}</strong></div>)}</div><UsageLimits value={session.limits}/></details>}
      </div>
    </>}
  </section>;

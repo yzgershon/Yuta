@@ -1,0 +1,28 @@
+.notification-interactive{position:relative;height:100%;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.notification-interactive .notification-preview{height:auto;min-height:52px;flex:none;gap:7px}
+.notice-summary{display:flex;align-items:center;min-width:0;flex:1;gap:9px}
+button.notice-summary{border:0;background:transparent;color:inherit;padding:0;text-align:left;cursor:pointer}
+.notification-preview .notification-icon.notice-provider{background:none;box-shadow:none;border:0}
+.notice-provider svg{width:29px;height:29px}
+.notice-snippet{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:#bfbfc9;margin-top:2px}
+.notice-pill,.yni-actions>button,.notice-draft button{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 8px;min-height:26px;font:inherit;font-size:11px;font-weight:600;border:0;border-radius:9px;background:#ffffff12;color:#eceaf2;cursor:pointer;white-space:nowrap}
+.notice-pill:hover,.yni-actions>button:hover,.notice-draft button:hover{background:#ffffff21}
+.notice-pill:focus-visible,.notification-interactive button:focus-visible,.notice-draft textarea:focus-visible,.notice-draft button:focus-visible{outline:2px solid #a9caff;outline-offset:-2px}
+.notice-pill.notice-code{background:#23334f;color:#d8e9ff;letter-spacing:.055em;font-variant-numeric:tabular-nums}
+.notice-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.notice-draft{display:grid;gap:7px;min-width:0}
+.notification-interactive .notice-draft{padding:0 17px 12px}
+.notice-draft textarea{font:inherit;font-size:13px;color:#f2edf5;background:#ffffff09;border:1px solid #ffffff26;border-radius:10px;resize:none;padding:8px 10px;width:100%;box-sizing:border-box}
+.notice-draft footer{display:flex;align-items:center;gap:5px}
+.notice-draft small,.yni-actions>small{color:#b8b5c3;font-size:11px;line-height:1.4;text-align:left}
+.notice-draft footer small{flex:1}
+.notice-draft button:disabled{opacity:.45;cursor:default}
+.notice-draft .notice-pill{background:#d2e1fc;color:#17263d}
+.notice-error{position:absolute;bottom:2px;left:18px;color:#ffbcbc;font-size:10px}
+.yni-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:12px}
+.yni-actions .notice-draft{width:100%}
+.yni-inbox .yni-mark.whatsapp,.yni-inbox .yni-mark.gmail{background:transparent}
+.yni-mark.whatsapp svg,.yni-mark.gmail svg{width:88%;height:88%}
+.side-layout .notification-interactive:not(.is-composing) .notice-summary{flex-direction:column;align-items:center;gap:3px;max-width:100%}
+.side-layout .notification-interactive.is-composing .notification-preview{flex-direction:row;padding:8px 16px}
+.side-layout .notification-interactive.is-composing .notification-copy{text-align:left;flex:1}

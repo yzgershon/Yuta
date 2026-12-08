@@ -97,3 +97,15 @@ test('Duet, Messages, and WhatsApp use source identity; arbitrary content and Ga
   assert.equal(sourceOf({app:'GatedDuet',attribution:'Claude Duet'}).source,'windows');
   assert.equal(sourceOf({app:'Claude'}).source,'windows');
 });
+
+test('app shortcuts survive an encrypted restart and remain derived from attributed source metadata',t=>{
+  const {inbox,state,make}=fixture(t);
+  const mail=notice(23,date,{app:'Phone Link',attribution:'Gmail',packageFamily:'Microsoft.YourPhone_8wekyb3d8bbwe'});
+  const other=notice(24,date,{app:'Gmail',provider:'gmail',title:'Gmail',body:'https://mail.google.com.fake.test'});
+  inbox.access(true,allowed);inbox.sync(snapshot([mail,other]));
+  assert.equal(state.value.items.find(row=>row.id===mail.id).provider,'gmail');
+  assert.equal(state.value.items.find(row=>row.id===other.id).provider,undefined);
+  const restored=make();restored.access(true,allowed);restored.sync(snapshot([],[mail,other]));
+  assert.equal(state.value.items.find(row=>row.id===mail.id).provider,'gmail');
+  assert.equal(state.value.items.find(row=>row.id===other.id).provider,undefined);
+});

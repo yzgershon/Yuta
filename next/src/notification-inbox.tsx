@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bell, BellOff, CheckCheck, Mail, Phone, Smartphone } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, CheckCheck, Smartphone, ArrowUpRight, Reply } from 'lucide-react';
+import {ProviderGlyph} from './notification-glyph';
+import {DraftReply,providerLabel,type NoticeProvider,type NoticeRun} from './notification-compose';
 import './notification-inbox.css';
 
 export interface NotificationInboxItem {
@@ -9,6 +11,7 @@ export interface NotificationInboxItem {
   body: string;
   createdAt: number;
   read: boolean;
+  provider?: NoticeProvider;
   source: 'windows' | 'phone-link' | 'claude-duet';
 }
 export type NotificationInboxState = {items: NotificationInboxItem[]; unread: number};
@@ -18,6 +21,7 @@ export interface NotificationInboxProps {
   onReadAll: () => void;
   onSettings?: () => void;
   receiving?: boolean;
+  run?: NoticeRun;
 }
 const clock = new Intl.DateTimeFormat(undefined,{hour:'numeric', minute:'2-digit'});
 const day = new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric'});
@@ -41,13 +45,7 @@ function AppMark({ item }: {item: NotificationInboxItem}) {
       <path d="m14 3-.3 5m6.5-3.5-3 4.3m7.5.7-5 2M25 16l-5-.8m1.1 7-3.6-3.8M15.2 25l-.6-5.3M8.2 23l3-4.8M3.8 17.4l5.5-1.9M3.7 10.8l5.4 1.3M7.7 5.4l3.1 4.2"/>
     </g><path d="m13.2 8.2 4.5 1.9 2 4.2-2 4-4.6.8-3.8-2.7.1-4.6z" fill="currentColor"/>
   </svg>;
-  else if (type === 'messages') mark = <svg viewBox="0 0 32 32" fill="none">
-    <path fill="#6da9ff" d="M11.2 4.8h9.5c5.4 0 9 3.6 9 8.6 0 5.1-3.9 8.4-9 8.4h-9.5a8.5 8.5 0 0 1 0-17Z"/>
-    <path fill="#357dfa" d="M3.6 13.8a6.4 6.4 0 0 1 6.5-6.3h12c4.4 0 7.3 3 7.3 7.6 0 5.5-3.5 9-8.8 9h-1.4l-.1 3.4c0 1.1-1.1 1.7-2 1.1l-6.4-4.9c-4.6-.8-7.1-4-7.1-8.9z"/>
-    <path fill="#1954c5" d="M9.7 7.5h12.8c2.8 0 5 1.2 6.3 3.5H9.6c-1.6 0-2.8.5-3.8 1.5.2-2.8 1.7-5 3.9-5z"/>
-  </svg>;
-  else if (type === 'whatsapp') mark = <Phone size={18}/>;
-  else if (type === 'gmail') mark = <Mail size={19}/>;
+  else if (type === 'messages' || type === 'whatsapp' || type === 'gmail') mark = <ProviderGlyph app={type==='messages'?'Messages':type==='whatsapp'?'WhatsApp':'Gmail'}/>;
   else if (type === 'phone') mark = <Smartphone size={19}/>;
   else mark = Array.from(name)[0]?.toUpperCase() || <Bell size={17}/>;
   return <span className={'yni-mark '+type} aria-hidden="true">{mark}</span>;
@@ -60,12 +58,14 @@ function Timestamp({value, expanded=false}:{value:number;expanded?:boolean}){
   return <time dateTime={date.toISOString()} title={fullTime.format(date)}>{expanded?fullTime.format(date):sameDay?clock.format(date):day.format(date)}</time>;
 }
 
-export function NotificationInbox({inbox, onRead, onReadAll, onSettings, receiving}: NotificationInboxProps) {
+export function NotificationInbox({inbox, onRead, onReadAll, onSettings, receiving, run}: NotificationInboxProps) {
   const [filter, setFilter] = useState<'all'|'unread'>('all');
   const [selected, setSelected] = useState<string|null>(null);
   const back = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
+  const [drafting,setDrafting]=useState(false);
+  const [problem,setProblem]=useState('');
   const previous = useRef<string|null>(null);
   const items = inbox?.items || [];
   const unread = inbox?.unread || 0;
@@ -83,7 +83,7 @@ export function NotificationInbox({inbox, onRead, onReadAll, onSettings, receivi
     previous.current=null;
   },[selected]);
   function open(item: NotificationInboxItem) {
-    previous.current=item.id; setSelected(item.id);
+    setDrafting(false);setProblem('');previous.current=item.id; setSelected(item.id);
     if (!item.read) onRead(item.id);
   }
   if (viewed) return <section className="yni-inbox yni-detail" aria-label="Notification details" onKeyDown={event=>{
@@ -94,6 +94,13 @@ export function NotificationInbox({inbox, onRead, onReadAll, onSettings, receivi
       <header><AppMark item={viewed}/><div><strong>{brand(viewed).name}</strong><Timestamp value={viewed.createdAt} expanded/></div></header>
       <h2>{viewed.title || 'Notification'}</h2>
       {viewed.body && <p>{viewed.body}</p>}
+      {run && viewed.provider && <div className="yni-actions">
+        <button onClick={()=>{setProblem('');void run('notifications.openApp',{id:viewed.id}).catch(()=>setProblem('Could not open the app.'));}}><ArrowUpRight size={14}/>Open {providerLabel[viewed.provider]}</button>
+        {!drafting && (viewed.provider==='messages'||viewed.provider==='whatsapp') && <button onClick={()=>setDrafting(true)}><Reply size={14}/>Draft reply</button>}
+        {drafting&&<DraftReply id={viewed.id} provider={viewed.provider} run={run} close={()=>setDrafting(false)}/>}
+        {problem&&<small role="status">{problem}</small>}
+      </div>}
+
     </article>
   </section>;
   return <section className="yni-inbox" aria-label="Notifications inbox">

@@ -40,6 +40,24 @@ internal sealed class NotificationService : IDisposable
             Report(Access(),policy);
         }finally{gate.Release();}
     }
+    internal async Task CopyPrivate(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length>1500) throw new ArgumentException("Invalid clipboard text.");
+        await gate.WaitAsync();
+        try {
+            if (!enabled || Access()!="allowed" || !NotificationPolicy.Read(duringDoNotDisturb).PreviewAllowed)
+                throw new InvalidOperationException("Notification access is paused.");
+            ui??=new UiDispatcher();
+            await ui.Run(()=> {
+                var data = new System.Windows.Forms.DataObject();
+                data.SetData(System.Windows.Forms.DataFormats.UnicodeText, false, text);
+                using var marker = new MemoryStream(new byte[]{1});
+                data.SetData("ExcludeClipboardContentFromMonitorProcessing", false, marker);
+                System.Windows.Forms.Clipboard.SetDataObject(data, true, 4, 50);
+                return Task.FromResult(true);
+            });
+        } finally { gate.Release(); }
+    }
     internal async Task Poll()
     {
         if(!await gate.WaitAsync(0))return;

@@ -17,7 +17,8 @@ import type {AppState,Command,Tab} from './contract';
 import {refinedFrame} from './notch-motion';
 import {incomingCaller} from './incoming-call';
 import {bridge,emptyState,isPreview,act} from './bridge';
-import {I,IconButton,ClockTime,WeatherIcon,BatteryRing} from './components';
+import {I,IconButton,ClockTime,BatteryRing} from './components';
+import {WeatherGlyph,displayTemperature} from './weather-format';
 import {Panel} from './panels';
 import {ListeningRoom} from './media/ListeningRoom';
 import {Settings,tabNames} from './settings';
@@ -93,15 +94,16 @@ export function App({refined=true}:{refined?:boolean}={}){
  const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&!mirrorOpen&&['media','teleprompter'].includes(tab)||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
  useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
  const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
- const sideHeights:Partial<Record<Tab,number>>={notifications:520,home:560,media:560,focus:600,agents:620,clipboard:560,weather:700,shelf:620,teleprompter:460,capture:470,stats:518};
+ const sideHeights:Partial<Record<Tab,number>>={notifications:520,home:560,media:560,focus:600,agents:620,clipboard:560,weather:392,shelf:620,teleprompter:460,capture:470,stats:518};
  const mirrorSize=mirrorOpen?mirrorNotchSize(state.mirror,{
   side,
   setupOpen:wirelessSetup,
   maxHeight:Math.min(side?520:408,viewportHeight/s.scale-16)
  }):null;
- const width=mirrorSize?.width??(side?400:dimensions[tab][0]);
+ const weatherWidth=tab==='weather'&&!side&&displayOpen?Math.max(280,Math.min(dimensions.weather[0],(viewportWidth-(isPreview?36:28))/s.scale)):undefined;
+ const width=mirrorSize?.width??weatherWidth??(side?400:dimensions[tab][0]);
  const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
- const height=Math.min(mirrorSize?.height??(side?(sideHeights[tab]||480):dimensions[tab][1]),viewportHeight/scale-16);
+ const height=Math.min(mirrorSize?.height??(side?(sideHeights[tab]||480):weatherWidth&&weatherWidth<540?386:dimensions[tab][1]),viewportHeight/scale-16);
  const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?(mirrorOpen&&displayOpen?'#171820':'rgba(28,28,32,.82)'):'rgba(9,9,11,.985)';
  // Keep user-triggered movement brief in Saver. A settled tween does no idle work.
  let shellTransition: Transition = {type:'spring', stiffness:300, damping:28, mass:.75, restDelta:.001};
@@ -130,8 +132,9 @@ export function App({refined=true}:{refined?:boolean}={}){
  const baseFrame={width:baselineW,height:baselineH,transition:shellTransition};
  const shaped=refined&&!side&&!bar?refinedFrame(baseFrame,surface):baseFrame;
  const compactSized=(surface==='track'||surface==='voice')&&refined&&!side&&!bar;
- const actualW=agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
- const actualH=agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
+ const composingNotice=notificationActive&&!!state.notification?.composing;
+ const actualW=composingNotice?Math.min(392,viewportWidth/scale-20):agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
+ const actualH=composingNotice?Math.min(176,viewportHeight/scale-16):agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
  const customTiming=reduced||morphActive&&(s.morphAnimation==='off'||s.morphSpeed!=='normal')||(state.performanceProfile||s.performance)==='saver';
  const transition=customTiming?shellTransition:shaped.transition;
  const scene=surface==='power'?(state.morph?.charging?'charging':'battery'):surface==='batteryCritical'?'low':surface==='device'?(state.morph?.connected?'bt-on':'bt-off'):surface;
@@ -236,7 +239,7 @@ export function App({refined=true}:{refined?:boolean}={}){
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>
   <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
   {state.stats?.battery!=null&&<span className="battery-short">{s.batteryPercent&&`${Math.round(state.stats.battery)}%`}<BatteryRing percent={state.stats.battery} charging={state.stats.charging}/></span>}
-  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherIcon code={state.weather.code} size={13}/>{Math.round(state.weather.temperature)}°</button>}
+  {state.weather&&<button className="weather-short" title="Weather" onClick={()=>select('weather')}><WeatherGlyph code={state.weather.code} isDay={state.weather.isDay} size={13}/>{displayTemperature(state.weather.temperature,state.weather.units,s.weatherUnits)}°</button>}
   {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
   <ToolsMenu state={state} run={run}/>
   <AgentBadge state={state} open={()=>openAgents()}/>
