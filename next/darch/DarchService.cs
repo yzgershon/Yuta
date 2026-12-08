@@ -12,7 +12,7 @@ namespace Notch.Darch;
 
 public sealed class DarchService : IDisposable
 {
-    public const string Site = "https://darch-sepia.vercel.app/";
+    public const string Site = "https://darch-rho.vercel.app/";
     private const string ClientId = "yuta-windows";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Yuta.Darch.Credentials.v1");
     private readonly HttpClient _http;

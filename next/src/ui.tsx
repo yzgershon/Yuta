@@ -9,7 +9,7 @@ import {CompactMedia} from './compact';
 import {SensoryHalo} from './sensory';
 import {DarchPanel,DarchHost} from './darch';
 import {AgentBadge,AgentPreview,AgentCompletion} from './agents';
-import {MorphSurface,DownloadButton,ClosedIndicator,PrivacyDots} from './activity';
+import {MorphSurface,ClosedIndicator,PrivacyDots} from './activity';
 import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
 import {motion,useReducedMotion,type Transition} from 'framer-motion';
 import type {AppState,Command,Tab} from './contract';
@@ -74,8 +74,8 @@ export function App({refined=true}:{refined?:boolean}={}){
  useEffect(()=>{const resize=()=>{setViewportWidth(window.innerWidth);setViewportHeight(window.innerHeight);};window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize);},[]);
  useEffect(()=>{if(!notice)return;const i=setTimeout(()=>setNotice(''),4500);return()=>clearTimeout(i);},[notice]);
  useEffect(()=>{clearTimeout(idleTimer.current);setIdle(false);if(!open&&!state.media?.playing&&!state.timer.running)idleTimer.current=setTimeout(()=>setIdle(true),15000);return()=>clearTimeout(idleTimer.current);},[open,state.media?.playing,state.timer.running]);
- const tabs=state.settings.tabOrder.filter(t=>!state.settings.hiddenTabs.includes(t));
- useEffect(()=>{if(!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
+ const tabs=state.settings.tabOrder.filter(t=>t!=='shelf'&&!state.settings.hiddenTabs.includes(t));
+ useEffect(()=>{if(tab!=='shelf'&&!state.settings.tabOrder.includes(tab))setTab('home');},[state.settings.tabOrder.join(','),tab]);
  const previousHidden=useRef(state.settings.hiddenTabs);
  useEffect(()=>{
   if(state.settings.hiddenTabs.includes(tab)&&!previousHidden.current.includes(tab))setTab('home');
@@ -221,15 +221,10 @@ export function App({refined=true}:{refined?:boolean}={}){
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
  {agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} open={openAgents}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={openAgents}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
- { (mirrorOpen||!tabs.includes(tab))&&<IconButton className="context-back" name="left" label="Back to Home" onClick={()=>select('home')}/> }
- <TabRail tabs={tabs} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
-  const order=s.tabOrder.filter(k=>k!==from);
-  order.splice(order.indexOf(to),0,from);
-  void run('settings.update',{tabOrder:order});
- }}/><div className="header-status">
+ <div className="header-status">
   <PrivacyDots state={state}/>
   <IconButton name="phone" label="Mirror phone" active={mirrorOpen} onClick={()=>void run('mirror.quickOpen')}/>
-  <DownloadButton state={state} run={run}/>
+  <IconButton name="shelf" label="Files" active={!mirrorOpen&&tab==='shelf'} onClick={()=>select('shelf')}/>
   <AgentBadge state={state} open={openAgents}/>
   <ToolsMenu active={mirrorOpen?'mirror':tab} state={state} run={run} select={select}/>
   {!mirrorOpen&&<IconButton name="widget" label={widget.label} onClick={()=>void run('widget.open',{view:widget.view})}/>}
@@ -238,7 +233,14 @@ export function App({refined=true}:{refined?:boolean}={}){
   <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>
   <IconButton name="quit" label="Quit Notch" className="quit" onClick={()=>void run('window.quit')}/>
- </div></header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
+ </div>
+ { (mirrorOpen||!tabs.includes(tab))&&<IconButton className="context-back" name="left" label="Back to Home" onClick={()=>select('home')}/> }
+ <TabRail tabs={tabs} active={mirrorOpen?null:tab} select={select} reorder={(from,to)=>{
+  const order=s.tabOrder.filter(k=>k!==from);
+  order.splice(order.indexOf(to),0,from);
+  void run('settings.update',{tabOrder:order});
+ }}/>
+ </header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
  {darchMounted&&<DarchHost active={displayOpen&&!mirrorOpen&&tab==='darch'} layoutKey={`${s.position}|${s.shape}|${width}|${height}|${scale}|${tabs.length}|${barW}|${barH}`}><DarchPanel state={state} run={run} active={displayOpen&&!mirrorOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></DarchHost>}
  </div></motion.div></div>{notice&&<div className="toast" role="status">{notice}</div>}
  </div>;
