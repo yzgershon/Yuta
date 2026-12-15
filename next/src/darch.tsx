@@ -5,7 +5,7 @@ import './darch.css';
 
 export const darchSections=['today','assignments','calendar','focus','timelog','grades','games','sat','settings','admin'] as const;
 export const darchNames:Record<string,string>={today:'Today',assignments:'Assignments',calendar:'Calendar',focus:'Focus',timelog:'Time log',grades:'Grades',games:'Games',sat:'SAT',settings:'Settings',admin:'Admin'};
-const origin='https://darch-sepia.vercel.app';
+const origin='https://darch-rho.vercel.app';
 export interface DarchState {status:'unlinked'|'connecting'|'connected'|'offline'|'unavailable';message:string;clockOffset:number;snapshot:null|{tabs?:{id:string;label?:string;available?:boolean}[];focus?:{session?:{status:string;endsAt:number}}};}
 type Run=(name:Command,args?:unknown)=>Promise<{ok:boolean;error?:string;data?:unknown}>;
 const px=(value:string)=>parseFloat(value)||0;const round=(value:number)=>Math.round(value*100)/100;

@@ -193,7 +193,7 @@ const multiple = [phone, {id: 'fixture-usb', name: 'Pixel 8 Pro', status: 'devic
       await contrast(page, label);
       if (!mode.widget) {
         check(await page.getByRole('tab').count() === 4, label + ': four tabs retain their header space');
-        for (const name of ['Mirror phone', 'Downloads', 'Tools', 'Settings']) {
+        for (const name of ['Mirror phone', 'Files', 'Tools', 'Settings']) {
           await reachable(page, page.getByRole('button', {name, exact: true}), label + ' header ' + name, false);
         }
       }

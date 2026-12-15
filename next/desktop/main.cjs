@@ -19,6 +19,11 @@ const {Agents}=require('./agents.cjs');
 const {Widgets}=require('./widgets.cjs');
 const {ScreenOverlays}=require('./overlays.cjs');
 const {NotificationPreviews,notificationDisposition,notificationPeeking}=require('./notifications.cjs');
+const {NotificationInbox,sourceOf}=require('./notification-inbox.cjs');
+const {runAction:runNoticeAction}=require('./notification-actions.cjs');
+let notificationInbox;
+const {AgentNotices}=require('./agent-notices.cjs');
+let agentNotices,agentSurfaceAvailable=false,agentEditorId=null;
 const {QuickApps}=require('./quick-apps.cjs');
 const {Downloads}=require('./downloads.cjs');
 const {Morphs}=require('./morphs.cjs');
@@ -57,7 +62,12 @@ function updateNativeMonitor(){if(!bridge)return;const d=selectedDisplay(),point
 function applyPerformance(){const p=performanceProfile();if(store.data.performanceProfile!==p){store.data.performanceProfile=p;bridge?.setProfile(p);broadcast();}}
 const timers=[];const windows=()=>[island,settingsWindow,fullWindow,...(overlays?.windows()||[]),...(widgets?.windows()||[])].filter(w=>w&&!w.isDestroyed());
 const user32=koffi.load('user32.dll');
-const clipboardChanged=require('./clipboard-sequence.cjs').clipboardSequence(user32.func('uint32 __stdcall GetClipboardSequenceNumber()'));
+const privateClipboardFormat=user32.func('uint32 __stdcall RegisterClipboardFormatW(str16)')('ExcludeClipboardContentFromMonitorProcessing');
+const hasClipboardFormat=user32.func('int __stdcall IsClipboardFormatAvailable(uint32)');
+const isPrivateClipboard=()=>!!privateClipboardFormat&&!!hasClipboardFormat(privateClipboardFormat);
+const {clipboardSequence,readPublicClipboard}=require('./clipboard-sequence.cjs');
+const getClipboardSequence=user32.func('uint32 __stdcall GetClipboardSequenceNumber()');
+const clipboardChanged=clipboardSequence(getClipboardSequence);
 const getForeground=user32.func('uintptr_t __stdcall GetForegroundWindow()');
 const setForeground=user32.func('bool __stdcall SetForegroundWindow(uintptr_t hwnd)');
 const isWindow=user32.func('bool __stdcall IsWindow(uintptr_t hwnd)');
@@ -142,7 +152,8 @@ function pollPointer(force=false){
  const suppressed=visibility?.suppressed(appWindow?.path,siteContext.host)||shouldSuppress(settings,appWindow,display,flowActive);
  notificationSuppressed=!!suppressed;
  const notificationPeek=notificationPeeking(store.data.notification,store.data.notificationAccess);
- const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!notificationPeek&&!current&&Date.now()>peekUntil);
+ const agentPeek=!!agentEditorId||!!(agentNotices?.active&&agentNotices.active.expires>Date.now());
+ const nextHidden=!flowActive&&Date.now()>forceRevealUntil&&(suppressed||settings.hideUntilHover&&!notificationPeek&&!agentPeek&&!current&&Date.now()>peekUntil);
  if(nextHidden!==hidden){hidden=nextHidden;ui('visibility',!hidden);reconcileMouse(hidden||!current);if(hidden)ui('forceCollapse');}
  if(hoverIntent.update({inside:current&&!hidden&&settings.hover&&region.hoverOpen,x:point.x,y:point.y,delay:Number(settings.hoverDelay)||450,region:region.key}))ui('expand','hover');
  overlays?.pointer(point,current&&!hidden);
@@ -155,7 +166,8 @@ async function pollClipboard(){
  if(Date.now()-lastClipboardPoll<(store?.data.performanceProfile==='saver'?1500:750))return;lastClipboardPoll=Date.now();
  if(verificationMode&&!process.argv.includes('--verify-clipboard')||!store.data.settings.clipboardCapture)return;
  try{await clipboardChanged(async()=>{
-  const entry=await clipApi.read();if(!entry)return;const {image,text}=entry;let item,hash;delete store.data.errors.clipboard;
+  const entry=await readPublicClipboard({sequence:getClipboardSequence,isPrivate:isPrivateClipboard,read:clipApi.read});if(!entry)return;
+  const {image,text}=entry;let item,hash;delete store.data.errors.clipboard;
   if(!image.isEmpty()){
    const png=entry.png||image.toPNG();if(png.length>12_000_000)return;hash=crypto.createHash('sha256').update(png).digest('hex');if(hash===lastClipboard)return;
    const {width,height}=image.getSize();item={kind:'image',text:'',preview:imageAssets.add('clip:'+hash,clipboardThumbnail(image)),width,height};
@@ -206,9 +218,14 @@ function nativeEvent(event){
  if(['wifi','privacy','notificationAccess','mixer','brightness','bluetooth'].includes(event.type)){const signature=JSON.stringify(event.data);if(nativeSnapshots.get(event.type)===signature)return;nativeSnapshots.set(event.type,signature);}
  if(event.type==='stats'){store.data.stats={...event.data,cpuHistory:[...(store.data.stats?.cpuHistory||[]),event.data.cpu].slice(-40)};morphs?.observe('stats',store.data.stats);delete store.data.errors.stats;applyPerformance();broadcast();return;}
  if(event.type==='wifi'){store.data.wifi=event.data;store.data.capabilities.wifi=!!event.data;broadcast();return;}
- if(event.type==='notificationAccess'){store.data.notificationAccess=event.data;notifications.enable(store.data.settings.notificationPreviews&&event.data.enabled!==false&&event.data.status==='allowed');if(event.data.previewAllowed===false)notifications.tick('suppress');broadcast();return;}
+ if(event.type==='notificationAccess'){store.data.notificationAccess=event.data;notificationInbox.access(store.data.settings.notificationPreviews,event.data);notifications.enable(store.data.settings.notificationPreviews&&event.data.enabled!==false&&event.data.status==='allowed');if(event.data.previewAllowed===false)notifications.tick('suppress');broadcast();return;}
  if(event.type==='usbAccessory'){if(typeof event.data?.name==='string')morphs?.push('usb',{title:event.data.name},4000);return;}
- if(event.type==='notification'){notifications.accept(event.data);return;}
+ if(event.type==='notificationInbox'){notificationInbox.sync(event.data);return;}
+ if(event.type==='notification'){notifications.accept({...event.data,...sourceOf(event.data)});return;}
+ if(event.type==='disconnected'){
+   store.data.notificationAccess={...store.data.notificationAccess,status:'unavailable',previewAllowed:false};
+   notificationInbox.access(store.data.settings.notificationPreviews,null);notifications.enable(false);
+ }
  if(event.type==='privacy'){store.data.privacy=event.data;broadcast();return;}
  if(event.type==='memoryOptimization'){store.data.memoryOptimization=event.data;broadcast();return;}
  if(event.type==='levels'){if(store.data.audio)store.data.audio.levels=event.data;for(const w of windows())if(audioInterest.has(w.webContents.id))w.webContents.send('notch:levels',event.data,event.voice||0);return;}
@@ -222,7 +239,7 @@ function nativeEvent(event){
   morphs?.observe(event.type,event.data);store.data[event.type]=event.data;delete store.data.errors[event.type];if(event.type==='media'&&!verificationMode)void mediaServices?.updateTrack(event.data);
  }broadcast();
 }
-const allowed=new Set([...mirrorCommands,'shortcuts.record','power.refresh','power.lid','power.awake.start','power.awake.stop','wifi.toggle','teleprompter.voice','darch.state','darch.refresh','darch.connect','darch.disconnect','darch.frame','darch.focus','darch.open','agents.dismiss','agents.respond','agents.changes','agents.diff','agents.open','agents.install','timer.adjust','widget.open','widget.navigate','widget.close','widget.pin','widget.dock','widget.resize','widget.state','edgeLight.toggle','cloak.toggle','cloak.dismiss','cloak.image','apps.folder','apps.website','notifications.enable','notifications.dismiss','bluetooth.refresh','apps.list','apps.assign','apps.open','apps.remove','apps.browse','weather.auto','task.select','morph.dismiss','downloads.open','downloads.reveal','stats.optimize','clipboard.action','clipboard.snippet','lyrics.refresh','lyrics.offset','ui.audioInterest','capture.cancel','capture.reveal','phone.start','phone.stop','phone.approve','phone.revoke','phone.cancel','phone.copyLink','phone.offer','shelf.copy','shelf.copyAll','shelf.save','shelf.clear','hud.adjust','window.anchor','flow.connect','flow.stop','flow.cancel','flow.settings','settings.update','media.playPause','media.next','media.previous','media.seek','media.open','audio.volume','audio.mute','audio.output','audio.sessionVolume','audio.sessionMute','brightness.set','bluetooth.toggle','bluetooth.settings','clipboard.copy','clipboard.paste','clipboard.remove','clipboard.pin','clipboard.clear','timer.toggle','timer.reset','timer.configure','task.add','task.toggle','task.remove','task.reorder','task.clearCompleted','weather.refresh','weather.location','shelf.add','shelf.drop','shelf.remove','shelf.open','shelf.drag','stopwatch.toggle','stopwatch.reset','teleprompter.save','utility.open','capture.screenshot','capture.record','capture.stop','window.settings','window.closeSettings','window.fullscreen','window.quit','window.collapse','window.expand','ui.syncVisibility','ui.notificationAvailability','ui.interactive','ui.bounds','ui.contextMenu']);
+const allowed=new Set([...mirrorCommands,'shortcuts.record','power.refresh','power.lid','power.awake.start','power.awake.stop','wifi.toggle','teleprompter.voice','darch.state','darch.refresh','darch.connect','darch.disconnect','darch.frame','darch.focus','darch.open','agents.dismiss','agents.respond','agents.changes','agents.diff','agents.open','agents.install','timer.adjust','widget.open','widget.navigate','widget.close','widget.pin','widget.dock','widget.resize','widget.state','edgeLight.toggle','cloak.toggle','cloak.dismiss','cloak.image','apps.folder','apps.website','notifications.copyCode','notifications.compose','notifications.openApp','notifications.continueDraft','notifications.enable','notifications.dismiss','notifications.read','notifications.readAll','bluetooth.refresh','apps.list','apps.assign','apps.open','apps.remove','apps.browse','weather.auto','task.select','morph.dismiss','downloads.open','downloads.reveal','stats.optimize','clipboard.action','clipboard.snippet','lyrics.refresh','lyrics.offset','ui.audioInterest','capture.cancel','capture.reveal','phone.start','phone.stop','phone.approve','phone.revoke','phone.cancel','phone.copyLink','phone.offer','shelf.copy','shelf.copyAll','shelf.save','shelf.clear','hud.adjust','window.anchor','flow.connect','flow.stop','flow.cancel','flow.settings','settings.update','media.playPause','media.next','media.previous','media.seek','media.open','audio.volume','audio.mute','audio.output','audio.sessionVolume','audio.sessionMute','brightness.set','bluetooth.toggle','bluetooth.settings','clipboard.copy','clipboard.paste','clipboard.remove','clipboard.pin','clipboard.clear','timer.toggle','timer.reset','timer.configure','task.add','task.toggle','task.remove','task.reorder','task.clearCompleted','weather.refresh','weather.location','shelf.add','shelf.drop','shelf.remove','shelf.open','shelf.drag','stopwatch.toggle','stopwatch.reset','teleprompter.save','utility.open','capture.screenshot','capture.record','capture.stop','window.settings','window.closeSettings','window.fullscreen','window.quit','window.collapse','window.expand','ui.syncVisibility','ui.notificationAvailability','ui.interactive','ui.bounds','ui.contextMenu']);
 function trusted(event){return windows().some(w=>w.webContents===event.sender)&&event.senderFrame===event.sender.mainFrame;}
 async function command(name,args={},event){
  if(!allowed.has(name))throw new Error('Unknown command');
@@ -233,9 +250,32 @@ async function command(name,args={},event){
  if(name==='widget.open' && args.view==='mirror')return mirrorRouter.detach();
  if(name.startsWith('widget.'))return widgets.command(name,args,event.sender);
  if(name==='edgeLight.toggle')return overlays.lightToggle();if(name==='cloak.toggle')return overlays.toggleCloak();if(name==='cloak.dismiss')return overlays.hideCloak();if(name==='cloak.image')return overlays.cloaks.find(w=>w.webContents===event.sender)?.notchPrivacyImage||null;
- if(name==='notifications.enable'){if(typeof args.enabled!=='boolean')throw new Error('Choose whether to enable previews');await configureNotificationListener(args.enabled,args.enabled);store.updateSettings({notificationPreviews:args.enabled});notifications.enable(args.enabled&&store.data.notificationAccess?.status==='allowed');broadcast();return;}
+ if(name==='notifications.enable'){
+   if(typeof args.enabled!=='boolean')throw new Error('Choose whether to enable previews');
+   const previous=store.data.settings.notificationPreviews;
+   store.updateSettings({notificationPreviews:args.enabled});
+   if(!args.enabled){notificationInbox.clear();notifications.enable(false);broadcast();}
+   try {await configureNotificationListener(args.enabled,args.enabled);}
+   catch(e){if(args.enabled){store.updateSettings({notificationPreviews:previous});notificationInbox.access(previous,store.data.notificationAccess);}throw e;}
+   notificationInbox.access(args.enabled,store.data.notificationAccess);
+   notifications.enable(args.enabled&&store.data.notificationAccess?.status==='allowed');broadcast();return;
+ }
+ if(['notifications.copyCode','notifications.compose','notifications.openApp','notifications.continueDraft'].includes(name)){
+   if(BrowserWindow.fromWebContents(event.sender)!==island&&BrowserWindow.fromWebContents(event.sender)!==fullWindow)throw Error('Use the Yuta notification.');
+   return runNoticeAction(name,args,{previews:notifications,inbox:notificationInbox,allowed:!!store.data.settings.notificationPreviews&&store.data.notificationAccess?.status==='allowed'&&store.data.notificationAccess?.previewAllowed===true&&!notificationSuppressed,
+     writePrivate:text=>bridge.command('notifications.privateCopy',{text}),open:url=>shell.openExternal(url),hasWhatsApp:()=>!!app.getApplicationNameForProtocol('whatsapp://')});
+ }
+ if(name==='notifications.read'){if(typeof args.id!=='string')throw new Error('Choose a notification');notificationInbox.read(args.id);return;}
+ if(name==='notifications.readAll'){notificationInbox.read();return;}
  if(name==='notifications.dismiss'){notifications.dismiss(args.id);return;}
- if(name==='ui.notificationAvailability'){if(event.sender===island?.webContents&&typeof args.available==='boolean')notificationSurfaceAvailable=args.available;return;}
+ if(name==='ui.notificationAvailability'){
+   if(event.sender===island?.webContents&&typeof args.available==='boolean'){
+     notificationSurfaceAvailable=args.available;
+     agentSurfaceAvailable=args.agentAvailable===true;
+     agentEditorId=typeof args.agentEditor==='string'&&args.agentEditor.length<120&&(agentEditorId===args.agentEditor||store.data.agents?.requests.some(r=>r.id===args.agentEditor))?args.agentEditor:null;
+   }
+   return;
+ }
  if(name==='apps.folder')return quickApps.folder(args.index);if(name==='apps.website')return quickApps.website(args.index,args.url);if(name==='apps.list')return quickApps.list(args.query);if(name==='apps.assign')return quickApps.assign(args.index,args.id);if(name==='apps.open')return quickApps.open(args.index);if(name==='apps.browse')return quickApps.browse(args.index);if(name==='apps.remove')return quickApps.remove(args.index);
  if(name.startsWith('lyrics.'))return mediaServices.command(name,args,store.data.media);
  if(name==='ui.audioInterest'){if(args.value===true)audioInterest.add(event.sender.id);else audioInterest.delete(event.sender.id);void bridge?.command('runtime.meter',{enabled:audioInterest.size>0}).catch(()=>{});return;}
@@ -248,13 +288,13 @@ async function command(name,args={},event){
  if(name==='ui.interactive'){if(event.sender===island?.webContents)pollPointer(true);return;}
  if(name==='ui.contextMenu'){await showContextMenu();return;}
  if(name.startsWith('darch.'))return darch.command(name,args);
- if(name==='agents.dismiss'){store.data.agentCompletion=null;broadcast();return;}
+ if(name==='agents.dismiss'){agentNotices.dismiss(typeof args.id==='string'?args.id:undefined);return;}
  if(name==='agents.respond')return agents.respond(args);
  if(name==='agents.changes')return agents.workspace(args.id);
  if(name==='agents.diff')return agents.diff(args.id);
  if(name==='agents.open')return agents.open(args.id,args.kind);
  if(name==='agents.install')return agents.install(args.provider,args.enabled===true);
- if(name==='settings.update'){validSettings(args);if('displayId'in args)await overlays.displayChanged();if('hotkey'in args||'clipboardHotkey'in args){const shortcuts={hotkey:store.data.settings.hotkey,clipboardHotkey:store.data.settings.clipboardHotkey,...Object.fromEntries(Object.entries(args).filter(([key])=>key==='hotkey'||key==='clipboardHotkey'))};if(verificationMode){hotkey.validate(shortcuts);store.updateSettings(args);}else hotkey.set(shortcuts,()=>store.updateSettings(args));delete store.data.errors.hotkey;delete store.data.errors.clipboardHotkey;}else store.updateSettings(args);if('hideFromCapture' in args)mirrorRouter?.protect();if(['cloakEnabled','edgeLightWidth','edgeLightWarmth'].some(k=>k in args))overlays.configure();if(['hideFromCapture','teleHideFromCapture'].some(k=>k in args))widgets.configure();if('notificationPreviews'in args||'notificationsDuringDnd'in args){const enabled=!verificationMode&&store.data.settings.notificationPreviews;notifications.enable(enabled&&store.data.notificationAccess?.status==='allowed');await configureNotificationListener(enabled);}if(['hideFromCapture','teleHideFromCapture','activeTab'].some(k=>k in args))island.setContentProtection(!!store.data.settings.hideFromCapture||store.data.settings.activeTab==='teleprompter'&&!!store.data.settings.teleHideFromCapture||capture?.state.status==='recording');if('downloadTracking'in args){if(args.downloadTracking&&!verificationMode)downloads.start();else void downloads.stop();}if('agentObserve'in args||'gatedspaceEnabled'in args)agents.configure();if('performance'in args)applyPerformance();if('displayId'in args)updateNativeMonitor();if('flowEnabled'in args){if(args.flowEnabled)flow.start();else void flow.close();}if('startup'in args)app.setLoginItemSettings({openAtLogin:args.startup,path:packageFamily?path.join(process.env.WINDIR||'C:/Windows','explorer.exe'):process.execPath,args:packageFamily?['shell:AppsFolder\\'+packageFamily+'!Yuta']:app.isPackaged?[]:[app.getAppPath()]});if(['shape','scale','position','displayId','edgeOffset','barThickness','barLength'].some(k=>k in args))position();if('weatherCity'in args||'weatherUnits'in args||'weatherAuto'in args)void refreshWeather();broadcast();return;}
+ if(name==='settings.update'){validSettings(args);if('displayId'in args)await overlays.displayChanged();if('hotkey'in args||'clipboardHotkey'in args){const shortcuts={hotkey:store.data.settings.hotkey,clipboardHotkey:store.data.settings.clipboardHotkey,...Object.fromEntries(Object.entries(args).filter(([key])=>key==='hotkey'||key==='clipboardHotkey'))};if(verificationMode){hotkey.validate(shortcuts);store.updateSettings(args);}else hotkey.set(shortcuts,()=>store.updateSettings(args));delete store.data.errors.hotkey;delete store.data.errors.clipboardHotkey;}else store.updateSettings(args);if('hideFromCapture' in args)mirrorRouter?.protect();if(['cloakEnabled','edgeLightWidth','edgeLightWarmth'].some(k=>k in args))overlays.configure();if(['hideFromCapture','teleHideFromCapture'].some(k=>k in args))widgets.configure();if('notificationPreviews'in args||'notificationsDuringDnd'in args){const enabled=!verificationMode&&store.data.settings.notificationPreviews;notificationInbox.access(enabled,store.data.notificationAccess);notifications.enable(enabled&&store.data.notificationAccess?.status==='allowed');await configureNotificationListener(enabled);}if(['hideFromCapture','teleHideFromCapture','activeTab'].some(k=>k in args))island.setContentProtection(!!store.data.settings.hideFromCapture||store.data.settings.activeTab==='teleprompter'&&!!store.data.settings.teleHideFromCapture||capture?.state.status==='recording');if('downloadTracking'in args){if(args.downloadTracking&&!verificationMode)downloads.start();else void downloads.stop();}if('agentObserve'in args||'gatedspaceEnabled'in args)agents.configure();if('performance'in args)applyPerformance();if('displayId'in args)updateNativeMonitor();if('flowEnabled'in args){if(args.flowEnabled)flow.start();else void flow.close();}if('startup'in args)app.setLoginItemSettings({openAtLogin:args.startup,path:packageFamily?path.join(process.env.WINDIR||'C:/Windows','explorer.exe'):process.execPath,args:packageFamily?['shell:AppsFolder\\'+packageFamily+'!Yuta']:app.isPackaged?[]:[app.getAppPath()]});if(['shape','scale','position','displayId','edgeOffset','barThickness','barLength'].some(k=>k in args))position();if('weatherCity'in args||'weatherUnits'in args||'weatherAuto'in args)void refreshWeather();broadcast();return;}
  if(name.startsWith('timer.')){store.timer(name,args);broadcast();return;}
  if(name.startsWith('task.')){store.task(name,args);broadcast();return;}
  if(name.startsWith('stopwatch.')){store.stopwatch(name);broadcast();return;}
@@ -348,14 +388,28 @@ app.whenReady().then(async()=>{
  // Portable candidates and verification profiles never touch the installed account.
  const darchDirectory=!verificationMode&&packageFamily.startsWith('Yuta.Notch_')&&fs.existsSync(path.join(legacyDarch,'darch-credentials.bin'))?legacyDarch:app.getPath('userData');
  darch=new Darch({root,directory:darchDirectory,verification:verificationMode,onUpdate:data=>{store.data.darch=data;broadcast();}});darch.start();
- agents=new Agents({directory:app.getPath('userData'),root,settings:()=>store.data.settings,shell,verification:verificationMode,onUpdate:data=>{store.data.agents=data;broadcast();},onNotice:session=>{store.data.agentCompletion={...session,expires:Date.now()+5000};broadcast();}});await agents.start();
+ agentNotices=new AgentNotices(active=>{
+   store.data.agentRequestPeek=active?.kind==='request'?{id:active.id,expires:active.expires}:null;
+   store.data.agentCompletion=active?.kind==='complete'?{...active.session,expires:active.expires}:null;
+   pollPointer(true);broadcast();
+ });
+ store.data.agentRequestPeek=null;
+ agents=new Agents({directory:app.getPath('userData'),root,settings:()=>store.data.settings,shell,verification:verificationMode,onUpdate:data=>{agentNotices.requests(data.requests);store.data.agents=data;broadcast();},onNotice:session=>agentNotices.complete(session)});await agents.start();
  quickApps=new QuickApps({directory:app.getPath('userData'),app,shell,dialog:appDialogs,onUpdate:slots=>{store.data.quickApps=slots;broadcast();}});await quickApps.publish();
  notifications=new NotificationPreviews(data=>{store.data.notification=data;pollPointer(true);broadcast();});
+ timers.push(setInterval(()=>{
+   const blocked=notificationSuppressed||!!fullWindow||store.data.notificationAccess?.previewAllowed===false;
+   agentNotices.tick(blocked?'suppress':agentSurfaceAvailable&&!agentEditorId?'show':'wait');
+ },250));
+ notificationInbox=new NotificationInbox({directory:app.getPath('userData'),protection:safeStorage,onUpdate:data=>{store.data.notificationInbox=data;broadcast();},onError:message=>error('notificationInbox',message)});
+ store.data.notificationInbox={items:[],unread:0};
  weatherService=new WeatherService(app.getPath('userData'));
  morphs=new Morphs(()=>store.data.settings,morph=>{store.data.morph=morph;broadcast();});
  downloads=new Downloads({directory:app.getPath('downloads'),dataDirectory:app.getPath('userData'),onUpdate:data=>{store.data.downloads=data;broadcast();},onComplete:item=>morphs.push('downloadDone',{title:'Download complete',detail:item.name},4000)});store.data.downloads=downloads.state;
  mediaServices=new MediaServices({directory:app.getPath('userData'),onUpdate:lyrics=>{store.data.lyrics=lyrics;broadcast();}});store.data.lyrics=mediaServices.snapshot;
  store.data.capabilities={media:false,audio:false,audioOutput:false,brightness:false,bluetooth:false,clipboard:true,shelf:true,weather:true,stats:true,capture:true,recording:true,agents:true,mixer:false,phone:true};loadClipboard();
+ const filesWorkspace=require('./files-workspace.cjs').registerFilesWorkspace({ipcMain,trusted,store,app,appDialogs,nativeImage,shell,native:(name,args)=>bridge.command(name,args)});
+ require('./file-converter.cjs').registerFileConverter({ipcMain,trusted,store,app,appDialogs,workspace:filesWorkspace});
  ipcMain.handle('notch:getState',event=>{if(!trusted(event))throw new Error('Unknown window');return store.data;});
  ipcMain.handle('notch:command',async(event,name,args)=>{try{if(!trusted(event))throw new Error('Unknown window');if(typeof name!=='string'||JSON.stringify(args||{}).length>250000)throw new Error('Invalid request');return{ok:true,data:await command(name,args||{},event)};}catch(e){return{ok:false,error:e.message};}});
  capture=new CaptureService(require('electron'),path.join(app.getPath('videos'),'Notch Recordings'),data=>{store.data.recording=data;mirrorRouter?.protect();island?.setContentProtection(!!store.data.settings.hideFromCapture||store.data.settings.activeTab==='teleprompter'&&!!store.data.settings.teleHideFromCapture||['starting','recording','stopping'].includes(data.status));broadcast();},selectedDisplay);

@@ -1,6 +1,6 @@
 'use strict';
 const {spawn}=require('node:child_process'),fs=require('node:fs'),path=require('node:path');
-const ORIGIN='https://darch-sepia.vercel.app';
+const ORIGIN='https://darch-rho.vercel.app';
 const sections=['today','assignments','calendar','focus','timelog','grades','games','sat','settings','admin'];
 function frameUrl(value){const url=new URL(value);if(url.origin!==ORIGIN||url.pathname!=='/yuta'||url.search||!/^#dt\.[A-Za-z0-9_-]{32}\.[A-Za-z0-9_-]{43}$/.test(url.hash))throw new Error('Invalid Darch workspace URL');return url.href;}
 class Darch {

@@ -194,9 +194,9 @@ function Pocket({state,select,phase,lastName}:{state:AppState;select:(tab:Tab)=>
   useEffect(()=>{const el=stage.current;if(!el||typeof ResizeObserver==='undefined')return;
     const observer=new ResizeObserver(([entry])=>setFit(Math.max(72,Math.min(128,Math.floor(entry.contentRect.height)))));
     observer.observe(el);return()=>observer.disconnect();},[]);
-  const line=phase==='anticipate'?'Let go to keep it':phase==='chew'?'Keeping it close…':phase==='happy'?(lastName?`Kept ${lastName}`:'In your pocket'):count?'Open pocket':'Drop files here';
-  return <button type="button" className={`yh-pocket card is-${phase}`} onClick={()=>select('shelf')} aria-label={`File pocket, ${count} ${count===1?'file':'files'}. Drop files on Home to keep them here.`}>
-    <span className="yh-pocket-head"><b>Pocket</b>{count>0&&<small>{count}</small>}</span>
+  const line=phase==='anticipate'?'Let go to keep it':phase==='chew'?'Keeping it close…':phase==='happy'?(lastName?`Kept ${lastName}`:'Saved in Files'):count?'Open Files':'Drop files here';
+  return <button type="button" className={`yh-pocket card is-${phase}`} onClick={()=>select('shelf')} aria-label={`Files, ${count} ${count===1?'file':'files'}. Drop files on Home to keep them here.`}>
+    <span className="yh-pocket-head"><b>Files</b>{count>0&&<small>{count}</small>}</span>
     {recent.length>0&&<span className="yh-pocket-files" aria-hidden="true">{recent.map(f=><span key={f.id} title={f.name}><I name={/^(png|jpe?g|gif|webp|bmp|heic)$/i.test(f.kind)?'image':'file'} size={10}/>{f.name}</span>)}</span>}
     <span className="yh-pocket-stage" ref={stage}>{enabled?<Companion character={state.settings.companion as string} mood={phase} size={fit} label=""/>:<span className="yh-pocket-well"><I name="shelf" size={26}/></span>}</span>
     <span className="yh-pocket-line" aria-live="polite" title={line}>{line}</span>

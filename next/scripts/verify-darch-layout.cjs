@@ -37,10 +37,10 @@ function installProbe(){
    window.__fixture=changes=>{state={...state,...changes,settings:{...state.settings,...(changes.settings||{})}};updates.forEach(fn=>fn(structuredClone(state)));};
    window.__ui=e=>events.forEach(fn=>fn(e));
    window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{updates.push(fn);return()=>{};},subscribeLevels:()=>()=>{},onUi:fn=>{events.push(fn);return()=>{const i=events.indexOf(fn);if(i>=0)events.splice(i,1);};},
-    command:async(name,args)=>{window.__calls.push(name);if(name==='settings.update')window.__fixture({settings:args});return{ok:true,data:name==='darch.frame'?{url:'https://darch-sepia.vercel.app/yuta#dt.'+'a'.repeat(32)+'.'+'b'.repeat(43)}:null};}};
+    command:async(name,args)=>{window.__calls.push(name);if(name==='settings.update')window.__fixture({settings:args});return{ok:true,data:name==='darch.frame'?{url:'https://darch-rho.vercel.app/yuta#dt.'+'a'.repeat(32)+'.'+'b'.repeat(43)}:null};}};
   },state);
   await page.addInitScript(installProbe);
-  await page.route('https://darch-sepia.vercel.app/yuta',route=>route.fulfill({contentType:'text/html',body:stub}));
+  await page.route('https://darch-rho.vercel.app/yuta',route=>route.fulfill({contentType:'text/html',body:stub}));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await page.waitForSelector('.island');
   const header=()=>page.locator('.island-clip>.expanded-content .notch-header');
   const tab=name=>header().getByRole('tab',{name,exact:true});
@@ -62,7 +62,7 @@ function installProbe(){
     await page.evaluate(value=>window.__ui({type:'selectTab',value}),name.toLowerCase());
    }
   };
-  const darch=()=>page.frames().find(f=>f.url().startsWith('https://darch-sepia.vercel.app/'));
+  const darch=()=>page.frames().find(f=>f.url().startsWith('https://darch-rho.vercel.app/'));
   const waitReady=async()=>{await page.waitForFunction(()=>{const f=document.querySelector('.darch-host iframe');return f&&!document.querySelector('.darch-host .darch-loading');},null,{timeout:10000});};
   const docId=()=>darch().evaluate(()=>document.getElementById('doc').textContent);
   const draftText=()=>darch().evaluate(()=>document.getElementById('draft').textContent);

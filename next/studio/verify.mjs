@@ -4,6 +4,9 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {chromium} from 'playwright';
+import {verifyNotificationActions} from './notifications/verify.mjs';
+import {verifyWorkspace} from './workspace/verify.mjs';
+import {verifyLiveNotch} from './live/verify.mjs';
 
 const root=fileURLToPath(new URL('../artifacts/motion-studio/',import.meta.url));
 const types={'.html':'text/html','.css':'text/css','.js':'application/javascript','.png':'image/png','.jpg':'image/jpeg'};
@@ -18,6 +21,9 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch({channel:'msedge',headless:true});
+  await verifyLiveNotch(browser,'http://127.0.0.1:'+server.address().port);
+  await verifyNotificationActions(browser,'http://127.0.0.1:'+server.address().port);
+  await verifyWorkspace(browser,'http://127.0.0.1:'+server.address().port);
   const page=await browser.newPage({viewport:{width:1040,height:820},reducedMotion:'reduce'});
   const errors=[];page.on('pageerror',e=>errors.push(String(e)));
   await page.goto('http://127.0.0.1:'+server.address().port);
@@ -45,6 +51,15 @@ try{
         else await stage.locator(selector).first().waitFor({timeout:12000});
         if(name==='Message received'){
           await page.getByLabel('Sample app').selectOption('Discord');await stage.locator('.notification-copy small').getByText('Discord').waitFor();
+        }
+        if(name==='Agent question'&&design==='Refined'){
+          await stage.getByRole('button',{name:'Reply',exact:true}).click();
+          const answer=stage.getByRole('form',{name:'Reply to Claude'});
+          await answer.getByRole('button',{name:'Soft spring'}).click();
+          // Simulate taking longer to answer than the original six-second animation.
+          await page.waitForTimeout(6200);
+          await answer.getByRole('button',{name:'Send answer'}).click();
+          await answer.getByRole('status').getByText('Answer sent to Claude.').waitFor();
         }
         count++;
       }
@@ -78,8 +93,15 @@ try{
   assert.equal(await shell.evaluate(el=>getComputedStyle(el,'::before').clipPath),'none');
   await page.getByRole('button',{name:'Refined',exact:true}).click();
   await library.getByRole('button',{name:'Voice',exact:true}).click();
-  await stage.locator('.phase-listening').waitFor();const listening=await shell.boundingBox();
-  await stage.locator('.phase-complete').waitFor({timeout:9000});
+  // The phase mounts before the outer shell receives its new dimensions.
+  // Check the design height before comparing the scaled on-screen geometry.
+  const waitForFlowSize=(phase,height)=>stageFrame.waitForFunction(({phase,height})=>{
+    const box=document.querySelector('.island');
+    return box?.querySelector('.phase-'+phase) && box.offsetHeight===height;
+  },{phase,height},{timeout:9000});
+  await waitForFlowSize('listening',98);
+  const listening=await shell.boundingBox();
+  await waitForFlowSize('complete',60);
   await stageFrame.waitForFunction(()=>document.querySelector('.island')?.getBoundingClientRect().height<=61);
   const finished=await shell.boundingBox();
   assert(listening&&finished&&finished.height<listening.height-25);

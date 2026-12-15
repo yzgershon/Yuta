@@ -1,12 +1,26 @@
-.yuta-tools{display:flex}.yuta-tools-menu{position:absolute;right:16px;top:48px;width:320px;max-width:calc(100% - 32px);padding:10px;border-radius:18px;background:#18181e;box-shadow:0 8px 30px #000b,inset 0 0 0 1px #ffffff16;z-index:35}.yuta-tools-menu header{height:25px;padding:0 5px;display:flex;justify-content:space-between;align-items:center;color:#eeeef5;font-size:12px}.yuta-tools-menu>div{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:7px}.yuta-tools-menu>div>button{display:flex;gap:8px;align-items:center;text-align:left;padding:9px 5px;border-radius:9px;min-width:0}.yuta-tools-menu>div>button:hover{background:#ffffff0a}.yuta-tools-menu>div>button>span{display:grid;place-items:center;width:27px;height:32px;color:#b9b7cc;flex-shrink:0}.yuta-tools-menu b{font-size:11.5px;font-weight:550;display:block}.yuta-tools-menu small{font-size:9.5px;color:#b0acbb;line-height:1.35;display:block;margin-top:3px}.yuta-tools-menu footer{border-top:1px solid #ffffff0a;margin-top:8px;padding:9px 5px 1px;display:flex;justify-content:space-between}.yuta-tools-menu footer button{display:flex;align-items:center;gap:6px;font-size:10.5px;color:#b2b1c4}.side-layout .yuta-tools-menu{top:86px}
-
-.yuta-tools-menu{max-height:calc(100% - 52px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}.side-layout .yuta-tools-menu{max-height:calc(100% - 90px)}
-
+.yuta-tools{display:flex}
+.yuta-tools-menu{position:absolute;left:16px;top:48px;z-index:35;width:300px;max-width:calc(100% - 32px);max-height:calc(100% - 52px);overflow:auto;overscroll-behavior:contain;padding:10px;border-radius:16px;background:#1d1d24;box-shadow:0 10px 30px #0009,inset 0 0 0 1px #ffffff19}
+.yuta-tools-menu header{display:flex;align-items:center;justify-content:space-between;padding-left:5px;font-size:13px}
+.side-layout .yuta-tools-menu{top:86px;max-height:calc(100% - 90px)}
+.notch-header>.header-status{margin-left:0}
+.notch-header>.notch-tabs,.notch-header>.context-back{margin-left:auto}
+.notch-header>.context-back+.notch-tabs{margin-left:0}
 .notch-header .notch-tabs { min-width: 0; }
 .notch-header .notch-tabs > button:focus-visible { outline-offset: -3px; }
 .notch-header .context-back { flex: none; width: 24px; }
 .side-layout .notch-header .notch-tabs { flex: 0 1 auto; max-width: calc(100% - 34px); }
 .notch-header.header-narrow { height: 74px; flex-basis: 74px; padding: 8px 12px 0; flex-wrap: wrap; align-content: flex-start; gap: 4px; }
-.header-narrow .header-status { flex: 1 0 100%; justify-content: flex-end; height: 26px; }
+.header-narrow .header-status { flex: 1 0 100%; justify-content: flex-start; height: 26px; }
 .header-narrow .yuta-tools-menu { top: 70px; max-height: calc(100% - 76px); }
 .island.slim .closed-body { padding: 0; min-height: 0; min-width: 0; }
+
+.side-layout .notch-header>.header-status,.header-narrow .header-status{width:100%;gap:2px}
+.side-layout .notch-header .header-status>.icon-button,.header-narrow .header-status>.icon-button{flex-shrink:1;min-width:18px}
+.shelf .panel-title .segments{margin-right:auto;flex-shrink:0}
+.shelf .panel-title{flex-wrap:wrap;row-gap:5px}
+
+.notch-header .notch-tabs>.tab-with-count{width:auto;flex:0 0 auto;border-radius:99px;padding:0 7px;gap:4px}
+.notch-tabs .tab-count{display:inline-grid;place-items:center;min-width:15px;height:15px;border-radius:8px;padding:0 3px;background:#d9ccfc;color:#211b2c;font-size:9px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+
+.bar-launchers>.icon-button:has(.bar-unread){width:auto;gap:3px;padding-inline:5px}
+.bar-unread{padding:1px 4px;border-radius:8px;background:#d9ccfc;color:#211b2c;font-size:9px;font-weight:700}

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="pool" cx=".34" cy=".31" r=".86">
+      <stop stop-color="#4aeafa"/><stop offset=".34" stop-color="#056dd5"/>
+      <stop offset=".73" stop-color="#2523a0"/><stop offset="1" stop-color="#0a0c35"/>
+    </radialGradient>
+    <linearGradient id="swell" x1="0" x2="0.8" y1="0" y2="1">
+      <stop stop-color="#e5ffff"/><stop offset=".16" stop-color="#2cf6ec"/>
+      <stop offset=".38" stop-color="#108bf1"/><stop offset=".82" stop-color="#2628bf"/>
+      <stop offset="1" stop-color="#120856"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" x2="0.6" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".45" stop-color="#baffff"/>
+      <stop offset="1" stop-color="#12eceb" stop-opacity=".18"/>
+    </linearGradient>
+    <path id="crest" d="M-8 136Q62 47 156 140T333 71V350H-8Z"/>
+  </defs>
+  <rect width="256" height="256" fill="url(#pool)"/>
+  <circle cx="90" cy="89" r="49" fill="url(#light)"/>
+  <g stroke="url(#light)" fill="url(#swell)">
+    <use href="#crest" transform="translate(23 -6) rotate(-20 130 120)"/>
+    <use href="#crest" transform="translate(11 5) rotate(12 130 120)"/>
+    <use href="#crest" transform="translate(0 51)"/>
+    <use href="#crest" transform="translate(265 42) scale(-1 1)"/>
+    <use href="#crest" transform="translate(270 65) scale(-1 1)"/>
+    <use href="#crest" transform="translate(-24 99)"/>
+  </g>
+</svg>

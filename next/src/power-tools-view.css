@@ -1,0 +1,24 @@
+.power-tools{--pt-muted:#b3afbd;--pt-ink:#f3eff8;--pt-accent:#d4c6f0;display:grid;min-width:0;color:var(--pt-ink);text-align:left}
+.power-tools .pt-tool{padding:12px 5px;margin:0}
+.power-tools .pt-tool+.pt-tool{border-top:1px solid #ffffff16}
+.power-tools .pt-heading{display:flex;align-items:center;gap:9px}
+.power-tools .pt-glyph{width:31px;height:31px;display:grid;place-items:center;flex:none;border-radius:10px;background:#ffffff09;color:#c8bfdb}
+.power-tools .pt-label{flex:1;min-width:0}
+.power-tools .pt-label h3{font-family:inherit;font-size:13px;line-height:1.4;font-weight:600;letter-spacing:-.015em;color:var(--pt-ink);margin:0}
+.power-tools .pt-label p,.power-tools .pt-error{margin:2px 0 0;font-size:11px;line-height:1.4;color:var(--pt-muted)}
+.power-tools button{border:0;font-family:inherit;cursor:pointer;touch-action:manipulation}
+.power-tools button:disabled{cursor:default;opacity:.55}
+.power-tools button:focus-visible{outline:2px solid var(--pt-accent);outline-offset:2px}
+.power-tools .pt-toggle{width:33px;height:20px;padding:3px;border-radius:12px;background:#4a4752;display:flex;align-items:center;flex:none}
+.power-tools .pt-toggle span{width:14px;height:14px;background:#dedbe4;border-radius:50%;transition:transform .15s}
+.power-tools .pt-toggle[aria-checked=true]{background:var(--pt-accent)}
+.power-tools .pt-toggle[aria-checked=true] span{background:#292431;transform:translateX(13px)}
+.power-tools .pt-timer{display:flex;align-items:center;gap:8px;margin-top:10px}
+.power-tools .pt-hours{display:grid;grid-template-columns:repeat(4,1fr);padding:2px;border-radius:10px;background:#ffffff09;flex:1;min-width:0}
+.power-tools .pt-hours button,.power-tools .pt-start,.power-tools .pt-end{height:28px;padding:0 7px;border-radius:8px;font-size:11px;line-height:1.2;font-weight:600}
+.power-tools .pt-hours button{color:var(--pt-muted);background:none}
+.power-tools .pt-hours button[aria-pressed=true]{color:var(--pt-ink);background:#ffffff18}
+.power-tools .pt-start{background:var(--pt-accent);color:#25212c;padding:0 13px}
+.power-tools .pt-end{background:#ffffff10;color:var(--pt-ink)}
+.power-tools .pt-error{padding:0 5px 6px;color:#ffb6ac}
+@media(prefers-reduced-motion:reduce){.power-tools .pt-toggle span{transition:none}}

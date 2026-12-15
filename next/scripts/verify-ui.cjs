@@ -5,10 +5,10 @@ const {chromium}=require('playwright');const fs=require('node:fs/promises');cons
  const dir=path.resolve(__dirname,'../artifacts/verification/ui');await fs.mkdir(dir,{recursive:true});await page.goto('http://127.0.0.1:5194/');await page.getByRole('tab',{name:'Home',exact:true}).waitFor();
  assert.equal(await page.getByRole('tab').count(),10,'Fresh preview starts with ten tabs');await page.screenshot({path:path.join(dir,'first-run-home.png')});
  await page.getByRole('button',{name:'Keep open',exact:true}).click();
- await page.getByRole('button',{name:'Settings',exact:true}).last().click();await page.getByRole('button',{name:'Widgets',exact:true}).click();await page.getByRole('switch',{name:'Show Drop Shelf',exact:true}).click();await page.getByRole('switch',{name:'Show Volume mixer',exact:true}).click();await page.getByRole('button',{name:'Close settings',exact:true}).click();
- const sizes={Home:[640,330],'Now playing':[620,290],Controls:[620,240],Bluetooth:[620,260],Clipboard:[640,360],'Focus timer':[620,340],Weather:[620,300],Teleprompter:[620,300],'Screenshot & recording':[620,250],'System stats':[620,294],'Drop Shelf':[640,340],'Volume mixer':[640,360]};const results=[];
+ await page.getByRole('button',{name:'Settings',exact:true}).last().click();await page.getByRole('button',{name:'Widgets',exact:true}).click();await page.getByRole('switch',{name:'Show Volume mixer',exact:true}).click();await page.getByRole('button',{name:'Close settings',exact:true}).click();
+ const sizes={Home:[640,330],'Now playing':[620,290],Controls:[620,240],Bluetooth:[620,260],Clipboard:[640,360],'Focus timer':[620,340],Weather:[620,300],Teleprompter:[620,300],'Screenshot & recording':[620,250],'System stats':[620,294],Files:[640,340],'Volume mixer':[640,360]};const results=[];
  for(const [name,size] of Object.entries(sizes)){
-  await page.getByRole('tab',{name,exact:true}).click();await page.waitForTimeout(550);
+  await page.getByRole(name==='Files'?'button':'tab',{name,exact:true}).click();await page.waitForTimeout(550);
   const box=await page.locator('.island').boundingBox();assert.ok(Math.abs(box.width-size[0])<1&&Math.abs(box.height-size[1])<1,`${name} geometry`);
   const overflows=await page.locator('.panel-body').evaluate(el=>[el.scrollWidth>el.clientWidth+1,el.scrollHeight>el.clientHeight+1]);assert.deepEqual(overflows,[false,false],`${name} outer clipping`);
   if(name==='System stats')await checkStats(page);if(name==='Controls')await checkControls(page);
