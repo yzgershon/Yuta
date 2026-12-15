@@ -13,6 +13,12 @@ await build({
   build: {
     outDir: resolve(root, '../artifacts/motion-studio'),
     emptyOutDir: true,
-    rollupOptions: {input: {studio: resolve(root, 'index.html'), stage: resolve(root, 'stage.html'), notifications: resolve(root, 'notifications/index.html'), workspace: resolve(root, 'workspace/index.html')}}
+    rollupOptions: {input: {
+      studio: resolve(root, 'index.html'),
+      stage: resolve(root, 'stage.html'),
+      notifications: resolve(root, 'notifications/index.html'),
+      workspace: resolve(root, 'workspace/index.html'),
+      live: resolve(root, 'live/index.html')
+    }}
   }
 });

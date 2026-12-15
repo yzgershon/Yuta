@@ -311,6 +311,33 @@ connections, voice, system feedback and activity. Stop the local server with
 Ctrl + C. To run its browser checks, use `node studio/verify.mjs` (Microsoft Edge
 is required). The studio uses generated fixture content and the app's renderers;
 it does not capture your notifications, microphone or other personal content.
+
+### Live notch
+
+Choose **Live notch** or open `http://127.0.0.1:5195/live/index.html`. **Play tour**
+runs a 31-second sequence. Use **Full view** to extend the lighting across
+the whole preview window.
+
+- **Messages** shows a sample group, direct text and longer message. **Reply**
+  opens the inline composer. Enter sends to the simulated thread and Shift +
+  Enter adds a line. The S24 switch lets you test a dropped connection. A retry
+  always needs a click or Enter. Reloading clears all preview messages.
+- Choose **Start music** while replying to queue the player behind a message.
+  **Music** switches between simulated PC and Galaxy S24 playback. The animated
+  bars use the audio spectrum of the recording. Sound starts off. If you choose
+  a file, playback stays local and its object URL is released when replaced.
+- **Glow** previews volume, mute, brightness, charging, Bluetooth and Flow. These
+  controls never change Windows settings. The transcribed sentence is scripted.
+
+The preview does not connect to a phone, send or copy a message, or access a
+Spotify account. The recording is [“Breathe” by Axl & Arth](https://opengameart.org/content/breathe)
+([artist](https://soundcloud.com/axlarth), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
+The excerpt runs from 46.08 to 92.16 seconds and adds fades and a 3 dB level reduction. The custom
+cover illustration and the alternate silk wallpaper come from Yuta's own
+promotional assets. The artist and services shown do not endorse this preview.
+
+### Motion studio comparisons
+
 Choose **Refined** for the current desktop design or **Original** to compare it
 with the previous release. On Windows, connecting a USB accessory shows its
 reported device name. The signed app can show a ringing preview when a calling
