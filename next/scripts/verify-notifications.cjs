@@ -11,7 +11,11 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
  const state=new StateStore(path.join(out,'unused')).data;Object.assign(state.settings,{hideUntilHover:true,notificationPreviews:true,keepOpen:false});
  let access={status:'allowed',enabled:true,previewAllowed:true,windowsMode:'unrestricted',suppression:''},available=false,now=Date.now();state.notificationAccess=access;
  await page.exposeFunction('__availability',value=>available=value);
- await page.addInitScript(initial=>{let state=initial;const updates=[],events=[];window.__fixture=changes=>{state={...state,...changes};updates.forEach(fn=>fn(structuredClone(state)));};window.__ui=e=>events.forEach(fn=>fn(e));window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{updates.push(fn);return()=>{};},subscribeLevels:()=>()=>{},onUi:fn=>{events.push(fn);return()=>{};},command:async(name,args)=>{if(name==='ui.notificationAvailability')await window.__availability(args.available);
+ await page.addInitScript(initial=>{let state=initial;const updates=[],events=[];window.__fixture=changes=>{state={...state,...changes};updates.forEach(fn=>fn(structuredClone(state)));};window.__ui=e=>events.forEach(fn=>fn(e));window.notch={getState:async()=>structuredClone(state),subscribe:fn=>{updates.push(fn);return()=>{};},subscribeLevels:()=>()=>{},onUi:fn=>{events.push(fn);return()=>{};},command:async(name,args)=>{
+  if(name==='ui.notificationAvailability'){
+   await window.__availability(args.available);
+   window.__confirmedAvailability=args.available;
+  }
   if(['notifications.copyCode','notifications.compose','notifications.continueDraft','notifications.openApp'].includes(name))return window.__noticeAction(name,args);
   if(name==='settings.update')window.__fixture({settings:{...state.settings,...args}});
   return{ok:true};}};},state);
@@ -24,7 +28,12 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
   await Promise.all(pending.splice(0));return {ok:true};
  });
  const send=id=>previews.accept({id,createdAt:now,app:'Generated fixture',title:'Your export is ready',body:'This is generated test content.',icon:null});
- const availability=async value=>{for(let i=0;i<50&&available!==value;i++)await page.waitForTimeout(20);assert.equal(available,value);};
+ // Initial navigation can finish before the renderer mounts on a cold Windows runner.
+ // Require acknowledgement by the actual bridge, including transitions back to false.
+ const availability=async value=>{
+  await page.waitForFunction(expected=>window.__confirmedAvailability===expected,value,{timeout:10000});
+  assert.equal(available,value);
+ };
  try{
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await availability(true);await page.evaluate(()=>window.__ui({type:'visibility',value:false}));
   await page.evaluate(()=>{window.__frames=[];const start=performance.now(),sample=()=>{const r=document.querySelector('.island').getBoundingClientRect();window.__frames.push({ms:performance.now()-start,height:r.height});if(performance.now()-start<600)requestAnimationFrame(sample);};sample();});

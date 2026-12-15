@@ -93,8 +93,15 @@ try{
   assert.equal(await shell.evaluate(el=>getComputedStyle(el,'::before').clipPath),'none');
   await page.getByRole('button',{name:'Refined',exact:true}).click();
   await library.getByRole('button',{name:'Voice',exact:true}).click();
-  await stage.locator('.phase-listening').waitFor();const listening=await shell.boundingBox();
-  await stage.locator('.phase-complete').waitFor({timeout:9000});
+  // The phase mounts before the outer shell receives its new dimensions.
+  // Check the design height before comparing the scaled on-screen geometry.
+  const waitForFlowSize=(phase,height)=>stageFrame.waitForFunction(({phase,height})=>{
+    const box=document.querySelector('.island');
+    return box?.querySelector('.phase-'+phase) && box.offsetHeight===height;
+  },{phase,height},{timeout:9000});
+  await waitForFlowSize('listening',98);
+  const listening=await shell.boundingBox();
+  await waitForFlowSize('complete',60);
   await stageFrame.waitForFunction(()=>document.querySelector('.island')?.getBoundingClientRect().height<=61);
   const finished=await shell.boundingBox();
   assert(listening&&finished&&finished.height<listening.height-25);
