@@ -18,7 +18,8 @@ import {
   Square,
 } from 'lucide-react';
 import { chats, ChatInbox, MessageControls, MessagePopup, useThreads, type Chat } from './messages';
-import { MiniPlayer, MusicControls, MusicPopup, useTrack, type Device } from './music';
+import { MiniPlayer, MusicControls, MusicPopup, SongControls, useTrack, type Device } from './music';
+import { useArtworkColors } from './palette';
 import { Edge, LightControls, LightLevels, SystemPopup, type Effect, type Light, type Scene } from './light';
 import './live.css';
 
@@ -81,8 +82,26 @@ function Island({
     return () => observer.disconnect();
   }, []);
   const target = Math.min(available, width);
+  useLayoutEffect(() => {
+    const box = content.current!;
+    const shell = box.closest<HTMLElement>('.la-island')!;
+    setHeight(box.offsetHeight);
+    // The flat notch only sets the resting bounds. Wait until both axes fit
+    // the full player before revealing its pre-laid-out content.
+    const reveal = () => {
+      const waiting =
+        !reduced &&
+        identity.startsWith('music:') &&
+        (shell.clientWidth < target - 3 || shell.clientHeight < box.offsetHeight - 3);
+      box.toggleAttribute('data-fitting', waiting);
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, [identity, target, reduced]);
   return (
-    <div className="la-anchor" ref={frame}>
+    <div className="la-anchor" ref={frame} data-width={width}>
       <motion.div
         className="la-island"
         initial={{ width: 142, height: 32 }}
@@ -117,7 +136,10 @@ function LiveNotch() {
   const [reading, setReading] = useState<Reading>('notice');
   const [fromInbox, setFromInbox] = useState(false);
   const [brightness, setBrightness] = useState(82);
-  const [intensity, setIntensity] = useState(85);
+  const [intensity, setIntensity] = useState(100);
+  const [flatPreference, setFlat] = useState(false);
+  const [tourFlat, setTourFlat] = useState(false);
+  const palette = useArtworkColors(player.track.id, player.track.art);
   const [wallpaper, setWallpaper] = useState<'ridge' | 'silk'>('ridge');
   const [hold, setHold] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -128,10 +150,12 @@ function LiveNotch() {
   const lastEffect = useRef<Effect>('volume');
   const [adjusting, setAdjusting] = useState(false);
   const { scene } = event;
-  const isCompact = scene === 'rest' && player.playing;
+  const flat = tour ? tourFlat : flatPreference;
+  const flattened = scene === 'rest' && flat;
+  const isCompact = scene === 'rest' && !flat && player.playing;
   const message = scene === 'message';
   const composing = message && reading === 'reply';
-  const width = isCompact ? 219 : composing ? 468 : widths[scene];
+  const width = flattened ? 138 : isCompact ? 219 : composing ? 468 : widths[scene];
 
   const show = useCallback((next: Scene, duration = 0) => {
     if (next === 'music' || next === 'rest') pendingMusic.current = false;
@@ -188,6 +212,35 @@ function LiveNotch() {
     void player.start(from);
     show('music', 4600);
   }
+  function nextSong() {
+    player.advance();
+    show('music', 4600);
+  }
+  const actions = {
+    next: nextSong,
+    flat,
+    toggleFlat: () => {
+      setFlat(!flat);
+      show('rest');
+    },
+  };
+  // A natural end and a manual skip use exactly the same player bounds.
+  // Queue automatic changes behind a reply or another short-lived overlay.
+  useEffect(() => {
+    const audio = player.soundtrack;
+    const ended = () => {
+      if (document.hidden || audio.loop || !audio.ended) return;
+      if (scene === 'rest' || scene === 'music') {
+        setSection('music');
+        nextSong();
+      } else {
+        player.advance();
+        pendingMusic.current = true;
+      }
+    };
+    audio.addEventListener('ended', ended);
+    return () => audio.removeEventListener('ended', ended);
+  }, [player.device, player.soundtrack, scene, show]);
   function backgroundMusic() {
     cancelTour();
     if (player.playing) {
@@ -278,7 +331,8 @@ function LiveNotch() {
     setTour(true);
     setSection('messages');
     incoming(chats[0]);
-    void player.start('This PC');
+    setTourFlat(false);
+    player.replace();
     pendingMusic.current = true;
     const at = (ms: number, action: () => void) => timers.current.push(window.setTimeout(action, ms));
     at(3900, settle);
@@ -290,11 +344,19 @@ function LiveNotch() {
     at(11400, () => adjust('volume', 72));
     at(13400, () => adjust('brightness', 42));
     at(14200, () => adjust('brightness', 90));
+    at(15000, () => {
+      setTourFlat(true);
+      show('rest');
+    });
     at(16400, () => {
       setSection('music');
-      music('Galaxy S24');
+      player.advance('Galaxy S24');
+      show('music', 4600);
     });
-    at(20100, () => show('rest'));
+    at(20100, () => {
+      setTourFlat(false);
+      show('rest');
+    });
     at(22000, () => {
       setSection('light');
       adjust('bluetooth');
@@ -316,25 +378,34 @@ function LiveNotch() {
     </button>
   );
   // Volume and brightness keep their meter mounted during continuous adjustments.
-  const identity = message
-    ? chat.id + event.serial
-    : scene === 'flow' || scene === 'charging' || scene === 'bluetooth'
-      ? scene + event.serial
-      : scene;
-  const tone = message
-    ? chat.app === 'Messages'
-      ? 'blue'
-      : 'mint'
-    : scene === 'rest'
-      ? isCompact
-        ? 'music'
-        : 'idle'
-      : scene === 'volume' && (player.muted || player.volume === 0)
-        ? 'mute'
-        : scene;
+  function contentKey() {
+    if (scene === 'music') return 'music:' + player.track.id;
+    if (flattened) return 'flat';
+    if (isCompact) return 'compact';
+    if (message) return chat.id + event.serial;
+    if (scene === 'flow' || scene === 'charging' || scene === 'bluetooth') return scene + event.serial;
+    return scene;
+  }
+  function illumination() {
+    if (message) return chat.app === 'Messages' ? 'blue' : 'mint';
+    if (scene === 'rest') return isCompact ? 'music' : 'idle';
+    if (scene === 'volume' && (player.muted || player.volume === 0)) return 'mute';
+    return scene;
+  }
   const level = scene === 'brightness' ? brightness : player.muted ? 0 : player.volume;
   function surface() {
     if (scene === 'rest') {
+      if (flattened)
+        return (
+          <button
+            className="la-flat"
+            aria-label="Open player from flat notch"
+            onClick={() => {
+              setSection('music');
+              show('music');
+            }}
+          />
+        );
       if (isCompact)
         return (
           <MiniPlayer
@@ -352,7 +423,7 @@ function LiveNotch() {
         </button>
       );
     }
-    if (scene === 'music') return <MusicPopup player={player} close={settle} />;
+    if (scene === 'music') return <MusicPopup player={player} close={settle} next={nextSong} />;
     if (scene === 'message')
       return (
         <MessagePopup
@@ -391,10 +462,20 @@ function LiveNotch() {
           className="la-screen"
           aria-label="Notch preview"
           data-wall={wallpaper}
-          data-tone={tone}
+          data-tone={illumination()}
           data-state={scene}
+          data-flat={flattened}
+          data-track={player.track.id}
+          data-playing={player.playing}
           data-read={composing ? 'compose' : message ? reading : 'none'}
-          style={{ '--light': intensity / 100, '--shade': (100 - brightness) / 150 } as React.CSSProperties}
+          style={
+            {
+              ...palette,
+              '--light': intensity / 100,
+              '--shade': (100 - brightness) / 150,
+              '--meter': level + '%',
+            } as React.CSSProperties
+          }
           onClickCapture={(event) => {
             if (tour && (event.target as Element).closest('.la-island')) cancelTour();
           }}
@@ -408,7 +489,7 @@ function LiveNotch() {
             level={level}
             stamp={scene === 'volume' || scene === 'brightness' ? 0 : event.serial}
           />
-          <Island width={width} hold={setHold} identity={identity}>
+          <Island width={width} hold={setHold} identity={contentKey()}>
             {surface()}
           </Island>
           {(message || scene === 'inbox') && !focus && !tour && (
@@ -421,6 +502,11 @@ function LiveNotch() {
               {player.playing ? <Pause size={13} fill="currentColor" /> : <Music2 size={15} />}
               {player.playing ? (pendingMusic.current ? 'Up next' : 'Playing') : 'Start music'}
             </button>
+          )}
+          {focus && section === 'music' && !tour && (
+            <div className="la-quick-light la-quick-music">
+              <SongControls {...actions} />
+            </div>
           )}
           {focus && section === 'light' && !tour && (
             <div
@@ -497,7 +583,16 @@ function LiveNotch() {
               inbox={openInbox}
             />
           )}
-          {section === 'music' && <MusicControls player={player} show={music} replace={selectAudio} />}
+          {section === 'music' && (
+            <MusicControls
+              player={player}
+              show={music}
+              replace={selectAudio}
+              {...actions}
+              intensity={intensity}
+              setIntensity={setIntensity}
+            />
+          )}
           {section === 'light' && <LightControls player={player} light={light} active={scene} />}
         </aside>
       </div>

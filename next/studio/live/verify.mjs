@@ -43,7 +43,10 @@ export async function verifyLiveNotch(browser, base) {
     await page.waitForFunction(() => {
       const island = document.querySelector('.la-island');
       const content = document.querySelector('.la-content');
+      const frame = document.querySelector('.la-anchor');
+      const wanted = Math.min(+frame.dataset.width, frame.clientWidth);
       return (
+        Math.abs(content.clientWidth - wanted) < 2 &&
         Math.abs(island.clientHeight - content.offsetHeight) < 2 &&
         Math.abs(island.clientWidth - content.clientWidth) < 2
       );
@@ -58,15 +61,17 @@ export async function verifyLiveNotch(browser, base) {
         )
       ).filter((el) => el.scrollWidth > el.clientWidth + 1 && !el.closest('.la-inbox'));
       return {
-        inside:
-          document.documentElement.scrollWidth <= innerWidth &&
-          notch.left >= screen.left &&
-          notch.right <= screen.right &&
-          notch.bottom <= tools.top,
+        viewportOverflow: Math.max(0, document.documentElement.scrollWidth - innerWidth),
+        drift: Math.round(Math.abs((screen.left + screen.right - notch.left - notch.right) / 2)),
+        overhang: Math.max(0, screen.left - notch.left, notch.right - screen.right, notch.bottom - tools.top),
         overflow: ellipses.map((el) => el.className),
       };
     });
-    assert.deepEqual(layout, { inside: true, overflow: [] }, 'Layout at ' + width + 'px');
+    assert.deepEqual(
+      layout,
+      { viewportOverflow: 0, drift: 0, overhang: 0, overflow: [] },
+      'Layout at ' + width + 'px'
+    );
   }
   try {
     await page.goto(base);
@@ -143,7 +148,7 @@ export async function verifyLiveNotch(browser, base) {
     await page.getByText('Sent in preview').waitFor();
     await page.mouse.move(1, 1);
     await state('music');
-    const audio = page.locator('audio');
+    const audio = page.locator('#soundtrack');
     assert(await audio.evaluate((el) => el.duration > 40 && el.src.startsWith('data:audio/')));
     assert.equal(await button('Sound off').getAttribute('aria-pressed'), 'false');
     assert.match(await page.locator('.la-source').innerText(), /This PC/);
@@ -179,11 +184,80 @@ export async function verifyLiveNotch(browser, base) {
           .length > 6,
       spectrum
     );
+    // Test both ways a real track changes. The four-pixel idle geometry
+    // must never constrain a new title, even for the first visible frame.
+    const island = page.locator('.la-island');
+    const dimensions = () => island.evaluate((el) => [el.clientWidth, el.clientHeight]);
+    const palette = () =>
+      page
+        .locator('.la-screen')
+        .evaluate((el) => ['--song-a', '--song-b', '--song-c'].map((key) => el.style.getPropertyValue(key)));
+    const waitForPlayer = () =>
+      page.waitForFunction(() => {
+        const box = document.querySelector('.la-island');
+        return box.clientWidth === 374 && box.clientHeight === box.querySelector('.la-content').offsetHeight;
+      });
+    const waitForStrip = () =>
+      page.waitForFunction(() => {
+        const box = document.querySelector('.la-island');
+        return box.clientHeight === 4 && box.clientWidth === 138;
+      });
+    const colors = await palette();
+    await measure(1100);
+    await waitForPlayer();
+    const normal = await dimensions();
+    await button('Flat notch').click();
+    await waitForStrip();
+    assert.deepEqual(await dimensions(), [138, 4]);
+    await page.evaluate(() => {
+      const shell = document.querySelector('.la-island');
+      window.firstTitleSize = null;
+      const sample = () => {
+        const title = shell.querySelector('.la-enter:has(.la-player)');
+        if (title && Number(getComputedStyle(title).opacity) > 0) {
+          window.firstTitleSize = [shell.clientWidth, shell.clientHeight];
+        } else requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    await button('Next song').click();
+    await page.locator('[data-track="tidal"] .la-player').waitFor();
+    await page.waitForFunction(() => window.firstTitleSize);
+    const firstTitle = await page.evaluate(() => window.firstTitleSize);
+    assert(firstTitle[0] >= normal[0] - 3 && firstTitle[1] >= normal[1] - 3);
+    await waitForPlayer();
+    assert.deepEqual(await dimensions(), normal);
+    assert.match(await page.locator('.la-source').innerText(), /Galaxy S24/);
+    assert.notDeepEqual(await palette(), colors);
+    await page.waitForFunction(() => {
+      const screen = document.querySelector('.la-screen');
+      return (
+        ['--bass', '--mid', '--high'].every((name) => Number(screen.style.getPropertyValue(name)) > 0) &&
+        screen.querySelector('.la-thread').hasAttribute('d')
+      );
+    });
+    const curve = await page.locator('.la-thread').first().getAttribute('d');
+    await page.waitForFunction((d) => document.querySelector('.la-thread').getAttribute('d') !== d, curve);
+    await button('Collapse player').click();
+    await waitForStrip();
+    await audio.evaluate((el) => {
+      el.currentTime = el.duration - 0.25;
+    });
+    await page.locator('[data-track="ember"] .la-player').waitFor();
+    await waitForPlayer();
+    assert.deepEqual(await dimensions(), normal);
+    await button('Flat notch').click();
+    await button('Expand player for Ember').click();
+    await button('Skip track').click();
+    await page.locator('[data-track="breathe"] .la-player').waitFor();
+    await measure(302);
+    assert.deepEqual(await palette(), colors);
     await button('Collapse player').click();
     await button('Expand player for Breathe').click();
     await state('music');
     await button('Pause sample').click();
     await page.waitForFunction(() => document.querySelector('.spectrum')?.dataset.playing === 'false');
+    await page.waitForFunction(() => !document.querySelector('.la-screen').style.getPropertyValue('--bass'));
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await button('Collapse player').click();
     await button('Open messages').waitFor();
@@ -207,6 +281,7 @@ export async function verifyLiveNotch(browser, base) {
     assert.equal(await page.locator('.la-meter').getAttribute('stroke-dashoffset'), '90');
     await slider('Glow strength').press('Home');
     assert.equal(await page.locator('.la-edge').evaluate((el) => getComputedStyle(el).opacity), '0');
+    assert.equal(await page.locator('.la-aura').evaluate((el) => getComputedStyle(el).opacity), '0');
     await slider('Glow strength').press('End');
     await button('Charging').click();
     await page.locator('.la-power').getByText('72%').waitFor();
@@ -214,6 +289,11 @@ export async function verifyLiveNotch(browser, base) {
     await page.locator('.la-buds').getByText('82%').waitFor();
     await button('Flow').click();
     await page.getByText('Transcribed').waitFor();
+    // Oversized lights must not turn the outer frame into a scrollable area.
+    await page.locator('.la-screen').evaluate((el) => {
+      el.scrollLeft = 32;
+    });
+    assert.equal(await page.locator('.la-screen').evaluate((el) => el.scrollLeft), 0);
     await measure(302);
     await button('Full view').click();
     await page.setViewportSize({ width: 1536, height: 810 });
@@ -238,7 +318,7 @@ export async function verifyLiveNotch(browser, base) {
     assert.equal(new URL(page.url()).pathname, '/live/index.html');
     assert.deepEqual(errors, []);
     console.log(
-      'Live notch passed: full messages, offline retry, isolated replies, queued music, spectrum, audio file, light controls, full view and tour interruption.'
+      'Live notch passed: full messages, offline retry, isolated replies, queued music, flat-to-full track changes, spectrum, album lighting, audio file, light controls, full view and tour interruption.'
     );
   } finally {
     await page.close();

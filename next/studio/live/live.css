@@ -37,7 +37,9 @@ button, .la-header, .la-header a, .la-brand, .la-options-head, .la-file-picker, 
 .la-tour[aria-pressed=true] {background:#3a3747;color:#e5dfff}
 .la-layout {display:grid;align-items:stretch;gap:clamp(22px,2.6vw,34px);grid-template-columns:minmax(0,1fr) clamp(300px,29vw,346px)}
 .la-screen {
-  isolation:isolate;position:relative;min-width:0;overflow:hidden;border-radius:21px;min-height:clamp(434px,66dvh,650px);padding-bottom:58px;
+  /* The light extends past the viewport. Focusing a control must never
+     scroll the preview sideways into that decorative overflow. */
+  isolation:isolate;position:relative;min-width:0;overflow:clip;border-radius:21px;min-height:clamp(434px,66dvh,650px);padding-bottom:58px;
   background:#10141e;box-shadow:0 1px 0 #ffffff0e,0 10px 24px #0002;
 }
 .la-screen::after {content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffffff0f}
@@ -95,9 +97,23 @@ button, .la-header, .la-header a, .la-brand, .la-options-head, .la-file-picker, 
 .la-note {font-size:12px;color:#a1a2af;text-wrap:pretty;line-height:1.5;margin:9px 3px 0}
 .la-devices,.la-events {display:grid;gap:9px;grid-template-columns:1fr 1fr}
 .la-devices button,.la-events button {min-height:80px;gap:7px;justify-content:center;flex-direction:column;font-size:13px;font-weight:540;background:var(--panel);border-radius:13px;color:#c9cbd5}
+.la-devices button {min-height:43px;flex-direction:row;font-size:12.5px;border-radius:11px}
+.la-song-actions {display:grid;gap:9px;grid-template-columns:1fr 1fr;margin-top:10px}
+.la-song-actions button {
+  min-height:39px;gap:7px;justify-content:center;font-size:12.5px;font-weight:585;
+  border-radius:11px;color:#e1e2e9;background:#ffffff0f;white-space:nowrap;
+}
+.la-song-actions button>span {width:17px;height:5px;border-radius:0 0 5px 5px;background:currentColor}
+.la-song-actions button:hover {background:#ffffff20}
+.la-song-actions button[aria-pressed=true] {color:#dedbff;background:#454161;box-shadow:inset 0 0 0 1px #c9c3ff65}
+.la-song-actions button:last-child {background:#e7e4fc;color:#202032}
+.la-song-actions button:last-child:hover {background:white}
+.la-music-strength {margin-top:7px}
+.la-quick-music {padding:8px;width:min(285px,calc(100% - 18px));border-radius:19px}
+.la-quick-music .la-song-actions {margin:0}
 .la-devices button:hover,.la-events button:hover,.la-icon:hover,.la-level button:hover {background:#ffffff13;color:#fff}
 .la-devices button[aria-pressed=true] {color:#b8efd3;background:#1e302b;box-shadow:inset 0 0 0 1px #99ecc34a}
-.la-now {gap:10px;padding:16px 1px 12px;border-bottom:1px solid #ffffff12}
+.la-now {gap:10px;padding:14px 1px 4px}
 .la-now .la-cover {width:40px;height:40px}
 .la-cover {display:block;object-fit:cover;border-radius:8px;flex:none}
 .la-cover.local {display:grid;place-items:center;background:linear-gradient(150deg,#665ca1,#372d46)}
@@ -162,7 +178,7 @@ button, .la-header, .la-header a, .la-brand, .la-options-head, .la-file-picker, 
   .la-level input {width:0}
   .la-events button {min-height:66px}
   .la-strength {margin:11px 0 7px;padding-top:8px}
-  .la-screen .la-anchor {width:calc(100% - 32px)}
+  .la-screen .la-anchor {--gutter:32px}
   .la-connect {padding-block:10px}
   .la-options-head {min-height:47px}
   .la-note {font-size:11.5px}

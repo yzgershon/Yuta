@@ -34,6 +34,9 @@ export function Edge({ scene, level, stamp }: { scene: Scene; level: number; sta
       const l = (w - rect.width) / 2,
         r = w - l,
         h = rect.height;
+      screen.style.setProperty('--lip', h + 'px');
+      screen.style.setProperty('--span', rect.width + 'px');
+      screen.style.setProperty('--reach', String((50 * (rect.width + 2 * h)) / (w + 2 * h)));
       const ear = Math.min(26, Math.max(15, w * 0.04));
       const shoulder = Math.min(24, h * 0.45),
         bottom = Math.min(35, h * 0.55);
@@ -92,21 +95,55 @@ export function Edge({ scene, level, stamp }: { scene: Scene; level: number; sta
   }, []);
   return (
     <>
-      <div className="la-crown" aria-hidden="true" />
+      <div className="la-aura" aria-hidden="true">
+        <div className="la-crown" />
+        <svg className="la-trace" width="100%" height="100%" fill="none" stroke="url(#light-ramp)">
+          <use href="#top-edge" className="la-diffuse" strokeWidth="22" />
+          <use href="#top-edge" className="la-bloom" strokeWidth="8" />
+        </svg>
+        <div className="la-pools">
+          <i />
+          <i />
+          <i />
+        </div>
+        <div className="la-cast" key={stamp} />
+        {meter && <div className="la-cursor" />}
+        <svg className="la-silk" viewBox="0 0 600 100" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="spectrum-ramp">
+              <stop stopColor="var(--a)" stopOpacity="0" />
+              <stop offset=".24" stopColor="var(--a)" />
+              <stop offset=".51" stopColor="var(--core)" />
+              <stop offset=".76" stopColor="var(--b)" />
+              <stop offset="1" stopColor="var(--b)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <g stroke="url(#spectrum-ramp)">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <path key={i} className="la-thread" />
+            ))}
+          </g>
+        </svg>
+      </div>
       <div className="la-edge" aria-hidden="true" data-meter={meter}>
         <svg className="la-trace" width="100%" height="100%" fill="none" strokeLinecap="round">
           <defs>
             <path id="top-edge" ref={trace} pathLength="100" />
             <linearGradient id="light-ramp">
               <stop stopColor="var(--a)" />
-              <stop offset=".48" stopColor="var(--a)" />
-              <stop offset=".72" stopColor="var(--b)" />
+              <stop offset=".31" stopColor="var(--a)" />
+              <stop offset=".5" stopColor="var(--core)" />
+              <stop offset=".69" stopColor="var(--b)" />
               <stop offset="1" stopColor="var(--b)" />
             </linearGradient>
           </defs>
           <g stroke="url(#light-ramp)">
-            <use href="#top-edge" className="la-diffuse" strokeWidth="8" />
-            <use href="#top-edge" className="la-outline" strokeWidth="1.2" />
+            <use href="#top-edge" className="la-outline" strokeWidth="2" />
+            <use href="#top-edge" className="la-core" stroke="#fff" strokeWidth=".85" />
+            <g stroke="white" className="la-glints" strokeWidth="2.1" strokeDasharray="3 100">
+              <use href="#top-edge" />
+              <use href="#top-edge" />
+            </g>
             {meter && (
               <use
                 href="#top-edge"
@@ -207,7 +244,7 @@ export function SystemPopup({
   );
 }
 
-function Level({
+export function Level({
   name,
   value,
   change,

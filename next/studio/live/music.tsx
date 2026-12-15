@@ -1,11 +1,53 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronUp, Laptop, Music2, Pause, Play, RotateCcw, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import {
+  ChevronUp,
+  Laptop,
+  Music2,
+  Pause,
+  Play,
+  RotateCcw,
+  SkipForward,
+  Smartphone,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useReducedMotion } from '../../src/media/clock';
-import cover from './album.png';
+import { Level } from './light';
+import { mp3Artwork } from './artwork';
+import { reactiveLight } from './reactive';
+import cover from './album.png?inline';
+import tidal from './tidal.svg?inline';
+import ember from './ember.svg?inline';
 
 export type Device = 'This PC' | 'Galaxy S24';
 const soundtrack = document.querySelector<HTMLAudioElement>('#soundtrack')!;
-const sample = { title: 'Breathe', artist: 'Axl & Arth', url: soundtrack.src, local: false };
+const sample = {
+  id: 'breathe',
+  title: 'Breathe',
+  artist: 'Axl & Arth',
+  url: soundtrack.src,
+  art: cover,
+  local: false,
+};
+const playlist = [
+  sample,
+  {
+    id: 'tidal',
+    title: 'Tidal',
+    artist: 'Yuta Studio',
+    url: document.querySelector<HTMLAudioElement>('#tidal')!.src,
+    art: tidal,
+    local: false,
+  },
+  {
+    id: 'ember',
+    title: 'Ember',
+    artist: 'Yuta Studio',
+    url: document.querySelector<HTMLAudioElement>('#ember')!.src,
+    art: ember,
+    local: false,
+  },
+];
 const seconds = (n: number) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0');
 
 // Route the sample through the meter before the output gain. A silent preview
@@ -24,6 +66,8 @@ function createMeter(element: HTMLAudioElement) {
 export function useTrack() {
   const graph = useRef<ReturnType<typeof createMeter> | null>(null);
   const fileURL = useRef('');
+  const artURL = useRef('');
+  const current = useRef(0);
   const request = useRef(0);
   const [device, setDevice] = useState<Device>('This PC');
   const [track, setTrack] = useState(sample);
@@ -52,6 +96,8 @@ export function useTrack() {
       player.pause();
       player.src = sample.url;
       if (fileURL.current) URL.revokeObjectURL(fileURL.current);
+      fileURL.current = '';
+      if (artURL.current) URL.revokeObjectURL(artURL.current);
       void graph.current?.context.close();
       graph.current = null;
     };
@@ -90,23 +136,51 @@ export function useTrack() {
     setPosition(soundtrack.currentTime);
   }
 
-  function replace(file?: File) {
+  function select(index: number, from: Device, file?: File) {
+    current.current = index;
     pause();
     if (fileURL.current) URL.revokeObjectURL(fileURL.current);
     fileURL.current = file ? URL.createObjectURL(file) : '';
+    if (artURL.current) URL.revokeObjectURL(artURL.current);
+    artURL.current = '';
     const next = file
       ? {
+          id: 'local',
+          art: '',
           title: file.name.replace(/\.[^.]+$/, '') || file.name,
           artist: 'Local audio',
           url: fileURL.current,
           local: true,
         }
-      : sample;
+      : playlist[index];
     setTrack(next);
+    if (file) {
+      // Slow artwork reads must never repaint a song that has already changed.
+      void mp3Artwork(file)
+        .then(async (blob) => {
+          if (!blob || fileURL.current !== next.url) return;
+          const image = await createImageBitmap(blob);
+          image.close();
+          if (fileURL.current !== next.url) return;
+          const art = URL.createObjectURL(blob);
+          artURL.current = art;
+          setTrack({ ...next, art });
+        })
+        .catch(() => {
+          /* The default music glyph works without artwork. */
+        });
+    }
     setDuration(0);
     setPosition(0);
+    soundtrack.loop = next.local;
     soundtrack.src = next.url;
-    void start('This PC');
+    void start(from);
+  }
+  function replace(file?: File) {
+    select(file ? -1 : 0, 'This PC', file);
+  }
+  function advance(from: Device = device) {
+    select((current.current + 1) % playlist.length, from);
   }
   return {
     track,
@@ -125,6 +199,8 @@ export function useTrack() {
     pause,
     seek,
     replace,
+    advance,
+    soundtrack,
     analyser: graph.current?.analyser,
   };
 }
@@ -147,7 +223,8 @@ export function Spectrum({ player }: { player: Player }) {
     );
     const levels = new Float32Array(count);
     const baseline = new Float32Array(count).fill(-55);
-    const stage = root.closest<HTMLElement>('.la-screen');
+    const stage = root.closest<HTMLElement>('.la-screen')!;
+    const halo = reactiveLight(stage);
     let last = 0,
       handle = 0;
     function frame(time: number) {
@@ -173,15 +250,15 @@ export function Spectrum({ player }: { player: Player }) {
         bar.style.transform = 'scaleY(' + (0.095 + levels[i] * 0.905 * taper) + ')';
         sum += levels[i];
       });
-      stage?.style.setProperty('--energy', String(Math.min(1, sum / count)));
+      halo.update(levels, sum / count, time);
     }
     handle = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(handle);
       for (const bar of bars) bar.style.removeProperty('transform');
-      stage?.style.removeProperty('--energy');
+      halo.reset();
     };
-  }, [analyser, playing, reduced]);
+  }, [analyser, playing, reduced, player.track.url]);
   return (
     <span className="spectrum" ref={ref} aria-hidden="true" data-playing={playing}>
       {Array.from({ length: count }, (_, i) => (
@@ -192,13 +269,13 @@ export function Spectrum({ player }: { player: Player }) {
 }
 
 function Cover({ player }: { player: Player }) {
-  if (player.track.local)
+  if (!player.track.art)
     return (
       <span className="la-cover local">
         <Music2 size={17} />
       </span>
     );
-  return <img className="la-cover" alt="" src={cover} />;
+  return <img className="la-cover" alt="" src={player.track.art} />;
 }
 
 export function MiniPlayer({ player, open }: { player: Player; open: () => void }) {
@@ -211,7 +288,7 @@ export function MiniPlayer({ player, open }: { player: Player; open: () => void 
   );
 }
 
-export function MusicPopup({ player, close }: { player: Player; close: () => void }) {
+export function MusicPopup({ player, close, next }: { player: Player; close: () => void; next: () => void }) {
   const { track, device, duration, position, playing } = player;
   const DeviceIcon = device === 'This PC' ? Laptop : Smartphone;
   const fraction = duration ? position / duration : 0;
@@ -242,6 +319,9 @@ export function MusicPopup({ player, close }: { player: Player; close: () => voi
         >
           {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
         </button>
+        <button className="la-icon la-skip" aria-label="Skip track" title="Next song" onClick={next}>
+          <SkipForward size={16} fill="currentColor" />
+        </button>
       </div>
       <div className="la-progress">
         <span>{seconds(position)}</span>
@@ -266,11 +346,40 @@ export function MusicPopup({ player, close }: { player: Player; close: () => voi
   );
 }
 
+type SongProps = { flat: boolean; toggleFlat: () => void; next: () => void };
+export function SongControls({ flat, toggleFlat, next }: SongProps) {
+  return (
+    <div className="la-song-actions">
+      <button
+        onClick={toggleFlat}
+        aria-pressed={flat}
+        title={
+          flat
+            ? 'Return to the compact player after each song change'
+            : 'Keep only the four-pixel strip between song changes'
+        }
+      >
+        <span aria-hidden="true" />
+        Flat notch
+      </button>
+      <button onClick={next}>
+        <SkipForward size={15} fill="currentColor" />
+        Next song
+      </button>
+    </div>
+  );
+}
+
 export function MusicControls({
   player,
   show,
   replace,
-}: {
+  intensity,
+  setIntensity,
+  ...actions
+}: SongProps & {
+  intensity: number;
+  setIntensity: (n: number) => void;
   player: Player;
   show: (from: Device) => void;
   replace: (file?: File) => void;
@@ -301,7 +410,7 @@ export function MusicControls({
               aria-pressed={player.device === device && player.playing}
               onClick={() => show(device)}
             >
-              <DeviceIcon size={24} strokeWidth={1.55} />
+              <DeviceIcon size={19} strokeWidth={1.75} />
               <span>{device}</span>
             </button>
           );
@@ -332,6 +441,12 @@ export function MusicControls({
           {player.playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
         </button>
       </div>
+      <SongControls {...actions} />
+      <div className="la-music-strength">
+        <Level name="Glow strength" value={intensity} change={setIntensity}>
+          <span>Glow strength</span>
+        </Level>
+      </div>
       <div className="la-file-picker">
         <input
           hidden
@@ -352,6 +467,8 @@ export function MusicControls({
           <button className="la-text-action" onClick={() => replace()}>
             Use sample
           </button>
+        ) : player.track.id !== 'breathe' ? (
+          <span className="la-credit">Studio original</span>
         ) : (
           <span className="la-credit">
             <a
@@ -375,7 +492,11 @@ export function MusicControls({
         </p>
       )}
       <p className="la-note">
-        Device changes are simulated. The bars follow the audio playing in this preview.
+        {player.track.local
+          ? 'Audio stays on this device. The light follows your track and uses embedded MP3 art when available.'
+          : actions.flat
+            ? 'After each song change, the player returns to a 4 px strip. Devices are simulated.'
+            : 'Try Flat notch, then Next song. The glow follows the audio here. Devices are simulated.'}
       </p>
     </div>
   );

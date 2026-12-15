@@ -323,14 +323,21 @@ the whole preview window.
   Enter adds a line. The S24 switch lets you test a dropped connection. A retry
   always needs a click or Enter. Reloading clears all preview messages.
 - Choose **Start music** while replying to queue the player behind a message.
-  **Music** switches between simulated PC and Galaxy S24 playback. The animated
-  bars use the audio spectrum of the recording. Sound starts off. If you choose
-  a file, playback stays local and its object URL is released when replaced.
+  **Music** switches between simulated PC and Galaxy S24 playback. Choose
+  **Flat notch** and **Next song** to test the transition from a 4 px strip to
+  the normal player. New tracks open at the same size when the playlist advances
+  on its own. An active conversation takes priority.
+- **Glow strength** adjusts the halo at the top of the preview. The colors come
+  from the cover. Bass, mids and highs move different parts of the light and
+  feed the spectrum even when preview sound is off. Reduced motion keeps the
+  lighting still. **Try your own audio** plays a local file and can read embedded
+  PNG or JPEG covers in standard ID3v2.3 and ID3v2.4 MP3 tags.
 - **Glow** previews volume, mute, brightness, charging, Bluetooth and Flow. These
   controls never change Windows settings. The transcribed sentence is scripted.
 
 The preview does not connect to a phone, send or copy a message, or access a
-Spotify account. The recording is [“Breathe” by Axl & Arth](https://opengameart.org/content/breathe)
+Spotify account. The playlist includes two original studio instrumentals,
+“Tidal” and “Ember”, with their own artwork, and [“Breathe” by Axl & Arth](https://opengameart.org/content/breathe)
 ([artist](https://soundcloud.com/axlarth), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
 The excerpt runs from 46.08 to 92.16 seconds and adds fades and a 3 dB level reduction. The custom
 cover illustration and the alternate silk wallpaper come from Yuta's own

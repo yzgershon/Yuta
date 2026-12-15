@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="dusk" cx=".42" cy=".51" r=".78">
+      <stop stop-color="#ffbe5d"/><stop offset=".35" stop-color="#ff6122"/>
+      <stop offset=".64" stop-color="#b71845"/><stop offset=".88" stop-color="#470d2a"/>
+      <stop offset="1" stop-color="#160a22"/>
+    </radialGradient>
+    <linearGradient id="eclipse" x1=".1" y1="0" x2=".59" y2="1">
+      <stop stop-color="#380e32"/><stop offset=".67" stop-color="#c61144"/>
+      <stop offset="1" stop-color="#ff7132"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="0" y1=".9" x2=".9" y2="0">
+      <stop stop-color="#ff5d00"/><stop offset=".36" stop-color="#fff178"/>
+      <stop offset=".61" stop-color="#fffbd0"/><stop offset="1" stop-color="#ff3555"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#dusk)"/>
+  <g transform="rotate(-36 127 122)">
+    <ellipse cx="126" cy="126" rx="148" ry="30" stroke="#ffd283" stroke-width="2" fill="none"/>
+    <circle cx="126" cy="126" r="72" fill="url(#eclipse)" stroke="url(#arc)" stroke-width="5"/>
+    <path d="M-46 110C-3 186 245 137 306 101C239 167 -23 190 -46 110" fill="url(#arc)"/>
+    <path d="M-46 146Q103 208 304 123" fill="none" stroke="#ffdd9d" stroke-width="1.7"/>
+    <circle cx="33" cy="59" r="7" fill="#ffe6b4"/>
+  </g>
+</svg>
