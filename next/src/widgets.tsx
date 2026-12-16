@@ -52,8 +52,8 @@ export function DetachedWidget({initialView,state,run}:{initialView:string;state
   </div>
  </>;
  else if(view==='network')content=<section className="network-widget-content" aria-label="Network activity">
-  <div><I name="down" size={19}/><span>Download</span><strong>{stats?bytes(stats.down):'—'}<small>/s</small></strong></div>
-  <div><I name="up" size={19}/><span>Upload</span><strong>{stats?bytes(stats.up):'—'}<small>/s</small></strong></div>
+  <div><I name="down" size={19}/><span>Download</span><strong>{stats?bytes(stats.down):'—'}<small>/s</small></strong><TrafficTrace samples={stats?.downHistory}/></div>
+  <div><I name="up" size={19}/><span>Upload</span><strong>{stats?bytes(stats.up):'—'}<small>/s</small></strong><TrafficTrace samples={stats?.upHistory}/></div>
  </section>;
  else content=<Panel state={state} run={run} select={navigate} tab={view as Tab}/>;
 
@@ -74,4 +74,20 @@ export function DetachedWidget({initialView,state,run}:{initialView:string;state
    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 10 7-7M7 10l3-3"/></svg>
   </button>
  </div>;
+}
+
+// Draw only measured samples. The unobserved part of the time axis remains
+// empty when a widget is opened just after Yuta starts.
+function TrafficTrace({samples}:{samples?:number[]}){
+ if(!samples?.length)return null;
+ const top=Math.max(1024,...samples);
+ const path=samples.map((v,index)=>{
+   const x=156-4*(samples.length-1-index);
+   const y=27-24*Math.sqrt(Math.max(0,v)/top);
+   return (index?'L':'M')+x+' '+y.toFixed(2);
+ }).join(' ');
+ return <svg className="network-graph" viewBox="0 0 156 30" preserveAspectRatio="none" aria-hidden>
+   <path d={path+' V30H'+(160-samples.length*4)+'Z'} fill="currentColor" opacity=".12"/>
+   <path d={path} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+ </svg>;
 }

@@ -71,3 +71,33 @@
 .widget-resize:hover,.widget-resize:focus-visible{opacity:1}.widget-resize svg{fill:none;stroke:currentColor;stroke-width:1.2}
 @container widget (min-width:520px){.widget-stats .stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}.widget-stats .stats-panel{min-height:210px}.widget-agents .agent-workspace{grid-template-columns:155px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}.widget-agents .agent-sessions{flex-direction:column;border-right:1px solid #ffffff0c;border-bottom:0;padding-right:8px}}
 @media(prefers-reduced-motion:reduce){.detached-widget *{scroll-behavior:auto!important}}
+
+/* Match the docked player and give each live reading its own hierarchy. */
+.widget-header .icon-button{color:#bcbcce}
+.detached-widget .widget-header .icon-button.active{color:#d1c7ff;background:#c1aeff21}
+.widget-now .media-card{box-shadow:inset 0 0 0 1px #ffffff12;isolation:isolate}
+.widget-now .media-card.has-art{background:linear-gradient(125deg,color-mix(in srgb,var(--song-a) 28%,#12131a),color-mix(in srgb,var(--song-c) 19%,#13131a))}
+.widget-now .media-card .track{min-width:0;gap:10px}
+.widget-now .media-card .artwork{flex:0 0 46px;height:46px;width:46px;border-radius:11px}
+.widget-now .media-card .track-text{min-width:0;flex:1}
+.widget-now .media-card .track-text strong{font-size:13px;font-weight:610}
+.widget-now .media-card .track-text span{font-size:11px;color:#ffffffba}
+.widget-now .media-card .transport{gap:22px}
+.widget-now .widget-metrics>button{box-shadow:inset 0 0 0 1px #ffffff0c}
+.widget-now .widget-metrics>button:hover{background-color:#ffffff10}
+.widget-now .widget-metrics span{color:#bebecf}
+.widget-now .widget-metrics button:nth-child(1) svg{color:#71d9ff}
+.widget-now .widget-metrics button:nth-child(2) svg{color:#d1a7ff}
+.widget-now .widget-metrics button:nth-child(3) svg{color:#90e4b9}
+.network-widget-content>div{--traffic:#82d7fe;position:relative;isolation:isolate;overflow:hidden;justify-content:center;gap:6px;padding:12px 6px 20px;min-height:108px;background:linear-gradient(160deg,color-mix(in srgb,var(--traffic) 11%,transparent),transparent);box-shadow:inset 0 0 0 1px #ffffff0e}
+.network-widget-content>div+div{--traffic:#bba3ff}
+.network-widget-content>div>svg{color:var(--traffic)}
+.network-widget-content>div>span{color:#cbcede}
+.network-widget-content .network-graph{position:absolute;inset:auto 0 0;width:100%;height:26px;z-index:-1}
+.network-widget-content>div strong{font-size:clamp(15px,6cqw,22px);font-variant-numeric:tabular-nums}
+@container widget (max-width:300px){
+  .widget-now .media-card .track canvas{display:none}
+  .widget-now .widget-metrics button{gap:4px;padding:8px 5px}
+  .widget-now .widget-metrics button>svg{display:none}
+  .widget-now .widget-metrics button span{grid-column:1/-1}
+}

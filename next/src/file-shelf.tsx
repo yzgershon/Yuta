@@ -28,7 +28,7 @@ function Thumbnail({item}:{item:Row}){
       void filesRequest('thumbnail',{id:item.id}).then(v=>{if(live&&v)setUrl(v);}).catch(()=>{});});
     watcher.observe(el.current);return()=>{live=false;watcher.disconnect();};
   },[item.id,image,item.modified,item.complete]);
-  return <span className={'yf-thumb '+(image?'photo':'note')} ref={el}>{url?<img src={url} alt=""/>:image?<Image size={17}/>:<FileText size={18}/>}</span>;
+  return <span className={'yf-thumb '+(image?'photo':'note')} data-kind={image?'photo':/\.pdf$/i.test(item.name)?'pdf':/\.docx?$/i.test(item.name)?'doc':'file'} ref={el}>{url?<img src={url} alt=""/>:image?<Image size={17}/>:<FileText size={18}/>}</span>;
 }
 export function FileShelf({state,run}:PanelProps){
   const [phone,setPhone]=useState(false),[source,setSource]=useState<Source>('Downloads'),[revision,refresh]=useState(0);
@@ -96,7 +96,14 @@ export function FileShelf({state,run}:PanelProps){
             <button className="yf-quick" aria-label={'Remove '+item.name+' from shelf'} title="Remove from Saved" onClick={()=>act(item,'shelf.remove')}><Trash2 size={13}/></button></>:
             <button className="yf-quick" aria-label={'Show '+item.name+' in folder'} title="Show in folder" onClick={()=>void reveal(item)}><FolderOpen size={14}/></button>}
         </div>;})}
-      {!rows.length&&<p className="yf-native-empty">{listError||(source==='Saved'?'Drop files here to save them.':loading?'Loading files…':source==='Photos'?'No recent photos. Add a photo to get started.':'No recent downloads.')}</p>}
+      {!rows.length&&<div className="yf-native-empty yf-placeholder" role="status">
+        <span aria-hidden>{loading?<RefreshCw size={19}/>:source==='Photos'?<Images size={23}/>:source==='Saved'?<FolderOpen size={24}/>:<ArrowDownToLine size={23}/>}</span>
+        <strong>{listError||(loading?'Loading files…':source==='Saved'?'Drop files here to save them.':source==='Photos'?'No recent photos':'No recent downloads.')}</strong>
+        {!loading&&!listError&&(source==='Saved'?<small>Drag files here from any Explorer window.</small>:source==='Photos'?
+          <button className="yf-add" onClick={()=>void addPhotos()}>Choose a photo</button>:
+          state.shelf.length?<button className="yf-add" onClick={()=>change('Saved')}>View {state.shelf.length} saved {state.shelf.length===1?'file':'files'} <ArrowRight size={13}/></button>
+          :<small>New downloads will appear here.</small>)}
+      </div>}
     </section>}
     <footer className="yf-rest">{source!=='Explorer'&&rows.some(f=>f.complete!==false&&inputKind(f.name))&&<span><ArrowRight size={12}/>Drag right to convert</span>}<div className="yf-feedback" role="status">{message}</div></footer>
     {wheel.overlay}{phone&&<PhoneLinkPanel state={state} run={run} close={()=>setPhone(false)}/>}

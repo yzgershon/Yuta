@@ -23,3 +23,16 @@ test('smart avoidance follows app chrome under the notch, not unrelated windows 
  assert.equal(shouldAvoid(s,{...w,rect:{x:0,y:80,width:800,height:600}},primary,682),false);assert.equal(shouldAvoid(s,w,other,-960),false);
  assert.equal(shouldAvoid({...s,smartAvoidance:false},w,primary,682),false);assert.equal(shouldAvoid({...s,position:'left'},w,primary,682),false);
 });
+
+test('top-edge light spans the display while the screen-space notch anchor stays put',()=>{
+  for(const display of [primary,other])for(const position of ['top','top-left','top-right']){
+    const options={shape:'notch',scale:.9,edgeOffset:.5,position};
+    const lit=placement(display,{...options,sensory:true});
+    const dark=placement(display,{...options,sensory:false});
+    assert.equal(lit.window.width,display.bounds.width);
+    assert.equal(lit.window.x,display.bounds.x);
+    assert.equal(lit.layout.anchor+lit.window.x,dark.layout.anchor+dark.window.x);
+    assert.ok(dark.window.width<lit.window.width);
+    assert.equal(placement(display,{...options,shape:'pill',sensory:true}).window.width,dark.window.width);
+  }
+});

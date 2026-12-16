@@ -6,6 +6,7 @@ import {ToolsMenu,widgetForPanel} from './tools-menu';
 import {connectAudioStream} from './live-audio';
 import {CompactSpectrum} from './spectrum';
 import {CompactMedia} from './compact';
+import {Rim} from './rim';
 import {SensoryHalo} from './sensory';
 import {DarchPanel,DarchHost} from './darch';
 import {AgentBadge,AgentPreview,AgentCompletion,type AgentRequest} from './agents';
@@ -91,7 +92,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  },[state.settings.hiddenTabs,tab]);
  const widget=widgetForPanel(mirrorOpen?'mirror':tab);
  const select=(t:Tab)=>{setMirrorOpen(false);setTab(t);setOpen(true);setSlim(false);void run('settings.update',{activeTab:t});};
- const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&state.settings.musicVisualizer||!!state.privacy?.microphone||open&&!mirrorOpen&&['media','teleprompter'].includes(tab)||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
+ const audioWanted=!['#privacy','#edge-light'].includes(route)&&!settingsRoute&&visible&&(!slim||displayOpen||morphActive)&&!flowActive&&(['#widget/now','#widget/media','#widget/lyrics','#widget/teleprompter'].includes(route)||fullscreen||!open&&!!state.media?.playing&&(state.settings.musicVisualizer||state.settings.sensory!==false)||!!state.privacy?.microphone||open&&!mirrorOpen&&(['media','teleprompter'].includes(tab)||tab==='home'&&!!state.media?.playing&&(state.settings.musicVisualizer||state.settings.sensory!==false))||(displayOpen||state.settings.themeClosed===true)&&state.settings.theme!=='none'&&!!state.media?.playing);
  useEffect(()=>{void bridge.command('ui.audioInterest',{value:audioWanted});if(!audioWanted)return;const unsubscribe=connectAudioStream();return()=>{unsubscribe?.();void bridge.command('ui.audioInterest',{value:false});};},[audioWanted]);
  const s=state.settings;const side=['left','right'].includes(s.position);const bar=s.shape==='bar';
  const sideHeights:Partial<Record<Tab,number>>={notifications:520,home:560,media:560,focus:600,agents:620,clipboard:560,weather:392,shelf:620,teleprompter:460,capture:470,stats:518};
@@ -104,7 +105,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  const width=mirrorSize?.width??weatherWidth??(side?400:dimensions[tab][0]);
  const scale=Math.min(s.scale,(viewportWidth-(isPreview?36:28))/(side&&bar&&displayOpen?width+Math.max(120,s.barThickness):width));
  const height=Math.min(mirrorSize?.height??(side?(sideHeights[tab]||480):weatherWidth&&weatherWidth<540?386:dimensions[tab][1]),viewportHeight/scale-16);
- const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?(mirrorOpen&&displayOpen?'#171820':'rgba(28,28,32,.82)'):'rgba(9,9,11,.985)';
+ const material=state.performanceProfile==='saver'?'#08080a':s.material==='solid'?s.expandedColor:s.material==='glass'?(mirrorOpen&&displayOpen?'#171820':'rgba(22,23,31,.947)'):'rgba(9,9,11,.985)';
  // Keep user-triggered movement brief in Saver. A settled tween does no idle work.
  let shellTransition: Transition = {type:'spring', stiffness:300, damping:28, mass:.75, restDelta:.001};
  const easeOut: [number, number, number, number] = [.22, 1, .36, 1];
@@ -120,12 +121,13 @@ export function App({refined=true}:{refined?:boolean}={}){
  }
  const radius=flattened?14:s.shape==='pill'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?28:100):s.corner==='rounded'?(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?38:20):(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?18:8);
  const baseWidth=compactMedia?Math.max(280,s.notchLength||0):Math.max(s.notchLength||0,timerSeconds!==null?200:s.clockFormat==='12'?195:170)+(s.clockDate==='both'?44:s.clockDate==='date'?16:0)+(s.clockSize==='large'?8:0)+(s.closedIndicator==='task'?110:s.closedIndicator==='cpu'||s.closedIndicator==='memory'?25:0)+(s.shelfCount!==false&&state.shelf.length?32:0)+(state.downloads?.items.some(d=>d.status==='active')?28:0)+(s.batteryPercent?64:0)+(state.recording?.status==='recording'?62:0)+(state.media?.playing&&s.musicVisualizer?30:0);
+ const foldedWidth=refined&&!side&&!bar?Math.min(baseWidth,138):baseWidth;
  const canShrink=idle&&!s.notchLength&&s.notchThickness===40;
  const barW=side?Math.max(120,s.barThickness):Math.min(viewportWidth/scale,Math.max(420,viewportWidth/scale*s.barLength/100));
  const barH=side?Math.min(viewportHeight/scale,Math.max(240,viewportHeight/scale*s.barLength/100)):Math.min(120,s.barThickness);
- const morphWidth=side?(state.morph?.kind==='music'?160:150):state.morph?.kind==='music'?360:state.morph?.kind==='power'?300:state.morph?.kind==='downloadDone'?400:state.morph?.kind==='batteryCritical'?340:320;
- const morphHeight=side?(state.morph?.kind==='music'?250:170):state.morph?.kind==='music'?64:state.morph?.kind==='power'?52:60;
- const baselineW=agentActive?(side?350:requestPeeking?420:580):notificationActive?(side?180:420):morphActive?morphWidth:flowActive?356:hudActive?(side?180:300):slim?(side?8:baseWidth):bar?(side?barW+(displayOpen?width:0):Math.max(barW,displayOpen?width:0)):displayOpen?width:side?(s.shape==='pill'?44:42):baseWidth;
+ const morphWidth=side?(state.morph?.kind==='music'?160:150):state.morph?.kind==='music'?374:state.morph?.kind==='power'?300:state.morph?.kind==='downloadDone'?400:state.morph?.kind==='batteryCritical'?340:320;
+ const morphHeight=side?(state.morph?.kind==='music'?250:170):state.morph?.kind==='music'?126:state.morph?.kind==='power'?52:60;
+ const baselineW=agentActive?(side?350:requestPeeking?420:580):notificationActive?(side?180:420):morphActive?morphWidth:flowActive?356:hudActive?(side?180:300):slim?(side?8:foldedWidth):bar?(side?barW+(displayOpen?width:0):Math.max(barW,displayOpen?width:0)):displayOpen?width:side?(s.shape==='pill'?44:42):baseWidth;
  const baselineH=agentActive?(side?150:requestPeeking?76:110):notificationActive?(side?150:72):morphActive?morphHeight:flowActive?132:hudActive?(side?100:54):slim?(side?120:4):bar?(side?Math.max(barH,displayOpen?height:0):barH+(displayOpen?height:0)):displayOpen?height:side?(canShrink?130:Math.max(180,s.notchLength)):s.shape==='pill'?(compactMedia?Math.max(40,s.notchThickness+4):canShrink?36:s.notchThickness+4):(compactMedia?Math.max(36,s.notchThickness):canShrink?28:s.notchThickness);
  const caller=notificationActive&&state.notification?incomingCaller(state.notification):null;
  const surface=agentActive?(answering?'agent-answer':requestPeeking?'request':'done'):notificationActive?(caller?'ring':'notification'):morphActive?state.morph!.kind:flowActive?'flow-'+state.flow!.phase:hudActive?'hud':flattened?'flat':displayOpen?'open':compactVoice?'voice':compactMedia?'track':'rest';
@@ -133,8 +135,9 @@ export function App({refined=true}:{refined?:boolean}={}){
  const shaped=refined&&!side&&!bar?refinedFrame(baseFrame,surface):baseFrame;
  const compactSized=(surface==='track'||surface==='voice')&&refined&&!side&&!bar;
  const composingNotice=notificationActive&&!!state.notification?.composing;
- const actualW=composingNotice?Math.min(392,viewportWidth/scale-20):agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
- const actualH=composingNotice?Math.min(state.notification?.chooseChat?210:176,viewportHeight/scale-16):agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
+ const briefNotification=notificationActive&&!caller&&!composingNotice&&(!state.notification?.body||!!state.notification?.code);
+ const actualW=notificationActive&&!caller?Math.min(composingNotice?458:side?285:briefNotification?374:shaped.width,viewportWidth/scale-20):agentActive&&answering?Math.min(side?350:414,viewportWidth/scale-20):compactSized?Math.max(shaped.width,s.notchLength||0):shaped.width;
+ const actualH=composingNotice?Math.min(state.notification?.chooseChat?244:209,viewportHeight/scale-16):notificationActive&&!caller?(briefNotification?72:side?138:bar?102:shaped.height):agentActive&&answering?Math.min(answerHeight,284,viewportHeight/scale-16):compactSized?Math.max(shaped.height,s.notchThickness):shaped.height;
  const customTiming=reduced||morphActive&&(s.morphAnimation==='off'||s.morphSpeed!=='normal')||(state.performanceProfile||s.performance)==='saver';
  const transition=customTiming?shellTransition:shaped.transition;
  const scene=surface==='power'?(state.morph?.charging?'charging':'battery'):surface==='batteryCritical'?'low':surface==='device'?(state.morph?.connected?'bt-on':'bt-off'):surface;
@@ -146,6 +149,15 @@ export function App({refined=true}:{refined?:boolean}={}){
   data.motionOff=String(!!reduced||!!morphActive&&s.morphAnimation==='off');
  },[refined,side,s.shape,scene,s.sensory,reduced,morphActive,s.morphAnimation]);
  const expires=notificationActive?state.notification?.expires:morphActive?state.morph?.expires:hudActive?state.hud?.expires:agentActive&&!answering?(requestPeeking?requestExpires:agentDone?.expires):undefined;
+ // End a short notice on its own deadline, even between clock ticks. This
+ // also returns the pointer target to the thin strip as the preview closes.
+ useEffect(()=>{
+  if(!expires)return;
+  const delay=expires-Date.now();
+  if(delay>2147483000)return;
+  const timer=setTimeout(()=>setNow(new Date()),Math.max(0,delay)+8);
+  return()=>clearTimeout(timer);
+ },[expires]);
  useEffect(()=>{
   if(!refined||reduced||!expires||location.hash||morphActive&&s.morphAnimation==='off')return;
   const element=islandRef.current;if(!element)return;
@@ -173,7 +185,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  const corners=s.shape==='pill'?{borderTopLeftRadius:radius,borderTopRightRadius:radius,borderBottomLeftRadius:radius,borderBottomRightRadius:radius}:side?{borderTopLeftRadius:s.position==='left'?0:radius,borderBottomLeftRadius:s.position==='left'?0:radius,borderTopRightRadius:s.position==='right'?0:radius,borderBottomRightRadius:s.position==='right'?0:radius}:{borderTopLeftRadius:0,borderTopRightRadius:0,borderBottomLeftRadius:radius,borderBottomRightRadius:radius};
 
  const mode=displayOpen?'expanded':flattened?'flattened':flowActive||agentActive||hudActive||notificationActive||morphActive?'preview':'closed';
- const stripWidth=(side?8:baseWidth)*scale,stripHeight=(side?120:4)*scale;
+ const stripWidth=(side?8:foldedWidth)*scale,stripHeight=(side?120:4)*scale;
  const axis=side?viewportHeight:viewportWidth,span=side?stripHeight:stripWidth;
  const stripStart=Math.max(0,Math.min(axis-span,(state.layout?.anchor??axis/2)-span/2));
  const stripX=side?(s.position==='left'?0:viewportWidth-stripWidth):stripStart;
@@ -203,12 +215,14 @@ export function App({refined=true}:{refined?:boolean}={}){
   const interval=setInterval(report,500);
   return()=>{observer.disconnect();clearInterval(interval);};
  },[mode,scale,side,s.shape,refined,flattened,stripX,stripY,stripWidth,stripHeight,settingsRoute,fullscreen,actualW,actualH]);
- const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':(displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive)?material:s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
+ const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':displayOpen?material:flowActive||hudActive||notificationActive||morphActive||agentActive?'#0c0d12':s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
  function openAgents(target?:{sessionId:string;requestId?:string}){
    setAgentSelection(target);setAnswering(null);setRequestPreviewUntil(0);
    if(target)void run('agents.dismiss',{id:target.requestId??target.sessionId});
    select('agents');
  }
+ const rimVisible=refined&&s.sensory!==false&&!side&&s.shape==='notch'&&visible&&!flattened&&
+  (displayOpen?(!mirrorOpen&&['home','media'].includes(tab)&&!!state.media?.playing):scene!=='rest');
  const settingsButton=()=>{if(isPreview)setPreviewSettings(true);else void run('window.settings');};
  if(route.startsWith('#widget/'))return <div style={style}><DetachedWidget initialView={route.slice(8)} state={state} run={run}/>{notice&&<div className="toast" role="status">{notice}</div>}</div>;
  if(route==='#edge-light')return <EdgeLight state={state}/>;
@@ -217,6 +231,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  if(fullscreen)return <><ListeningRoom state={state} run={run} fullscreen/>{notice&&<div className="toast">{notice}</div>}</>;
  return <div className={`stage ${isPreview?'preview':''}`} style={style}>
  {isPreview&&<div className="preview-tools"><span>LAYOUT PREVIEW · Windows features run in the desktop app</span><button onClick={()=>setOpen(!open)}>{open?'Collapse':'Expand'}</button><button onClick={settingsButton}>Settings</button></div>}
+ {rimVisible&&<Rim state={state} scene={scene} active={displayOpen} island={islandRef} scale={scale} reduced={!!reduced||morphActive&&s.morphAnimation==='off'} expires={expires}/>}
  <div className={`island-position shape-${s.shape} ${side?'side-layout':''} ${bar?'bar-composition':''} edge-${s.position}`} style={positionStyle}>
  <motion.div ref={islandRef} className={`island ${darchVisible?'darch-visible':''} ${displayOpen||flowActive||hudActive||notificationActive||morphActive||agentActive?'is-open':'is-closed'} ${flattened?'slim':''} ${s.shape==='notch'&&!side?'shoulders':''} glow-${s.edgeGlow} theme-${s.theme} performance-${state.performanceProfile||s.performance}`} initial={false} animate={{width:actualW,height:actualH,...corners,opacity:visible||flowActive?1:0,x:!visible&&!flowActive&&side?(s.position==='left'?-70:70):0,y:!visible&&!flowActive&&!side?-70:0}} transition={reduced?{duration:0}:transition} style={{pointerEvents:visible||flowActive?'auto':'none'}}
  onDragEnterCapture={e=>{if((open&&tab==='shelf'&&!mirrorOpen)||!acceptsPointer(e)||flowActive||!Array.from(e.dataTransfer.types).includes('Files'))return;e.preventDefault();clearTimeout(closeTimer.current);clearTimeout(hoverTimer.current);setMirrorOpen(false);setTab('home');setOpen(true);setSlim(false);setIdle(false);}}
@@ -230,7 +245,7 @@ export function App({refined=true}:{refined?:boolean}={}){
  onDoubleClick={e=>{if(!acceptsPointer(e))return;if((e.target as HTMLElement).closest('button:not(.closed-body),input,textarea'))return;setSlim(!slim);setOpen(false);}}
  >
  {darchVisible&&s.edgeGlow!=='off'&&<div className="darch-shell-glow" aria-hidden="true"/>}
- <SensoryHalo state={state} kind={!visible||flattened?'none':flowActive?(state.flow?.phase==='error'?'error':state.flow?.phase==='complete'?'complete':'voice'):agentActive&&requestPeeking?'attention':agentActive&&agentDone?'complete':hudActive?'system':notificationActive?'attention':morphActive?(state.morph?.kind==='power'?'power':'complete'):!open&&state.media?.playing?'media':'none'}/>
+ <SensoryHalo state={state} kind={rimVisible||!visible||flattened?'none':flowActive?(state.flow?.phase==='error'?'error':state.flow?.phase==='complete'?'complete':'voice'):agentActive&&requestPeeking?'attention':agentActive&&agentDone?'complete':hudActive?'system':notificationActive?'attention':morphActive?(state.morph?.kind==='power'?'power':'complete'):!open&&state.media?.playing?'media':'none'}/>
  <div className="island-clip">
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}

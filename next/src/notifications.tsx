@@ -31,9 +31,9 @@ export function NotificationSurface({notification:n,caller,run}:{notification:No
  const glyph=n.provider==='messages'||/^(?:Google |Samsung )?Messages$/i.test(n.app)?'Messages':
    n.provider==='whatsapp'||/^WhatsApp(?: Business)?$/i.test(n.app)?'WhatsApp':n.provider==='gmail'||/^Gmail$/i.test(n.app)?'Gmail':null;
  const message=n.provider==='whatsapp'||n.provider==='messages'||n.chooseChat;
- const copy=<span className="notification-copy"><small>{n.chooseChat?'From your phone':n.app}</small><strong title={n.title}>{n.code?'Verification code':n.title}</strong>{!n.code&&n.body&&<span className="notice-snippet">{n.body}</span>}</span>;
+ const copy=<span className="notification-copy"><small>{n.chooseChat?'From your phone':n.app}</small><strong title={n.title}>{n.code?'Verification code':n.title}</strong>{!n.code&&n.body&&<span className="notice-snippet" dir="auto">{n.body}</span>}</span>;
  const icon=<span className={'notification-icon'+(glyph?' notice-provider':'')}>{glyph?<ProviderGlyph app={glyph}/>:n.icon?<img src={n.icon} alt=""/>:<I name="layers" size={22}/>}</span>;
- return <section className={'notification-interactive'+(n.composing?' is-composing':'')} aria-label="Notification">
+ return <section className={'notification-interactive'+(n.composing?' is-composing':'')+(!n.code&&n.body?' has-message':'')} data-provider={n.provider||''} aria-label="Notification">
    <div className="notification-preview">
      {n.provider?<button className="notice-summary" aria-label={'Open '+providerLabel[n.provider]} onClick={()=>void action('notifications.openApp')}>{icon}{copy}</button>:<div className="notice-summary">{icon}{copy}</div>}
      {n.code?<button className="notice-pill notice-code" aria-label="Copy verification code" onClick={()=>void action('notifications.copyCode')}>

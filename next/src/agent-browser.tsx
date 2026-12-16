@@ -9,16 +9,19 @@ type Run = (name:Command, args?:unknown)=>Promise<unknown>;
 type ChangedFile = {id:string;file:string;added:number;removed:number;binary:boolean};
 const providers: Record<string,string> = {claude:'Claude', codex:'Codex', antigravity:'Antigravity'};
 const statuses: Record<string,string> = {waiting:'Needs input',working:'Running',complete:'Ready',limited:'Usage limit',error:'Error',disconnected:'Offline',interrupted:'Stopped',loading:'Loading',idle:'Idle'};
-const sessionTitle = (s:AgentSession) => s.title || s.cwd?.split(/[\\/]/).filter(Boolean).at(-1) || providers[s.provider] || 'Session';
+const providerKey=(provider:string)=>provider.toLowerCase().split(/[ -]/)[0];
+const providerName=(provider:string)=>providers[providerKey(provider)]||provider;
+const sessionTitle = (s:AgentSession) => s.title || s.cwd?.split(/[\\/]/).filter(Boolean).at(-1) || providerName(s.provider) || 'Session';
 
 function Provider({provider}:{provider:string}) {
- const name=providers[provider] || provider;
+ const name=providerName(provider);
  return <span className="ys-provider" data-provider={name} aria-hidden="true">
-   {provider==='claude'||provider==='codex'?<i/>:<Terminal size={16}/>}
+   {name==='Claude'||name==='Codex'?<i/>:<Terminal size={16}/>}
  </span>;
 }
 function Status({value}:{value:string}) {
- const label=statuses[value] || value;
+ if(value==='completed')value='complete';
+ const label=statuses[value] || 'Idle';
  const Mark=value==='working'?Activity:value==='waiting'?CircleHelp:value==='complete'?CheckCheck:value==='error'||value==='limited'?AlertCircle:Clock;
  return <span className="ys-status" data-state={label}><Mark size={12}/>{label}</span>;
 }
@@ -59,10 +62,10 @@ export function AgentPanel({state,run,initialSessionId,initialRequestId}:{
        <CircleHelp size={13}/>Needs input <b>{needsInput.length}</b>
      </button>
    </header>
-   <div className="ys-list">
-     {(attention?needsInput:sessions).map(s=><button className="ys-row" key={s.id} onClick={()=>setTarget({id:s.id,request:undefined})}
+   <div className="ys-list" data-attention={attention}>
+     {(attention?needsInput:sessions).map(s=><button className="ys-row" data-waiting={waiting(s)} key={s.id} onClick={()=>setTarget({id:s.id,request:undefined})}
        ref={node=>{if(node)rows.current.set(s.id,node);else rows.current.delete(s.id);}}>
-       <Provider provider={s.provider}/><div className="ys-row-name"><strong>{sessionTitle(s)}</strong><small>{providers[s.provider]||s.provider}</small></div>
+       <Provider provider={s.provider}/><div className="ys-row-name"><strong>{sessionTitle(s)}</strong><small>{providerName(s.provider)}</small></div>
        <Status value={waiting(s)?'waiting':s.status}/><time>{lastUpdate(s.updatedAt)}</time><ChevronRight size={14} className="ys-next"/>
      </button>)}
      {attention&&!needsInput.length&&<div className="ys-clear"><CheckCheck size={20}/><p>All caught up</p><button onClick={()=>setAttention(false)}>Show all sessions</button></div>}
@@ -86,7 +89,7 @@ function SessionDetail({session,request,requestedId,back,run}:{session?:AgentSes
    <div className="ys-heading"><button className="ys-back" ref={backButton} onClick={back}><ArrowLeft size={15}/>Sessions</button>
      {session&&<Status value={request?'waiting':session.status}/>}</div>
    {!session?(request?<AgentRequestCard key={request.id} request={request} run={run}/>:<p role="status">This session has closed.</p>):<>
-     <div className="ys-detail-title"><Provider provider={session.provider}/><div><small>{providers[session.provider]||session.provider} · {session.connection==='gatedspace'?'GatedSpace':session.connection==='hook'?'Connected':'Observed'}</small><h3>{sessionTitle(session)}</h3></div>
+     <div className="ys-detail-title"><Provider provider={session.provider}/><div><small>{providerName(session.provider)} · {session.connection==='gatedspace'?'GatedSpace':session.connection==='hook'?'Connected':'Observed'}</small><h3>{sessionTitle(session)}</h3></div>
        {session.cwd&&<div className="ys-actions"><button title="Open working folder" aria-label="Open working folder" onClick={()=>void run('agents.open',{id:session.id,kind:'folder'})}><Folder size={15}/></button><button title="Open in VS Code" aria-label="Open in VS Code" onClick={()=>void run('agents.open',{id:session.id,kind:'editor'})}><FileCode2 size={15}/></button></div>}
      </div>
      {requestedId&&!request&&<small role="status">This request is no longer pending.</small>}

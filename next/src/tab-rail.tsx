@@ -60,7 +60,7 @@ export function TabRail({tabs,unread,active,select,reorder}:Props){
    move(next,true);
   }}>
   {tabs.map((tab,index)=><button type="button" role="tab" key={tab} aria-selected={active===tab}
-   title={tab==='notifications'&&unread?`Notifications ? ${unread} unread`:tabNames[tab]} aria-label={tabNames[tab]} aria-description={tab==='notifications'?`${unread} unread`:undefined} tabIndex={active===tab||(!active||!tabs.includes(active))&&index===0?0:-1}
+   title={tab==='notifications'&&unread?`Notifications · ${unread} unread`:tabNames[tab]} aria-label={tabNames[tab]} aria-description={tab==='notifications'?`${unread} unread`:undefined} tabIndex={active===tab||(!active||!tabs.includes(active))&&index===0?0:-1}
    className={[(active===tab?'active':''),(tab==='notifications'&&unread>0?'tab-with-count':'')].filter(Boolean).join(' ')} draggable onDragStart={()=>{drag.current=tab;}}
    onDragEnd={()=>{drag.current=null;}} onDragOver={e=>e.preventDefault()} onDrop={e=>{
     e.preventDefault();

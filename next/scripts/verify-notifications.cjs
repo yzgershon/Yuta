@@ -29,7 +29,7 @@ const {NotificationPreviews,notificationDisposition,notificationPeeking}=require
   await page.goto(`http://127.0.0.1:${server.address().port}/`);await availability(true);await page.evaluate(()=>window.__ui({type:'visibility',value:false}));
   await page.evaluate(()=>{window.__frames=[];const start=performance.now(),sample=()=>{const r=document.querySelector('.island').getBoundingClientRect();window.__frames.push({ms:performance.now()-start,height:r.height});if(performance.now()-start<600)requestAnimationFrame(sample);};sample();});
   send('hidden');await apply();await page.getByText('Your export is ready',{exact:true}).waitFor();await page.waitForTimeout(650);
-  const frames=await page.evaluate(()=>window.__frames);assert.ok(frames.some(x=>x.height>33&&x.height<71),'Notification animates through intermediate heights');assert.equal(Math.round((await page.locator('.island').boundingBox()).height),66);assert.ok(await page.locator('.notification-preview').isVisible());
+  const frames=await page.evaluate(()=>window.__frames);assert.ok(frames.some(x=>x.height>33&&x.height<71),'Notification animates through intermediate heights');assert.equal(Math.round((await page.locator('.island').boundingBox()).height),99);assert.ok(await page.locator('.notification-preview').isVisible());
   await page.screenshot({path:path.join(out,'generated-preview.png')});now+=5100;await apply();assert.equal(await page.locator('.notification-preview').count(),0);
   const appItem=(id,attribution,title,body)=>previews.accept({id,packageFamily:'Microsoft.YourPhone_8wekyb3d8bbwe',attribution,app:attribution,title,body,createdAt:now});
   now+=600;appItem('code','Google Messages','Sign-in code','Your verification code is 048216');await apply();

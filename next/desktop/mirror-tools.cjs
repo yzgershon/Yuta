@@ -280,6 +280,14 @@ class MirrorTools{
    // explicitly force full hashes rather than relying on this in-memory cache.
    if(!force&&cached?.identity===identity&&cached.sha256===expected.sha256)continue;
    this.verifiedFiles.delete(key);
+   // A newly extracted file can still share a Windows timestamp tick with
+   // a subsequent write of equal length. Let that tick finish before the
+   // first hash, so a concurrent write cannot reuse the verified identity.
+   // Older files and the normal cached device scan take no delay.
+   const changed=Number((stat.ctimeNs>stat.mtimeNs?stat.ctimeNs:stat.mtimeNs)/1000000n);
+   const age=Date.now()-changed;
+   if(process.platform==='win32'&&age>=-16&&age<20)
+    await new Promise(resolve=>setTimeout(resolve,Math.max(16,24-age)));
    if(digest(await fsp.readFile(file))!==expected.sha256)return null;
    const after=await regularFile(file,{bigint:true});
    if(fileIdentity(after)!==identity)return null;

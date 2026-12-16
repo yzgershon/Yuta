@@ -1,0 +1,114 @@
+.rim {
+  --a:#aabaff;
+  --b:#c7afff;
+  --core:color-mix(in srgb,var(--a),var(--b));
+  --ink:#0b0c10;
+  --bass:.55;
+  --mid:.48;
+  --high:.37;
+  container-type:inline-size;
+  position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate;
+  --light:1;--energy:0;
+  animation:rim-arrive .4s cubic-bezier(.2,.8,.3,1) both;
+}
+.rim[data-tone=mint] {--a:#52fda7;--core:#29f0df;--b:#30cfff}
+.rim[data-tone=blue],.rim[data-tone=bluetooth] {--a:#4ce0ff;--core:#4e9fff;--b:#9575ff}
+.rim[data-tone=music] {--a:var(--song-a);--core:var(--song-b);--b:var(--song-c)}
+.rim[data-tone=volume] {--a:#3ce9ff;--core:#407dff;--b:#af62ff}
+.rim[data-tone=mute] {--a:#ff9865;--core:#fe4871;--b:#fc4bdc}
+.rim[data-tone=brightness] {--a:#ffef70;--core:#ffab23;--b:#ff7136}
+.rim[data-tone=charging] {--a:#a8ff46;--core:#46f976;--b:#2dfbdc}
+.rim[data-tone=flow] {--a:#39e5ff;--core:#9e53ff;--b:#ff4dd8}
+.rim[data-tone=idle] {--light:0!important}
+.rim[data-tone=music][data-playing=false] {--bass:0;--mid:0;--high:0}
+.rim-aura,.rim-edge {position:absolute;pointer-events:none;opacity:var(--light);transition:opacity .18s;inset:0}
+.rim-aura {z-index:-1}
+.rim-edge {z-index:1}
+.rim-crown {
+  position:absolute;inset:0 0 auto;height:clamp(100px,16cqw,172px);
+  background:radial-gradient(ellipse 51% 94% at 0 0,var(--a),color-mix(in srgb,var(--a) 33%,transparent) 39%,transparent 87%),
+    radial-gradient(ellipse 51% 90% at 100% 0,var(--b),color-mix(in srgb,var(--b) 38%,transparent) 35%,transparent 89%),
+    linear-gradient(90deg,color-mix(in srgb,var(--a) 56%,transparent),color-mix(in srgb,var(--core) 62%,transparent),color-mix(in srgb,var(--b) 55%,transparent));
+  mask-image:linear-gradient(black,rgba(0,0,0,.52) 9%,rgba(0,0,0,.28) 24%,transparent 85%);
+  opacity:calc(.65 + .4 * var(--high));
+}
+.rim-pools,.rim-silk,.rim-cast {
+  position:absolute;left:var(--center,50%);top:var(--lip,32px);
+  width:calc(var(--span,220px) + clamp(146px,31vw,345px));
+}
+.rim-pools {
+  height:clamp(118px,19cqw,185px);transform:translate(-50%,-53%);
+}
+.rim-pools i {
+  position:absolute;inset:0;width:62%;background:radial-gradient(ellipse closest-side,currentColor 3%,color-mix(in srgb,currentColor 52%,transparent) 42%,transparent 100%);
+}
+.rim-pools i:first-child {
+  color:var(--a);left:-2%;opacity:calc(.52 + var(--mid)*.55);
+  transform:translateY(calc(-22% + var(--mid)*13%)) scale(calc(.88 + var(--mid)*.44),calc(1 + var(--mid)*.56));
+}
+.rim-pools i:nth-child(2) {
+  color:var(--b);left:40%;opacity:calc(.53 + var(--high)*.55);
+  transform:translateY(calc(-19% + var(--high)*8%)) scale(calc(.85 + var(--high)*.53),calc(.97 + var(--high)*.63));
+}
+.rim-pools i:last-child {
+  color:var(--core);left:19%;opacity:calc(.52 + var(--bass)*.62);
+  transform:translateY(calc(-2% + var(--bass)*10%)) scale(calc(.78 + var(--bass)*.56),calc(.55 + var(--bass)*.88));
+}
+.rim-cast {
+  height:160px;background:radial-gradient(ellipse closest-side,white 0%,var(--core) 19%,transparent 100%);
+  animation:rim-cast 1.26s cubic-bezier(.14,.68,.24,1) both;
+}
+@keyframes rim-cast {
+  0% {transform:translate(-50%,-60%) scale(.18,.06);opacity:0}
+  24% {opacity:.78}
+  100% {transform:translate(-50%,-45%) scale(1.65,1.26);opacity:0}
+}
+.rim-cursor {
+  position:absolute;left:var(--meter);top:-82px;width:clamp(116px,31cqw,480px);height:202px;
+  transform:translateX(-50%);transition:left .23s cubic-bezier(.15,.8,.32,1);
+  background:radial-gradient(ellipse closest-side,white, var(--a) 23%,transparent 100%);
+}
+.rim-silk {
+  transform:translate(-50%,-32%);height:clamp(48px,8cqw,85px);width:min(98%,calc(var(--span) + 36%));
+  overflow:visible;mix-blend-mode:screen;opacity:calc(var(--energy,0)*1.2)
+}
+.rim:not([data-tone=music]) .rim-silk, .rim[data-playing=false] .rim-silk {display:none}
+.rim-thread:nth-child(1) {stroke-width:26;filter:blur(7px)}
+.rim-thread:nth-child(2) {stroke-width:10;filter:blur(3px)}
+.rim-thread:nth-child(3) {stroke-width:1.7}
+.rim-thread:nth-child(4) {stroke-width:.85;opacity:.7}
+.rim-thread:nth-child(5) {stroke-width:1.2;opacity:.55}
+.rim-trace {position:absolute;inset:0;overflow:visible;height:calc(var(--lip,45px) + 35px)}
+.rim-diffuse {filter:blur(12px);opacity:calc(.6 + var(--mid)*.5)}
+.rim-glints {display:none;filter:drop-shadow(0 0 3px white) drop-shadow(0 0 7px var(--core))}
+.rim[data-tone=music][data-playing=true] .rim-glints {display:inline}
+.rim-glints use:first-child {stroke-dashoffset:calc(-48.5 + var(--reach)*var(--left-stop,0));opacity:var(--mid)}
+.rim-glints use:last-child {stroke-dashoffset:calc(-48.5 - var(--reach)*var(--right-stop,0));opacity:var(--high)}
+.rim-bloom {filter:blur(3px);opacity:.94}
+.rim-core {opacity:calc(.4 + var(--high)*.56)}
+.rim-edge[data-meter=true] :is(.rim-outline,.rim-core) {opacity:.28}
+.rim:is([data-tone=volume],[data-tone=brightness]) :is(.rim-diffuse,.rim-bloom) {opacity:.38}
+.rim-meter {transition:stroke-dashoffset .23s cubic-bezier(.15,.8,.32,1);filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 9px var(--b))}
+.rim-flare {stroke-dashoffset:13;opacity:0;animation:rim-travel 1.58s cubic-bezier(.2,.6,.3,1) both;filter:drop-shadow(0 0 3px white) drop-shadow(0 0 10px var(--a))}
+.rim[data-tone=flow] .rim-flare {animation-iteration-count:3;animation-direction:alternate}
+
+@keyframes rim-travel {
+  0% {stroke-dashoffset:13;opacity:0}
+  12%,79% {opacity:.96}
+  100% {stroke-dashoffset:-100;opacity:0}
+}
+
+@keyframes rim-arrive{from{opacity:0}to{opacity:1}}
+.rim[data-tone=music]{--bass:0;--mid:0;--high:0}
+.rim[data-tone=music] .rim-crown{opacity:calc(.32 + var(--high)*.48)}
+.rim[data-tone=music] .rim-aura{opacity:calc(var(--light)*(.52 + .46 * var(--energy)))}
+.rim[data-tone=music] .rim-edge{opacity:calc(var(--light)*(.65 + .34 * var(--mid)))}
+.rim[data-open=true]{--light:.58}
+.rim[data-open=true] :is(.rim-silk,.rim-cast,.rim-flare){display:none}
+.rim[data-static=true] :is(.rim-silk,.rim-glints,.rim-cast,.rim-flare){display:none}
+.rim[data-static=true],.rim[data-static=true] *{animation:none!important;transition:none!important}
+.rim[data-static=true] .rim-pools{opacity:.63}
+.rim[data-playing=false][data-tone=music]{--light:.6}
+.rim[data-end=true]{animation:rim-depart .22s ease-in forwards}
+@keyframes rim-depart{to{opacity:0}}
+html[data-motion-off=true] .rim,html[data-motion-off=true] .rim *{animation:none!important;transition:none!important}

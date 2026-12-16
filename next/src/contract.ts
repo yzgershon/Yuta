@@ -59,7 +59,7 @@ export interface AppState {
   hud?:{kind:'volume'|'brightness';value:number;label:string;muted:boolean;expires:number};
   lyrics?:LyricsState|null;
   media:Media|null;
-  stats:null|{cpu:number;memoryUsed:number;memoryTotal:number;down:number;up:number;storageFree:number;storageTotal:number;uptime:number;battery:number|null;charging:boolean;cpuHistory:number[];};
+  stats:null|{cpu:number;memoryUsed:number;memoryTotal:number;down:number;up:number;storageFree:number;storageTotal:number;uptime:number;battery:number|null;charging:boolean;cpuHistory:number[];downHistory?:number[];upHistory?:number[];};
   audio:null|{volume:number;muted:boolean;output:string;devices:{id:string;name:string;active:boolean}[];levels:number[];};
   mixer:{id:string;name:string;volume:number;muted:boolean;active:boolean}[];
   brightness:number|null;
