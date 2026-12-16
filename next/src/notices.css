@@ -70,6 +70,25 @@ html[data-design=refined] .compact-media{gap:9px}
 html[data-design=refined] .closed-body:has(.compact-media){padding-inline:15px}
 html[data-design=refined][data-dock=side] .closed-body:has(.compact-media){padding:12px 5px}
 html[data-design=refined] .compact-media .compact-title{font-size:12.5px;letter-spacing:-.15px}
+/* One opacity envelope per surface. A second fade on the parent used to
+   multiply the music opacity down to near-black during a collapse. */
+.island .panel-layer{animation:none}
+/* The incoming closed button occupies the whole clip. Never let its static
+   position push the outgoing panel below the clipped area. */
+.island-position:not(.bar-composition) .panel-layer{top:0}
+.island .panel-layer[aria-hidden=true]{opacity:0;pointer-events:none;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+  .island .panel-fade{opacity:1;transition:opacity .16s .048s ease-out}
+  .island .panel-fade[aria-hidden=true]{transition:opacity .115s cubic-bezier(.35,0,.7,1)}
+  @starting-style{.island .panel-fade{opacity:0}}
+}
+html[data-design=refined][data-dock=notch] .is-closed .closed-body:has(.compact-media){animation:none}
+html[data-design=refined][data-dock=notch] .closed-body .compact-media{max-width:var(--track-inner,214px)}
+@media(prefers-reduced-motion:no-preference){
+  html[data-design=refined][data-dock=notch] .is-closed .closed-body .compact-media{
+    animation:resolve-content .18s .035s ease-out both
+  }
+}
 @media(prefers-reduced-motion:no-preference){
   html[data-motion-off=false][data-scene=music] .track-stack,html[data-motion-off=false][data-scene=music] .track-controls,
   html[data-motion-off=false][data-scene=music] .track-notice .seek{animation:track-settle .25s .14s ease-out both}

@@ -50,6 +50,7 @@ function installFixture(initial) {
     },
     command: async (name, args) => {
       if (name === 'settings.update') window.__fixture({settings: args});
+      if (name === 'ui.bounds') window.__lastBounds = args;
       return {ok: true};
     },
   };
@@ -60,7 +61,16 @@ function installFixture(initial) {
     window.__framesReady = new Promise(resolve => {
       const frame = () => {
         const rect = element.getBoundingClientRect();
-        window.__frames.push({ms: Math.round(performance.now() - start), height: rect.height, width: rect.width});
+        const panel = element.querySelector('.expanded-content');
+        const exiting = !!panel?.matches('[aria-hidden="true"]');
+        const hit = window.__lastBounds;
+        window.__frames.push({
+          ms: Math.round(performance.now() - start), height: rect.height, width: rect.width,
+          exiting, inert: exiting && panel.inert && getComputedStyle(panel).pointerEvents === 'none',
+          painted: exiting && Number(getComputedStyle(panel).opacity) > .02 &&
+            Math.abs(panel.getBoundingClientRect().top - rect.top) < 2,
+          closedHit: hit?.mode === 'closed' ? hit.height : undefined,
+        });
         if (performance.now() - start < duration) requestAnimationFrame(frame);
         else resolve(window.__frames);
       };
@@ -147,6 +157,35 @@ function distinctInteriorHeights(frames, resting) {
           const finalBounds = await page.locator('.island').boundingBox();
           assert.ok(Math.abs(finalBounds.height - resting) < .5, label + ' closes to its correct compact height');
 
+          if (!negative) {
+            // As soon as the open controls start fading away, their former
+            // positions belong to the window behind the notch.
+            assert.ok(closed.every(f => !f.exiting || f.inert), label + ' never leaves a live button on the departing panel');
+            assert.ok(closed.every(f => f.closedHit === undefined || f.closedHit <= resting + 1), label + ' immediately releases the lower edge');
+            assert.equal(await page.locator('.panel-layer').count(), 0, label + ' unmounts the outgoing panel');
+            if (!reduced && profile === 'balanced' && !avoiding) {
+              // Record an interruption before a normal exit finishes. A second
+              // expansion should reuse the panel without a stale inert state.
+              const interrupted = await page.evaluate(async () => {
+                const next = () => new Promise(r => requestAnimationFrame(r));
+                window.__ui({type:'expand'});
+                for(let i=0;i<5;i++) await next();
+                window.__ui({type:'forceCollapse'});
+                await next();
+                const outgoing = document.querySelector('.panel-layer');
+                const observed = !!outgoing?.inert && Number(getComputedStyle(outgoing).opacity) > 0 &&
+                  Math.abs(outgoing.getBoundingClientRect().top - document.querySelector('.island').getBoundingClientRect().top) < 2;
+                window.__ui({type:'expand'});
+                return observed;
+              });
+              assert.ok(interrupted || closed.some(f => f.painted), 'Home remains painted on the first close frame');
+              await page.waitForTimeout(630);
+              await page.getByRole('tab',{name:'Home',exact:true}).waitFor();
+              const restored = await page.locator('.panel-layer').evaluateAll(items => items.map(el =>
+                !el.inert && !el.hasAttribute('aria-hidden') && getComputedStyle(el).opacity === '1'));
+              assert.deepEqual(restored,[true],label + ' rapid reopen restores one operable panel');
+            }
+          }
           const openHeights = distinctInteriorHeights(opened, resting);
           const closeHeights = distinctInteriorHeights(closed, resting);
           cases.push({

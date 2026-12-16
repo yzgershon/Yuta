@@ -13,7 +13,7 @@ import {AgentBadge,AgentPreview,AgentCompletion,type AgentRequest} from './agent
 import {AgentAnswer} from './agent-answer';
 import {MorphSurface,ClosedIndicator,PrivacyDots} from './activity';
 import React,{useEffect,useLayoutEffect,useRef,useState,useCallback} from 'react';
-import {motion,useReducedMotion,type Transition} from 'framer-motion';
+import {AnimatePresence,motion,usePresence,useReducedMotion,type Transition} from 'framer-motion';
 import type {AppState,Command,Tab} from './contract';
 import {refinedFrame} from './notch-motion';
 import {incomingCaller} from './incoming-call';
@@ -31,6 +31,27 @@ import {NotificationSurface} from './notifications';
 import {SystemHud,BarSurface} from './shell';
 const dimensions:Record<Tab,[number,number]>={notifications:[640,336],darch:[760,366],home:[640,330],media:[620,290],controls:[620,240],bluetooth:[620,260],clipboard:[640,360],focus:[620,340],weather:[620,300],teleprompter:[620,300],capture:[620,250],stats:[620,294],shelf:[640,340],mixer:[640,360],agents:[680,420],stopwatch:[620,250]};
 function Clock({state,now}:{state:AppState;now:Date}){const s=state.settings;const time=now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',hour12:s.clockFormat==='12'}).split(' ');return <div className="closed-clock" style={{fontSize:s.clockSize==='small'?13:s.clockSize==='large'?16:14.5,fontWeight:s.clockWeight}}>{s.clockDate!=='off'&&<span className="closed-date">{s.clockDate==='day'?now.toLocaleDateString([],{weekday:'short'}):s.clockDate==='both'?now.toLocaleDateString([],{weekday:'short',day:'numeric'}):now.toLocaleDateString([],{month:'short',day:'numeric'})}</span>}<b>{time[0]}</b>{time[1]&&<small>{time[1]}</small>}</div>;}
+// Keep the outgoing panel painted during the first part of the shrink. It
+// immediately leaves the focus order, hit testing and accessibility tree.
+// Overlays, private surfaces and reduced-motion layouts skip this hold.
+function PanelLayer({width,height,animate,children}:React.PropsWithChildren<{width:number;height:number;animate:boolean}>){
+ const [present,remove]=usePresence();
+ const panel=useRef<HTMLDivElement>(null);
+ useLayoutEffect(()=>{
+  if(panel.current)panel.current.inert=!present;
+  if(present)return;
+  if(!animate){remove?.();return;}
+  // transitionend can be suppressed if the compositor is suspended mid-fade.
+  const fallback=setTimeout(()=>remove?.(),155);
+  return ()=>clearTimeout(fallback);
+ },[present,animate,remove]);
+ return <div ref={panel} className={'expanded-content panel-layer'+(animate?' panel-fade':'')}
+  style={{width,height}} aria-hidden={present?undefined:true}
+  onTransitionEnd={e=>{if(!present&&e.target===e.currentTarget&&e.propertyName==='opacity')remove?.();}}>
+  {children}
+ </div>;
+}
+
 export function App({refined=true}:{refined?:boolean}={}){
  const [state,setState]=useState<AppState>(emptyState);const [tab,setTab]=useState<Tab>('home');const [open,setOpen]=useState(isPreview);const [manualSlim,setSlim]=useState(false);const [avoiding,setAvoiding]=useState(false);const slim=manualSlim||avoiding&&!open;const [notice,setNotice]=useState('');const [now,setNow]=useState(new Date());const [idle,setIdle]=useState(false);const [previewSettings,setPreviewSettings]=useState(false);const [previewFullscreen,setPreviewFullscreen]=useState(false);const [viewportWidth,setViewportWidth]=useState(window.innerWidth);const [viewportHeight,setViewportHeight]=useState(window.innerHeight);const [visible,setVisible]=useState(true);
  const [mirrorOpen,setMirrorOpen]=useState(false);
@@ -190,15 +211,26 @@ export function App({refined=true}:{refined?:boolean}={}){
  const stripStart=Math.max(0,Math.min(axis-span,(state.layout?.anchor??axis/2)-span/2));
  const stripX=side?(s.position==='left'?0:viewportWidth-stripWidth):stripStart;
  const stripY=side?stripStart:0;
- const acceptsPointer=(e:{clientX:number;clientY:number})=>!flattened||
-  e.clientX>=stripX&&e.clientX<stripX+stripWidth&&e.clientY>=stripY&&e.clientY<stripY+stripHeight;
+ // A closing panel is decorative outside its final compact target. Report the
+ // same clipped hit area to Windows immediately, before the size tween finishes.
+ const compactBounds=(r:DOMRect)=>{
+  if(mode!=='closed'||side||bar)return r;
+  const w=Math.min(r.width,actualW*scale),h=Math.min(r.height,actualH*scale);
+  return {x:r.x+(r.width-w)/2,y:r.y,width:w,height:h};
+ };
+ const acceptsPointer=(e:{clientX:number;clientY:number})=>{
+  if(flattened)return e.clientX>=stripX&&e.clientX<stripX+stripWidth&&e.clientY>=stripY&&e.clientY<stripY+stripHeight;
+  if(mode!=='closed'||side||bar||!islandRef.current)return true;
+  const hit=compactBounds(islandRef.current.getBoundingClientRect()),ear=s.shape==='notch'?(refined?23:14)*scale:0;
+  return e.clientX>=hit.x-ear&&e.clientX<hit.x+hit.width+ear&&e.clientY>=hit.y&&e.clientY<hit.y+hit.height;
+ };
 
  useLayoutEffect(()=>{
   const element=islandRef.current;
   if(settingsRoute||fullscreen||!element)return;
   let previous='';
   const report=()=>{
-   const r=element.getBoundingClientRect();
+   const r=compactBounds(element.getBoundingClientRect());
    const key=[mode,r.x,r.y,r.width,r.height,stripX,stripY,stripWidth,stripHeight].join(',');
    if(key===previous)return;
    previous=key;
@@ -215,7 +247,7 @@ export function App({refined=true}:{refined?:boolean}={}){
   const interval=setInterval(report,500);
   return()=>{observer.disconnect();clearInterval(interval);};
  },[mode,scale,side,s.shape,refined,flattened,stripX,stripY,stripWidth,stripHeight,settingsRoute,fullscreen,actualW,actualH]);
- const style={'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':displayOpen?material:flowActive||hudActive||notificationActive||morphActive||agentActive?'#0c0d12':s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
+ const style={'--track-inner':`${Math.max(0,actualW-30)}px`,'--bar-width':`${barW}px`,'--bar-height':`${barH}px`,'--accent':s.accent,'--material':displayOpen?material:flowActive||hudActive||notificationActive||morphActive||agentActive?'#0c0d12':s.restingColor,'--card-bg':s.cardTone==='light'?'rgba(255,255,255,.055)':s.cardTone==='darker'?'rgba(0,0,0,.62)':'rgba(0,0,0,.38)','--card-hover':s.cardTone==='light'?'rgba(255,255,255,.09)':'rgba(255,255,255,.08)','--card-ring':s.cardTone==='light'?'transparent':'rgba(255,255,255,.06)'} as React.CSSProperties;
  function openAgents(target?:{sessionId:string;requestId?:string}){
    setAgentSelection(target);setAnswering(null);setRequestPreviewUntil(0);
    if(target)void run('agents.dismiss',{id:target.requestId??target.sessionId});
@@ -249,7 +281,11 @@ export function App({refined=true}:{refined?:boolean}={}){
  <div className="island-clip">
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
- {agentActive&&answering?<AgentAnswer key={answering.id} onHeight={setAnswerHeight} request={currentAnswer||answering} stale={!currentAnswer} sessionTitle={state.agents?.sessions.find(s=>s.id===answering.sessionId)?.title} run={run} close={()=>{void run('agents.dismiss',{id:answering.id});setAnswering(null);setRequestPreviewUntil(0);}}/>:agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} sessionTitle={state.agents?.sessions.find(s=>s.id===agentRequest.sessionId)?.title} open={()=>{if(agentRequest.kind==='question'){setAnswerHeight(186);setAnswering(agentRequest);void run('agents.dismiss',{id:agentRequest.id});}else openAgents({sessionId:agentRequest.sessionId,requestId:agentRequest.id});}}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={()=>openAgents({sessionId:agentDone.id})}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen?<div className="expanded-content" style={{width,height}}><header className={`notch-header ${width<480?'header-narrow':''}`}>
+ {agentActive&&answering?<AgentAnswer key={answering.id} onHeight={setAnswerHeight} request={currentAnswer||answering} stale={!currentAnswer} sessionTitle={state.agents?.sessions.find(s=>s.id===answering.sessionId)?.title} run={run} close={()=>{void run('agents.dismiss',{id:answering.id});setAnswering(null);setRequestPreviewUntil(0);}}/>:agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} sessionTitle={state.agents?.sessions.find(s=>s.id===agentRequest.sessionId)?.title} open={()=>{if(agentRequest.kind==='question'){setAnswerHeight(186);setAnswering(agentRequest);void run('agents.dismiss',{id:agentRequest.id});}else openAgents({sessionId:agentRequest.sessionId,requestId:agentRequest.id});}}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={()=>openAgents({sessionId:agentDone.id})}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen||bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
+ {(displayOpen||visible&&mode!=='preview')&&<AnimatePresence initial={false}>
+  {displayOpen&&<PanelLayer key="panel" width={width} height={height}
+   animate={refined&&!side&&!bar&&!reduced&&!mirrorOpen&&!['darch','capture','notifications','agents','clipboard','teleprompter'].includes(tab)}>
+   <header className={`notch-header ${width<480?'header-narrow':''}`}>
  <div className="header-status">
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>
   <IconButton name="pin" label={s.keepOpen?'Unpin':'Keep open'} active={s.keepOpen} onClick={()=>void run('settings.update',{keepOpen:!s.keepOpen})}/>
@@ -268,7 +304,9 @@ export function App({refined=true}:{refined?:boolean}={}){
   order.splice(order.indexOf(to),0,from);
   void run('settings.update',{tabOrder:order});
  }}/>
- </header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab} initialAgent={agentSelection}/>}</main></div>:bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
+ </header><main className="panel-body" role="tabpanel" aria-label={mirrorOpen?'Phone mirror':tabNames[tab]} key={mirrorOpen?'mirror':tab}>{mirrorOpen?<MirrorSurface state={state} run={run} onWirelessSetupChange={setWirelessSetup}/>:<Panel state={state} run={run} select={select} tab={tab} initialAgent={agentSelection}/>}</main>
+  </PanelLayer>}
+ </AnimatePresence>}
  {darchMounted&&<DarchHost active={displayOpen&&!mirrorOpen&&tab==='darch'} layoutKey={`${s.position}|${s.shape}|${width}|${height}|${scale}|${tabs.length}|${barW}|${barH}`}><DarchPanel state={state} run={run} active={displayOpen&&!mirrorOpen&&tab==='darch'} onDialog={value=>{darchDialog.current=value;}}/></DarchHost>}
  </div></motion.div></div>{notice&&<div className="toast" role="status">{notice}</div>}
  </div>;
