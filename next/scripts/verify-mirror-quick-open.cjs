@@ -93,22 +93,33 @@ const wifi = {id: choices[1].address, name: choices[1].name, status: 'device', t
   const geometry = async (page, label) => {
     await page.waitForTimeout(350);
     const result = await page.getByRole('button', {name: 'Mirror phone', exact: true}).evaluate(phone => {
-      const downloads = document.querySelector('.download-indicator');
-      const button = downloads?.querySelector('button');
+      const button = document.querySelector('.header-status button[aria-label="Files"]');
       const p = phone.getBoundingClientRect(), d = button?.getBoundingClientRect();
       return {
-        sibling: phone.nextElementSibling === downloads,
+        sibling: phone.previousElementSibling === button,
         sameSize: !!d && Math.abs(p.width - d.width) < 0.1 && Math.abs(p.height - d.height) < 0.1,
-        left: !!d && p.right <= d.left + 1,
+        left: !!d && d.right <= p.left + 1,
         hit: phone.contains(document.elementFromPoint(p.x + p.width / 2, p.y + p.height / 2)),
         tooltip: phone.title,
       };
     });
-    check(result.sibling && result.sameSize && result.left && result.hit && result.tooltip === 'Mirror phone', label + ': Phone immediately precedes Downloads with matching accessible chrome', result);
+    check(result.sibling && result.sameSize && result.left && result.hit && result.tooltip === 'Mirror phone', label + ': Files immediately precedes Phone with matching accessible chrome', result);
   };
   try {
     const page = await open();
     await geometry(page, 'Top header');
+    check(await page.locator('.header-status>button').first().getAttribute('aria-label')==='Settings','Settings is the leftmost toolbar button');
+    check(await page.getByRole('button',{name:'Quit Notch',exact:true}).count()===0,'Quit action is outside the toolbar');
+    check(await page.getByRole('button',{name:'Downloads',exact:true}).count()===0,
+      'The standalone download button is absent when tracking is enabled');
+    const actions=await page.locator('.header-status').boundingBox();
+    const tabs=await page.getByRole('tablist',{name:'Notch panels'}).boundingBox();
+    check(actions.x+actions.width<=tabs.x+1,'Toolbar actions sit left of the tab rail');
+    await page.getByRole('button',{name:'Files',exact:true}).click();
+    await page.getByRole('tabpanel',{name:'Files',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Recent downloads',exact:true}).click();
+    await page.getByRole('region',{name:'Recent downloads',exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Home',exact:true}).click();
     await page.getByRole('button', {name: 'Tools', exact: true}).click();
     check(await page.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: /^Phone mirror/}).count() === 0, 'Tools has no duplicate mirror entry');
     await page.keyboard.press('Escape');

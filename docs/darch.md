@@ -18,7 +18,7 @@ Disconnect from Yuta Settings or from **Darch Settings → Connected apps** to r
 
 The matching Darch API is deployed, and Yuta 0.3.0 includes the native client and compact workspace. The local preview and automated integration fixtures use sample accounts. Production sign-in, embedded cookies in the installed WebView2 runtime, and real-account cross-device sync remain separate from those fixture checks; connect your account to use the live workspace. Yuta reports connection errors instead of displaying sample data in the installed app.
 
-The native client is fixed to `https://darch-sepia.vercel.app/`. API details live in the Darch repository's `docs/API.md`. It uses native browser authorization with PKCE, rotating access and refresh tokens, and an explicit scope list. Read-only projections, a versioned full workspace, Focus commands, and aliases for Darch's remaining feature handlers are available under `/api/v1/`.
+The native client is fixed to `https://darch-rho.vercel.app/`. API details live in the Darch repository's `docs/API.md`. It uses native browser authorization with PKCE, rotating access and refresh tokens, and an explicit scope list. Read-only projections, a versioned full workspace, Focus commands, and aliases for Darch's remaining feature handlers are available under `/api/v1/`.
 
 ## Schoology extension
 

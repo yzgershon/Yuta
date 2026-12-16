@@ -1,26 +1,32 @@
+import {NotificationInbox} from './notification-inbox';
+import {FileShelf} from './file-shelf';
 import {YutaHome} from './yuta-home';
-import {AgentPanel} from './agents';
+import {AgentPanel} from './agent-browser';
 import {WeatherWorkspace} from './weather';
 import {FocusWorkspace} from './focus';
 import {ClipboardWorkspace} from './clipboard';
 import {ListeningRoom} from './media/ListeningRoom';
+import {songStyle,useArtworkPalette} from './media/palette';
+import {CompactSpectrum} from './spectrum';
 import './capture.css';
-import {PhoneLinkPanel} from './phone';
 import {liveVoice} from './live-audio';
 import {VoiceGate} from './voice-gate';
 import React,{useState,useEffect,useRef,useLayoutEffect} from 'react';
 import type {AppState,Command,Tab} from './contract';
 import {I,IconButton,Empty,Segments,ClockTime,Seek,bytes,WeatherIcon,weatherLabel} from './components';
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
-export type PanelProps={state:AppState;run:Run;select:(tab:Tab)=>void};
+export type PanelProps={state:AppState;run:Run;select:(tab:Tab)=>void;initialAgent?:{sessionId:string;requestId?:string}};
 export function Mixer({state,run}:PanelProps){return <section className="mixer-panel"><div className="panel-title"><strong>Volume mixer</strong><button className="text-button subdued" onClick={()=>void run('utility.open',{target:'audioSettings'})}>Sound settings <I name="arrow" size={12}/></button></div><label className="output-selector card"><I name="audio"/><select aria-label="Audio output" value={state.audio?.devices.find(d=>d.active)?.id||''} disabled={!state.audio} onChange={e=>void run('audio.output',{id:e.target.value})}>{state.audio?.devices.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label><ControlSlider name="volume" label="Master volume" value={state.audio?.volume??null} change={volume=>run('audio.volume',{volume})}/><div className="mixer-list scroll">{state.mixer.length?state.mixer.map(s=><div className="mixer-session" key={s.id}><IconButton name={s.muted?'mute':'volume'} label={`${s.muted?'Unmute':'Mute'} ${s.name}`} onClick={()=>void run('audio.sessionMute',{id:s.id})}/><ControlSlider name="volume" label={s.name} value={s.volume} change={volume=>run('audio.sessionVolume',{id:s.id,volume})}/><i className={s.active?'session-active':''}/></div>):<Empty icon="mixer" title="No app audio sessions" detail="Apps appear here when they open an audio stream."/>}</div></section>;}
 export function MediaCard({state,run,full=false}:{state:AppState;run:Run;full?:boolean}){
  const m=state.media;const [now,setNow]=useState(Date.now());useEffect(()=>{if(!m?.playing)return;const t=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(t);},[m?.playing]);
- const position=m?Math.min(m.duration,m.position+(m.playing?Math.max(0,now-m.updatedAt)/1000:0)):0;
- return <div className={`media-card card ${full?'full-media':''}`}>
+ const palette=useArtworkPalette(m?.artwork);
+ const position=m?Math.min(m.duration||Infinity,m.position+(m.playing?Math.max(0,now-m.updatedAt)/1000:0)):0;
+ return <div className={`media-card card ${full?'full-media':''} ${m?.artwork?'has-art':''}`} style={songStyle(palette)}>
   {m?.artwork&&<div className="album-wash" style={{backgroundImage:`url(${m.artwork})`}}/>}
-  <div className="track"><div className="artwork">{m?.artwork?<img src={m.artwork} alt="Album cover"/>:<I name="musicNotes" size={full?40:22}/>}</div><div className="track-text"><strong title={m?.title}>{m?.title||'Not playing'}</strong><span title={m?.artist}>{m?.artist||(full?'Choose something you love':'Play something to see it here')}</span></div></div>
-  <Seek position={position} duration={m?.duration||0} onSeek={position=>void run('media.seek',{position})} disabled={!m?.canSeek}/>
+  <div className="track"><div className="artwork">{m?.artwork?<img src={m.artwork} alt="Album cover"/>:<I name="musicNotes" size={full?40:22}/>}</div><div className="track-text"><strong title={m?.title}>{m?.title||'Not playing'}</strong><span title={m?.artist}>{m?.artist||(full?'Choose something you love':'Play something to see it here')}</span></div>
+    {m?.playing&&state.settings.musicVisualizer&&<CompactSpectrum width={51} height={23} levels={state.audio?.levels} tint={palette.accent}/>}
+  </div>
+  <Seek wave={!!m?.playing&&state.settings.musicVisualizer} position={position} duration={m?.duration||0} onSeek={position=>void run('media.seek',{position})} disabled={!m?.canSeek}/>
   <div className="transport"><IconButton name="previous" label="Previous track" disabled={!m} onClick={()=>void run('media.previous')}/><IconButton name={m?.playing?'pause':'play'} label={m?.playing?'Pause':'Play'} className="play-button" disabled={!m} onClick={()=>void run('media.playPause')}/><IconButton name="next" label="Next track" disabled={!m} onClick={()=>void run('media.next')}/></div>
  </div>;
 }
@@ -82,20 +88,28 @@ export function Weather({state,run}:PanelProps){return <WeatherWorkspace state={
 
 export function Stats({state,run}:PanelProps){
  const s=state.stats;const hidden=Array.isArray(state.settings.hiddenStats)?state.settings.hiddenStats:[];
+ const uptime=s?.uptime||0;
+ const elapsed=uptime<3600?Math.floor(uptime/60)+' min':uptime<86400?
+   Math.floor(uptime/3600)+'h '+Math.floor(uptime%3600/60)+'m':
+   Math.floor(uptime/86400)+'d '+Math.floor(uptime%86400/3600)+'h';
  const rows=[
   {icon:'cpu',title:'CPU',value:s?`${Math.round(s.cpu)}%`:'—',sub:'',percent:s?.cpu,color:'#5ac8fa'},
   {icon:'memory',title:'Memory',value:s?bytes(s.memoryUsed):'—',sub:s?`of ${bytes(s.memoryTotal)}`:'',percent:s&&s.memoryTotal>0?s.memoryUsed/s.memoryTotal*100:0,color:'#bf5af2'},
   {icon:'network',title:'Network',value:s?`↓ ${bytes(s.down)}/s`:'—',sub:s?`↑ ${bytes(s.up)}/s`:'',color:'#30d158'},
   {icon:'storage',title:'Storage',value:s?`${bytes(s.storageFree)} free`:'—',sub:s?`of ${bytes(s.storageTotal)}`:'',percent:s&&s.storageTotal>0?100-s.storageFree/s.storageTotal*100:0,color:'#ff9f0a'},
   {icon:'battery',title:'Battery',value:s?.battery!=null?`${s.battery}%`:'—',sub:s?.battery==null?'Unavailable':s.charging?'Charging':'On battery',percent:s?.battery??0,color:'#34c759'},
-  {icon:'uptime',title:'Uptime',value:s?`${Math.floor(s.uptime/86400)}d ${Math.floor(s.uptime%86400/3600)}h`:'—',sub:'since last restart',color:'#ffd60a'}
+  {icon:'uptime',title:'Uptime',value:s?elapsed:'—',sub:'since last restart',color:'#ffd60a'}
  ] as const;
  const history=(s?.cpuHistory||[]).slice(-40);
- const cpuLine=history.map((value,i)=>`${99-(history.length-1-i)*98/39},${17-Math.max(0,Math.min(100,value))*.16}`).join(' ');
- return <section className="stats-panel"><div className="stats-grid" style={{gridTemplateColumns:`repeat(${Math.min(3,Math.max(1,rows.filter(r=>!hidden.includes(r.icon)&&(r.icon!=='battery'||s?.battery!=null)).length))},minmax(0,1fr))`}}>{rows.filter(r=>!hidden.includes(r.icon)&&(r.icon!=='battery'||s?.battery!=null)).map(r=>{
+ const cpuLine=history.map((value,i)=>`${99-(history.length-1-i)*98/Math.max(1,history.length-1)},${17-Math.max(0,Math.min(100,value))*.16}`).join(' ');
+ const visible=rows.filter(r=>!hidden.includes(r.icon)&&(r.icon!=='battery'||s?.battery!=null));
+ const columns=visible.length===4?2:Math.min(3,Math.max(1,visible.length));
+ return <section className="stats-panel">
+  {!visible.length&&<div className="stats-hidden"><I name="stats" size={24}/>All stats hidden<button className="small-button" onClick={()=>void run('settings.update',{hiddenStats:[]})}>Show all stats</button></div>}
+  <div className="stats-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>{visible.map(r=>{
   const level='percent'in r?Math.max(0,Math.min(100,r.percent||0)):0;
   const color=level>=85&&r.icon!=='battery'?'#ff453a':r.color;
-  return <div className="stat-card card" key={r.title}><small><I name={r.icon==="network"?"down":r.icon} style={{color:r.color}}/>{r.title}</small><strong>{r.value}</strong>{r.icon==='cpu'?<svg className="cpu-sparkline" viewBox="0 0 100 18" preserveAspectRatio="none" role="img" aria-label="Recent CPU usage"><polyline points={cpuLine} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/>{history.length===1&&<circle cx="99" cy={17-Math.max(0,Math.min(100,history[0]))*.16} r=".75" fill={color}/>}</svg>:'percent'in r?<div className="meter"><i style={{width:`${level}%`,background:color}}/></div>:null}{r.icon!=='cpu'&&<span>{r.sub}</span>}</div>;
+  return <div className="stat-card card" key={r.title} data-stat={r.icon} style={{'--stat-tone':color} as React.CSSProperties}><small><I name={r.icon==="network"?"down":r.icon} style={{color:r.color}}/>{r.title}</small><strong>{r.value}</strong>{r.icon==='cpu'?<svg className="cpu-sparkline" viewBox="0 0 100 18" preserveAspectRatio="none" role="img" aria-label="Recent CPU usage"><polygon points={'1,18 '+cpuLine+' 99,18'} opacity=".1" fill={color}/><polyline points={cpuLine} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/>{history.length===1&&<circle cx="99" cy={17-Math.max(0,Math.min(100,history[0]))*.16} r=".75" fill={color}/>}</svg>:'percent'in r?<div className="meter"><i style={{width:`${level}%`,background:color}}/></div>:null}{r.icon!=='cpu'&&<span>{r.sub}</span>}</div>;
  })}</div><button className="small-button task-manager" onClick={()=>void run('utility.open',{target:'taskManager'})}><I name="stats"/>Open Task Manager</button></section>;
 }
 export function Teleprompter({state,run}:PanelProps){
@@ -118,13 +132,6 @@ export function Capture({state,run}:PanelProps){
  const [systemAudio,setSystemAudio]=useState(true),[microphone,setMicrophone]=useState(false);const recording=state.recording;const active=recording&&['starting','recording','stopping'].includes(recording.status);
  return <div className="capture-grid"><section className="card"><strong><I name="camera"/>Screenshot</strong><div className="capture-actions"><button onClick={()=>void run('capture.screenshot',{mode:'full'})}><I name="monitor" size={20}/>Full screen</button><button onClick={()=>void run('capture.screenshot',{mode:'area'})}><I name="crop" size={20}/>Area</button></div><p>Saved to Pictures / Notch Screenshots and copied, ready to paste.</p></section><section className="card"><strong><I name="record" className="danger"/>Screen recording</strong>{active?<div className="recording-active"><span className="recording-dot"/><strong>{recording.status==='recording'?'Recording':recording.status==='starting'?'Preparing capture':'Saving recording'}</strong><span>{bytes(recording.bytes)}</span><button className="white-button" disabled={recording.status==='stopping'} onClick={()=>void run('capture.stop')}><I name="record"/>Stop</button><button className="small-button" onClick={()=>void run('capture.cancel')}>Discard</button></div>:<><div className="capture-actions"><button onClick={()=>void run('capture.record',{mode:'full',systemAudio,microphone})}><I name="monitor" size={20}/>Full screen</button><button onClick={()=>void run('capture.record',{mode:'area',systemAudio,microphone})}><I name="crop" size={20}/>Area</button></div><div className="recording-options"><label><input type="checkbox" checked={systemAudio} onChange={e=>setSystemAudio(e.target.checked)}/>System audio</label><label><input type="checkbox" checked={microphone} onChange={e=>setMicrophone(e.target.checked)}/>Microphone</label></div></>}{recording?.status==='complete'?<button className="recording-result" onClick={()=>void run('capture.reveal')}><I name="shelf"/>Show saved recording</button>:<p>{recording?.error||'Saved to Videos / Notch Recordings.'}</p>}</section></div>;
 }
-export function Shelf({state,run}:PanelProps){
- const [phone,setPhone]=useState(false);
- const share=async()=>{setPhone(true);if(state.shelf.length)await run('phone.offer',{ids:state.shelf.map(f=>f.id)});};
- return <section className="shelf" onDragOver={e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();}} onDrop={e=>{e.preventDefault();if(window.notch?.addDroppedFiles)void window.notch.addDroppedFiles(Array.from(e.dataTransfer.files)).then(r=>{if(!r.ok)throw new Error(r.error);});}}>
- <div className="panel-title"><strong>Drop Shelf {state.shelf.length>0&&`(${state.shelf.length})`}</strong><button className="small-button" onClick={()=>void share()}><I name="phone"/>Send to phone</button><IconButton name="copy" label="Copy all files" disabled={!state.shelf.length} onClick={()=>void run('shelf.copyAll')}/><IconButton name="delete" label="Clear shelf" disabled={!state.shelf.length} onClick={()=>void run('shelf.clear')}/><IconButton name="plus" label="Add files" onClick={()=>void run('shelf.add')}/></div>
- <div className="shelf-files scroll">{state.shelf.length?state.shelf.map(f=><article className="shelf-file card" draggable onDragStart={e=>{e.preventDefault();void run('shelf.drag',{id:f.id});}} key={f.id}><button onClick={()=>void run('shelf.open',{id:f.id})}><I name="file" size={32}/><strong>{f.name}</strong><span>{bytes(f.size)}</span></button><div className="shelf-actions"><IconButton name="copy" label={`Copy ${f.name}`} onClick={()=>void run('shelf.copy',{id:f.id})}/><IconButton name="download" label={`Save ${f.name}`} onClick={()=>void run('shelf.save',{id:f.id})}/><IconButton name="close" label={`Remove ${f.name} from shelf`} onClick={()=>void run('shelf.remove',{id:f.id})}/></div></article>):<div className="shelf-empty"><Empty icon="shelf" title="A place for files in transit" detail="Drop files here, then drag them into another app."/><button className="small-button" onClick={()=>setPhone(true)}>Or get files from your phone <I name="phone"/></button></div>}</div>
- {phone&&<PhoneLinkPanel state={state} run={run} close={()=>setPhone(false)}/>}</section>;
-}
-export function Stopwatch({state,run}:PanelProps){const [now,setNow]=useState(Date.now());useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),80);return()=>clearInterval(id);},[]);const s=state.stopwatch;const elapsed=s.elapsed+(s.running?now-(s.startedAt||now):0);return <div className="stopwatch"><strong><ClockTime seconds={elapsed/1000}/><small>.{String(Math.floor(elapsed%1000/10)).padStart(2,'0')}</small></strong><div><IconButton name="reset" label="Reset stopwatch" onClick={()=>void run('stopwatch.reset')}/><IconButton name={s.running?'pause':'play'} label={s.running?'Pause stopwatch':'Start stopwatch'} className="play-button" onClick={()=>void run('stopwatch.toggle')}/></div></div>;}
-export function Panel({tab,...props}:PanelProps&{tab:Tab}){switch(tab){case'home':return<Home {...props}/>;case'media':return<Media {...props}/>;case'controls':return<Controls {...props}/>;case'bluetooth':return<BluetoothPanel {...props}/>;case'clipboard':return<ClipboardPanel {...props}/>;case'focus':return<Focus {...props}/>;case'weather':return<Weather {...props}/>;case'teleprompter':return<Teleprompter {...props}/>;case'capture':return<Capture {...props}/>;case'stats':return<Stats {...props}/>;case'shelf':return<Shelf {...props}/>;case'stopwatch':return<Stopwatch {...props}/>;case'mixer':return<Mixer {...props}/>;case'agents':return<AgentPanel state={props.state} run={props.run}/>;}}
+export const Shelf=FileShelf;
+export function Stopwatch({state,run}:PanelProps){const [now,setNow]=useState(Date.now());const s=state.stopwatch;useEffect(()=>{if(!s.running)return;setNow(Date.now());const id=setInterval(()=>setNow(Date.now()),45);return()=>clearInterval(id);},[s.running]);const elapsed=s.elapsed+(s.running?Math.max(0,now-(s.startedAt||now)):0);return <div className="stopwatch" data-running={s.running}><span aria-hidden="true" className="elapsed-ring" style={{'--angle':(elapsed%60000)*.006+'deg'} as React.CSSProperties}/><strong><ClockTime seconds={elapsed/1000}/><small>.{String(Math.floor(elapsed%1000/10)).padStart(2,'0')}</small></strong><div><IconButton name="reset" label="Reset stopwatch" onClick={()=>void run('stopwatch.reset')}/><IconButton name={s.running?'pause':'play'} label={s.running?'Pause stopwatch':'Start stopwatch'} className="play-button" onClick={()=>void run('stopwatch.toggle')}/></div></div>;}
+export function Panel({tab,...props}:PanelProps&{tab:Tab}){switch(tab){case'notifications':return <NotificationInbox run={props.run} inbox={props.state.notificationInbox} receiving={props.state.settings.notificationPreviews===true && !['denied','permission-required','package-required'].includes(props.state.notificationAccess?.status??'')} onRead={id=>{void props.run('notifications.read',{id});}} onReadAll={()=>{void props.run('notifications.readAll');}} onSettings={()=>{void props.run('window.settings');}}/>;case'home':return<Home {...props}/>;case'media':return<Media {...props}/>;case'controls':return<Controls {...props}/>;case'bluetooth':return<BluetoothPanel {...props}/>;case'clipboard':return<ClipboardPanel {...props}/>;case'focus':return<Focus {...props}/>;case'weather':return<Weather {...props}/>;case'teleprompter':return<Teleprompter {...props}/>;case'capture':return<Capture {...props}/>;case'stats':return<Stats {...props}/>;case'shelf':return<Shelf {...props}/>;case'stopwatch':return<Stopwatch {...props}/>;case'mixer':return<Mixer {...props}/>;case'agents':return<AgentPanel state={props.state} run={props.run} initialSessionId={props.initialAgent?.sessionId} initialRequestId={props.initialAgent?.requestId}/>;}}

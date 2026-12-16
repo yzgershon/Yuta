@@ -105,3 +105,25 @@
 
 .mr-cover-bg,.mr-full-shade,.mr-ambient{pointer-events:none}
 .island .mr-seek input{background:linear-gradient(to right,var(--mr-accent) var(--fill),#ffffff38 var(--fill))}.island .mr-seek input::-webkit-slider-thumb{background:var(--mr-accent)}
+
+/* Use the same measured playback line in the room, widget and Home. */
+.mr-room .mr-scrub{position:relative;height:18px;--song-tint:var(--mr-accent)}
+.mr-scrub .playback-trace{position:absolute;inset:0;--end:calc(5px + (100% - 10px)*var(--progress))}
+.mr-room .mr-scrub input[type=range]{position:absolute;inset:0;width:100%;height:18px;background:none}
+.mr-room .mr-scrub input[type=range]::-webkit-slider-thumb{width:10px;height:10px;box-shadow:0 1px 7px #0005;background:#fff}
+.mr-room .mr-seek .mr-times{font-size:10.5px;margin-top:2px;color:#ffffffc2}
+.mr-room .mr-seek.is-full .mr-times{font-size:12px;margin-top:4px}
+.mr-room.is-compact .mr-title{font-size:15px;font-weight:650}
+.mr-room.is-compact .mr-artist{font-size:12px;color:#ffffffbe}
+.mr-room.is-compact :is(.mr-fullscreen,.mr-output-button,.mr-lyrics-button){font-size:11px;font-weight:540}
+.mr-room.is-compact .mr-lyrics-button{padding:5px 10px;background:#16151fda;border:1px solid #ffffff18}
+.mr-room.is-compact .mr-scene{border-radius:16px;background:linear-gradient(145deg,#11111770,#09091098);box-shadow:inset 0 0 0 1px #ffffff0b}
+.mr-scene .mr-stage-vis{opacity:.95;mask-image:linear-gradient(transparent,#000 22%,#000 75%,#0005)}
+.mr-scene .mr-empty{align-self:center;pointer-events:none}
+.mr-scene .mr-empty button{pointer-events:auto}
+.mr-room.is-compact .mr-scene .mr-empty{align-self:stretch;align-items:flex-start;justify-content:flex-start;gap:3px;padding:12px 14px;position:absolute;inset:0 auto auto 0;text-align:left;max-width:100%;text-shadow:0 1px 6px #000}
+.mr-room.is-compact .mr-scene .mr-empty>svg{display:none}
+.mr-room.is-compact .mr-scene .mr-empty h3{font-size:12px;font-weight:600;color:#ffffffe3}
+.mr-room.is-compact .mr-scene .mr-empty p{font-size:11px;line-height:1.35;color:#ffffffb8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mr-room.is-compact .mr-scene .mr-empty .mr-link{color:#fff;padding:4px 8px;border-radius:10px;background:#ffffff1a}
+.mr-room .mr-empty p{color:#ffffffba}

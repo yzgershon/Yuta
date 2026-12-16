@@ -30,7 +30,7 @@ internal sealed class AudioEngine : IDisposable
     private void ClosePrompter(){if(PrompterCapture is not null){try{PrompterCapture.StopRecording();}catch{}PrompterCapture.Dispose();PrompterCapture=null;}PrompterInput?.Dispose();PrompterInput=null;}
     private WasapiLoopbackCapture? Capture;
     private readonly float[] Levels=new float[24];
-    private readonly SpectrumMeter Spectrum=new();
+    private SpectrumMeter Spectrum=new();
     private DateTime LastSamples=DateTime.MinValue;
     private DateTime LastDeviceCheck=DateTime.MinValue;
     private object[] DeviceList=Array.Empty<object>();
@@ -65,6 +65,23 @@ internal sealed class AudioEngine : IDisposable
         }
     }
 
+    // The audio endpoint callback only wakes the reader. COM calls, pipe
+    // writes and enumeration stay off the Windows audio callback thread.
+    private readonly SemaphoreSlim volumeChanged=new(0,1);
+    private AudioEndpointVolume? watchedVolume;
+    private void VolumeChanged(AudioVolumeNotificationData _)
+    {
+        try { volumeChanged.Release(); } catch(SemaphoreFullException) {} catch(ObjectDisposedException) {}
+    }
+    private void UnwatchVolume()
+    {
+        if(watchedVolume is null)return;
+        try { watchedVolume.OnVolumeNotification-=VolumeChanged; } catch {}
+        watchedVolume=null;
+    }
+    internal Task<bool> WaitForVolumeChange(int multiplier,CancellationToken token) =>
+        volumeChanged.WaitAsync((watchedVolume is null?250:1000)*multiplier,token);
+
     public object? Read()
     {
         lock(Gate)
@@ -74,7 +91,20 @@ internal sealed class AudioEngine : IDisposable
                 LastDeviceCheck=DateTime.UtcNow;
                 MMDevice? active=null;
                 try { active=Devices.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia); } catch {}
-                if(active?.ID!=Output?.ID) { CloseCapture(); Output?.Dispose(); Output=active;OutputName="Audio output"; if(Output!=null&&CaptureEnabled)StartCapture(); }
+                if(active?.ID!=Output?.ID)
+                {
+                    UnwatchVolume();CloseCapture();Output?.Dispose();Output=active;OutputName="Audio output";
+                    if(Output!=null)
+                    {
+                        try
+                        {
+                            var endpoint=Output.AudioEndpointVolume;
+                            endpoint.OnVolumeNotification+=VolumeChanged;
+                            watchedVolume=endpoint;
+                        } catch {} // Read periodically on drivers without callbacks.
+                        if(CaptureEnabled)StartCapture();
+                    }
+                }
                 else active?.Dispose();
                 var items=new List<object>();
                 // FriendlyName opens the endpoint property store. Cache it at
@@ -94,6 +124,7 @@ internal sealed class AudioEngine : IDisposable
 
     private void StartCapture()
     {
+        Array.Clear(Levels);LastSamples=DateTime.MinValue;Spectrum=new SpectrumMeter();
         try { Capture=new WasapiLoopbackCapture(Output); Capture.DataAvailable+=Samples; Capture.StartRecording(); }
         catch { CloseCapture(); }
     }
@@ -102,7 +133,7 @@ internal sealed class AudioEngine : IDisposable
         if(!Monitor.TryEnter(Gate))return;
         try
         {
-            if(Capture is null)return;
+            if(Capture is null||!ReferenceEquals(sender,Capture))return;
             var format=Capture.WaveFormat;
             var bytesPerSample=format.BitsPerSample/8;
             var floating=format.Encoding==WaveFormatEncoding.IeeeFloat||format is WaveFormatExtensible extended&&extended.SubFormat==new Guid("00000003-0000-0010-8000-00aa00389b71");
@@ -178,7 +209,7 @@ internal sealed class AudioEngine : IDisposable
         LastDeviceCheck=DateTime.MinValue;
     }
     private void CloseCapture() { if(Capture is null)return; Capture.DataAvailable-=Samples; try{Capture.StopRecording();}catch{} Capture.Dispose(); Capture=null; }
-    public void Dispose() { lock(Gate) { ClosePrompter(); CloseCapture(); Output?.Dispose(); InputMeter?.Dispose(); Devices.Dispose(); } }
+    public void Dispose() { lock(Gate) { ClosePrompter(); UnwatchVolume(); CloseCapture(); Output?.Dispose(); InputMeter?.Dispose(); Devices.Dispose(); volumeChanged.Dispose(); } }
 
     [ComImport,Guid("870af99c-171d-4f9e-af0d-e63df40c2bc9")]private class PolicyConfig {}
     [ComImport,Guid("f8679f50-850a-41cf-9c72-430f290290c8"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

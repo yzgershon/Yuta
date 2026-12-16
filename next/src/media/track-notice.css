@@ -1,0 +1,37 @@
+html .island .morph-surface.track-notice{
+  width:100%;height:100%;min-height:0;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
+  padding:11px 19px 10px;gap:3px;
+  background:radial-gradient(ellipse 68% 168% at 10% -40%,color-mix(in srgb,var(--song-a) 25%,transparent),transparent),
+    radial-gradient(ellipse 64% 80% at 90% 135%,color-mix(in srgb,var(--song-c) 22%,transparent),transparent),
+    var(--song-shade);
+  overflow:hidden
+}
+.track-stack,.track-id,.track-controls{display:flex;min-width:0;align-items:center;gap:11px}
+.track-notice .track-id{background:none;flex:1;color:white;text-align:left;padding:0;border-radius:11px}
+.track-cover{width:46px;height:46px;border-radius:10px;display:grid;place-items:center;overflow:hidden;flex:none;background:#ffffff12;box-shadow:0 0 0 1px #ffffff18,0 5px 14px #0003}
+.track-cover img{width:100%;height:100%;object-fit:cover}
+.track-caption{display:flex;flex-direction:column;min-width:0;gap:3px}
+.track-caption strong,.track-caption span{display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-caption strong{font-size:14px;line-height:17px;letter-spacing:-.2px;font-weight:640}
+.track-caption span{font-size:11.5px;line-height:15px;color:#ffffffbe}
+.track-stack .track-close{width:24px;height:24px;background:#ffffff0a;color:#ffffffa8}
+.track-close svg{width:14px;height:14px}
+.track-controls{gap:13px;justify-content:center}
+.track-controls>.icon-button{width:32px;height:30px;color:#ffffffe3;flex:none}
+.track-controls>.icon-button svg{width:15px;height:15px;fill:currentColor}
+.track-controls .track-toggle{background:color-mix(in srgb,var(--song-tint) 40%,white);color:#111117;width:50px;height:31px;border-radius:16px}
+.track-controls .track-toggle:hover{background:white}
+html .side-layout .island .track-notice{padding:14px 10px}
+.side-layout .track-stack,.side-layout .track-id{flex-direction:column;gap:7px;text-align:center}
+.side-layout .track-id{width:100%}
+.side-layout .track-caption{max-width:100%}
+.side-layout .track-cover{width:54px;height:54px}
+.side-layout .track-stack .track-close{position:absolute;right:6px;top:6px}
+.side-layout .track-controls{gap:3px}
+.side-layout .track-notice .seek.has-trace{gap:4px}
+.side-layout .track-notice .seek.has-trace .seek-times>span{font-size:9px}
+html[data-scene=music] .island.shoulders:not(.slim) .island-clip{border-radius:0 0 31px 31px / 0 0 35px 35px}
+@media(prefers-reduced-motion:no-preference){
+  .track-controls>.icon-button:active{transform:scale(.92)}
+  .track-id:hover .track-caption strong{color:color-mix(in srgb,var(--song-tint),white)}
+}

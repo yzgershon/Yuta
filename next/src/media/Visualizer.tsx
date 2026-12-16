@@ -1,8 +1,8 @@
-// Listening-room visualizer drawn from the native loopback spectrum (state.audio.levels, 24 log bands, 10?30 Hz).
+// Listening-room visualizer drawn from the native loopback spectrum (state.audio.levels, 24 log bands, 10–40 Hz).
 // Bands are resampled to 48 bins and eased toward each new report every frame (fast attack, slow release),
 // so motion stays smooth between native updates. DPR is capped, the frame rate follows the performance
 // setting, drawing stops while hidden or silent, and everything is released on unmount.
-import {liveLevels} from '../live-audio';
+import {liveLevels,onAudioFrame} from '../live-audio';
 import React,{useEffect,useRef} from 'react';
 import type {VisualizerStyle} from './prefs';
 import type {Palette} from './palette';
@@ -13,13 +13,15 @@ const SILENCE=.012;
 export function resampleLevels(levels:readonly number[]|null|undefined,out:Float32Array):Float32Array{
   const n=levels?.length||0;
   if(!levels||!n){out.fill(0);return out;}
-  const knee=1-Math.exp(-2.4);
+  // Native already maps dB onto the dynamic range. A light shoulder leaves
+  // percussion room to peak instead of lifting every band near the ceiling.
+  const knee=1-Math.exp(-.62);
   for(let i=0;i<out.length;i++){
     const x=n===1?0:i*(n-1)/(out.length-1);const a=Math.floor(x),b=Math.min(n-1,a+1),f=x-a;
     let v=(levels[a]||0)*(1-f)+(levels[b]||0)*f;
     v=Number.isFinite(v)?Math.max(0,Math.min(1,v)):0;
     v*=.9+.25*i/(out.length-1); // gentle treble tilt: high bands carry less energy
-    out[i]=Math.min(1,(1-Math.exp(-2.4*v))/knee);
+    out[i]=Math.min(1,(1-Math.exp(-.62*v))/knee);
   }
   return out;
 }
@@ -83,36 +85,32 @@ function particles(ctx:Ctx,w:number,h:number,v:Float32Array,c:string[],list:Part
 export function Visualizer({mode,levels,playing,palette,fps,reduced,className=''}:{mode:VisualizerStyle;levels:readonly number[]|null|undefined;playing:boolean;palette:Palette;fps:number;reduced:boolean;className?:string}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const live=useRef({playing,levels});live.current={playing,levels};
-  const target=useRef(new Float32Array(BINS));const shown=useRef(new Float32Array(BINS));const wake=useRef(0);
+  const target=useRef(new Float32Array(BINS));const shown=useRef(new Float32Array(BINS));const wake=useRef<()=>void>(()=>{});
   useEffect(()=>{
-    if(playing)resampleLevels(levels,target.current);else target.current.fill(0);
-    let peak=0;for(const v of target.current)peak=Math.max(peak,v);
-    if(peak>=SILENCE||!playing)wake.current=performance.now();
+    wake.current();
   },[levels,playing]);
   const colors=palette.colors.join(',');
   useEffect(()=>{
     const el=canvas.current;if(!el||mode==='off')return;
     const ctx=el.getContext('2d');if(!ctx)return;
     const c=colors.split(',');const list:Particle[]=[];const carry={n:0};
-    let w=0,h=0,raf=0,last=0,phase=0,quietSince=0;
+    let w=0,h=0,raf=0,last=0,phase=0;
+    const start=()=>{if(!raf&&w&&h&&!document.hidden)raf=requestAnimationFrame(frame);};
     const resize=()=>{
-      const dpr=Math.min(1.25,window.devicePixelRatio||1);w=el.clientWidth;h=el.clientHeight;
-      el.width=Math.max(1,Math.round(w*dpr));el.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);last=0;quietSince=0;
+      const dpr=Math.min(el.clientWidth>920?1.25:2,window.devicePixelRatio||1);w=el.clientWidth;h=el.clientHeight;
+      el.width=Math.max(1,Math.round(w*dpr));el.height=Math.max(1,Math.round(h*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);last=0;start();
     };
-    const observer=new ResizeObserver(resize);observer.observe(el);resize();
+    const observer=new ResizeObserver(resize);
     const interval=1000/(reduced?8:Math.max(1,fps));
     const frame=(now:number)=>{
-      raf=requestAnimationFrame(frame);
+      raf=0;
       if(document.hidden||!w||!h)return;
-      if(last&&now-last<interval-1.5)return;
+      if(last&&now-last<interval-1.5){start();return;}
       const dt=last?Math.min(120,now-last):16;last=now;
       if(live.current.playing)resampleLevels(liveLevels(live.current.levels),target.current);else target.current.fill(0);
       const t=target.current,s=shown.current;let peak=0;
-      for(let i=0;i<BINS;i++){const goal=t[i],cur=s[i];const tau=reduced?1:goal>cur?55:240;s[i]=cur+(goal-cur)*(1-Math.exp(-dt/tau));if(s[i]>peak)peak=s[i];if(goal>peak)peak=goal;}
-      if(peak<SILENCE&&!list.length){
-        if(quietSince&&now-quietSince>250&&wake.current<quietSince)return; // resting frame already drawn
-        if(!quietSince)quietSince=now;
-      }else quietSince=0;
+      for(let i=0;i<BINS;i++){const goal=t[i],cur=s[i];const tau=reduced?1:goal>cur?16:62;s[i]=cur+(goal-cur)*(1-Math.exp(-dt/tau));if(s[i]>peak)peak=s[i];if(goal>peak)peak=goal;}
+      if(peak<SILENCE)s.fill(0);
       if(!reduced)phase+=dt*.0012;
       ctx.clearRect(0,0,w,h);
       if(mode==='bars')bars(ctx,w,h,s,c);
@@ -120,9 +118,16 @@ export function Visualizer({mode,levels,playing,palette,fps,reduced,className=''
       else if(mode==='waves')waves(ctx,w,h,s,c,phase);
       else if(mode==='ring')ring(ctx,w,h,s,c,phase);
       else particles(ctx,w,h,s,c,list,dt,reduced,carry);
+      if(peak>=SILENCE||list.length)start();
     };
-    raf=requestAnimationFrame(frame);
-    return()=>{cancelAnimationFrame(raf);observer.disconnect();list.length=0;};
+    wake.current=start;
+    observer.observe(el);resize();
+    const off=onAudioFrame(()=>{if(live.current.playing)start();});
+    document.addEventListener('visibilitychange',start);
+    return()=>{
+      document.removeEventListener('visibilitychange',start);
+      off();cancelAnimationFrame(raf);observer.disconnect();list.length=0;wake.current=()=>{};
+    };
   },[mode,fps,reduced,colors]);
   if(mode==='off')return null;
   return <canvas ref={canvas} className={`mr-visualizer is-${mode} ${className}`} aria-hidden="true"/>;

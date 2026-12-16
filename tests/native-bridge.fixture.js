@@ -11,7 +11,7 @@ export async function useNativeBridge(page,{delays={},wallpaperCount=30,hotkey=t
    switch(method){
     case 'bootstrap':return {state,apps,clips:window.__nativeFixture.clips,monitors:[{id:0,name:'Test display'}],hotkey,darch};
     case 'darchState':return darch;
-    case 'darchFrame':return {url:'https://darch-sepia.vercel.app/yuta#fixture'};
+    case 'darchFrame':return {url:'https://darch-rho.vercel.app/yuta#fixture'};
     case 'darchOpen':return true;
     case 'darchConnect':return {status:'connecting',message:'Approve the connection in Chrome.'};
     case 'darchDisconnect':return darch={status:'unlinked'};

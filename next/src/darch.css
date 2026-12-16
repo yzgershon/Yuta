@@ -4,3 +4,21 @@
 .island.darch-visible:is(.glow-subtle,.glow-strong){filter:none}
 .darch-shell-glow{position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 7px color-mix(in srgb,var(--accent) 12%,transparent)}
 .glow-strong>.darch-shell-glow{box-shadow:0 0 14px color-mix(in srgb,var(--accent) 24%,transparent)}
+
+/* On Windows, Chromium can deliver a click near an embedded frame's top
+   edge to the iframe element itself when it sits inside rounded overflow
+   clips. Keep the hit plane rectangular and paint the four bends separately.
+   Leave the outer silhouette, native-resolution frame and dialog intact. */
+html[data-design=refined] .island.shoulders.darch-visible:not(.slim)>.island-clip,
+.island.darch-visible .island-clip,
+.island.darch-visible .darch-panel:has(iframe){border-radius:0}
+.darch-host:has(iframe)::after{
+  --corner-fill:color-mix(in srgb,var(--material,#17171e) 93%,#18181f);
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:
+    radial-gradient(circle at 100% 100%, transparent 14px, var(--corner-fill) 15px) left top,
+    radial-gradient(circle at 0 100%, transparent 14px, var(--corner-fill) 15px) right top,
+    radial-gradient(circle at 100% 0, transparent 14px, var(--corner-fill) 15px) left bottom,
+    radial-gradient(circle at 0 0, transparent 14px, var(--corner-fill) 15px) right bottom;
+  background-size:15px 15px;background-repeat:no-repeat;
+}

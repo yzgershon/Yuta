@@ -7,6 +7,9 @@ import {I,IconButton,Seek} from './components';
 import type {IconName} from './components';
 import {Companion,type CompanionMood} from './companion';
 import {sourceName} from './media/sources';
+import {songStyle,useArtworkPalette} from './media/palette';
+import {CompactSpectrum} from './spectrum';
+import {ArrowUpRight,ChevronRight,FileText,Image as ImageGlyph} from 'lucide-react';
 import './yuta-home.css';
 
 type Run=(name:Command,args?:unknown)=>Promise<unknown>;
@@ -19,9 +22,9 @@ export function YutaHome({state,run,select}:YutaHomeProps){
   const pocket=usePocket();
   return <div className={`yh ${pocket.phase!=='idle'?'is-pocketing':''}`} {...pocket.dropHandlers}>
     <div className="yh-left">
-      <CompactMedia state={state} run={run} select={select}/>
       <Connections state={state} run={run} select={select}/>
       <PinnedApps apps={state.quickApps} run={run}/>
+      <CompactMedia state={state} run={run} select={select}/>
     </div>
     <InlineClipboard state={state} run={run}/>
     <Pocket state={state} select={select} phase={pocket.phase} lastName={pocket.lastName}/>
@@ -30,16 +33,17 @@ export function YutaHome({state,run,select}:YutaHomeProps){
 
 /* ---------- media ---------- */
 function CompactMedia({state,run,select}:YutaHomeProps){
-  const m=state.media;const [now,setNow]=useState(Date.now());
+  const m=state.media;const palette=useArtworkPalette(m?.artwork);const [now,setNow]=useState(Date.now());
   useEffect(()=>{if(!m?.playing)return;const t=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(t);},[m?.playing]);
   const position=m?Math.min(m.duration||Infinity,m.position+(m.playing?Math.max(0,now-m.updatedAt)/1000:0)):0;
-  return <section className="yh-media card" aria-label="Now playing">
+  return <section className={`yh-media card ${m?.playing?'is-playing':''} ${m?'has-track':'is-empty'}`} style={songStyle(palette)} aria-label="Now playing">
     {m?.artwork&&<div className="yh-wash" style={{backgroundImage:`url("${m.artwork}")`}} aria-hidden="true"/>}
     <button type="button" className="yh-track" onClick={()=>select('media')} aria-label={m?`Open Media: ${m.title}${m.artist?` by ${m.artist}`:''}`:'Open Media'}>
       <span className="yh-art">{m?.artwork?<img src={m.artwork} alt=""/>:<I name="musicNotes" size={20}/>}</span>
       <span className="yh-track-text"><strong title={m?.title}>{m?.title||'Not playing'}</strong><span title={m?.artist}>{m?m.artist||m.album||'Unknown artist':'Play something to see it here'}</span></span>
+      {m?.playing&&state.settings.musicVisualizer&&<CompactSpectrum levels={state.audio?.levels} width={43} height={22} tint={palette.accent}/>}
     </button>
-    <Seek position={position} duration={m?.duration||0} onSeek={value=>void run('media.seek',{position:value})} disabled={!m?.canSeek}/>
+    <Seek wave={!!m?.playing&&!!state.settings.musicVisualizer} position={position} duration={m?.duration||0} onSeek={value=>void run('media.seek',{position:value})} disabled={!m?.canSeek}/>
     <div className="yh-transport">
       <span className="yh-source" title={m?sourceName(m.source,m.title):undefined}>{m?sourceName(m.source,m.title):''}</span>
       <div className="yh-transport-keys">
@@ -74,8 +78,8 @@ function Connections({state,run,select}:YutaHomeProps){
   ];
   return <section className="yh-links card" aria-label="Connections">
     {links.map(l=><div key={l.key} className={`yh-link ${l.on===null?'is-unavailable':l.on?'is-on':'is-off'}`}>
-      <button type="button" className="yh-link-toggle" aria-pressed={l.on===null?undefined:l.on} aria-label={l.on===null?`${l.name} unavailable`:l.toggleLabel} title={l.on===null?`${l.name} unavailable`:l.toggleLabel} disabled={l.on===null} onClick={l.toggle}><I name={l.icon} size={14}/></button>
-      <button type="button" className="yh-link-text" onClick={l.open} aria-label={`${l.openLabel}: ${l.value}`} title={l.openLabel}><b>{l.name}</b><span>{l.value}</span></button>
+      <button type="button" className="yh-link-toggle" aria-pressed={l.on===null?undefined:l.on} aria-label={l.on===null?`${l.name} unavailable`:l.toggleLabel} title={l.on===null?`${l.name} unavailable`:l.toggleLabel} disabled={l.on===null} onClick={l.toggle}><I name={l.icon} size={15}/></button>
+      <button type="button" className="yh-link-text" onClick={l.open} aria-label={`${l.openLabel}: ${l.value}`} title={l.openLabel}><b>{l.name}</b><span>{l.value}</span><ChevronRight size={12} aria-hidden/></button>
     </div>)}
   </section>;
 }
@@ -94,7 +98,7 @@ function PinnedApps({apps,run}:{apps:AppState['quickApps'];run:Run}){
   const browse=(i:number)=>void run('apps.browse',{index:i});
   // After a removal the slot becomes an empty "+" button; keep keyboard focus on that slot.
   const remove=(i:number)=>void run('apps.remove',{index:i}).then(()=>requestAnimationFrame(()=>slotEls.current[i]?.focus()));
-  const glyph=(app:QuickApp)=>app.icon?<img src={app.icon} alt=""/>:<I name={app.kind==='website'?'network':app.kind==='folder'?'shelf':'home'} size={18}/>;
+  const glyph=(app:QuickApp)=>app.icon?<img src={app.icon} alt=""/>:app.kind==='website'||app.kind==='folder'?<I name={app.kind==='website'?'network':'shelf'} size={18}/>:<span className="yh-monogram" aria-hidden>{app.name.slice(0,1).toUpperCase()}</span>;
   return <nav className={`yh-apps card ${editing?'is-editing':''}`} aria-label={editing?'Pinned apps, editing':'Pinned apps'}
     onKeyDown={e=>{if(editing&&e.key==='Escape'){e.preventDefault();e.stopPropagation();finish();}}}>
     <div className="yh-app-slots">
@@ -194,11 +198,15 @@ function Pocket({state,select,phase,lastName}:{state:AppState;select:(tab:Tab)=>
   useEffect(()=>{const el=stage.current;if(!el||typeof ResizeObserver==='undefined')return;
     const observer=new ResizeObserver(([entry])=>setFit(Math.max(72,Math.min(128,Math.floor(entry.contentRect.height)))));
     observer.observe(el);return()=>observer.disconnect();},[]);
-  const line=phase==='anticipate'?'Let go to keep it':phase==='chew'?'Keeping it close…':phase==='happy'?(lastName?`Kept ${lastName}`:'In your pocket'):count?'Open pocket':'Drop files here';
-  return <button type="button" className={`yh-pocket card is-${phase}`} onClick={()=>select('shelf')} aria-label={`File pocket, ${count} ${count===1?'file':'files'}. Drop files on Home to keep them here.`}>
-    <span className="yh-pocket-head"><b>Pocket</b>{count>0&&<small>{count}</small>}</span>
-    {recent.length>0&&<span className="yh-pocket-files" aria-hidden="true">{recent.map(f=><span key={f.id} title={f.name}><I name={/^(png|jpe?g|gif|webp|bmp|heic)$/i.test(f.kind)?'image':'file'} size={10}/>{f.name}</span>)}</span>}
+  const line=phase==='anticipate'?'Let go to keep it':phase==='chew'?'Keeping it close…':phase==='happy'?(lastName?`Kept ${lastName}`:'Saved in Files'):count?'Open Files':'Drop files here';
+  return <button type="button" className={`yh-pocket card is-${phase}`} onClick={()=>select('shelf')} aria-label={`Files, ${count} ${count===1?'file':'files'}. Drop files on Home to keep them here.`}>
+    <span className="yh-pocket-head"><b>Files</b>{count>0&&<small>{count}</small>}<ArrowUpRight size={13} aria-hidden/></span>
+    {recent.length>0&&<span className="yh-pocket-files" aria-hidden="true">{recent.map(f=>{
+      const image=/^\.?(png|jpe?g|gif|webp|bmp|heic)$/i.test(f.kind);
+      const Glyph=image?ImageGlyph:FileText;
+      return <span key={f.id} title={f.name} className={image?'is-image':''}><Glyph size={12}/><span>{f.name}</span></span>;
+    })}</span>}
     <span className="yh-pocket-stage" ref={stage}>{enabled?<Companion character={state.settings.companion as string} mood={phase} size={fit} label=""/>:<span className="yh-pocket-well"><I name="shelf" size={26}/></span>}</span>
-    <span className="yh-pocket-line" aria-live="polite" title={line}>{line}</span>
+    <span className="yh-pocket-line" aria-live="polite" title={line}>{line}{count>0&&phase==='idle'&&<ChevronRight size={11} aria-hidden/>}</span>
   </button>;
 }

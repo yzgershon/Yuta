@@ -7,11 +7,19 @@ class NativeBridge{
   const candidates=[path.join(this.root,'artifacts/payload',`win-${process.arch}`,'native','Notch.Native.exe'),path.join(this.root,'artifacts/native',`win-${process.arch}`,'Notch.Native.exe'),path.join(process.resourcesPath||this.root,'native','Notch.Native.exe')];
   const file=this.resolveFile?.()||candidates.find(p=>fs.existsSync(p));
   if(!file){this.onEvent({type:'error',service:'native',error:'Native helper is not built for this architecture'});return;}
-  const child=this.process=this.launch(file,[],{windowsHide:true,stdio:['pipe','pipe','pipe']});let input='';
+  const child=this.process=this.launch(file,[],{windowsHide:true,stdio:['pipe','pipe','pipe']});let input='',artwork=null;
   child.stdout.setEncoding('utf8');child.stdout.on('data',chunk=>{
    input+=chunk;if(input.length>16*1024*1024){child.kill();this.onEvent({type:'error',service:'native',error:'Native response exceeded its size limit'});return;}
    let index;while((index=input.indexOf('\n'))>=0){const line=input.slice(0,index);input=input.slice(index+1);try{
-    const event=JSON.parse(line);if(event.type==='reply'){const pending=this.pending.get(event.id);if(pending){clearTimeout(pending.timeout);this.pending.delete(event.id);event.ok?pending.resolve(event.data):pending.reject(new Error(event.error));}}
+    const event=JSON.parse(line);
+    if(event.type==='media'){
+     // Per-process cache. Neither a new helper nor an empty session can
+     // inherit the cover of a previously selected player.
+     if(event.data&&event.reuseArtwork===true)event.data.artwork=artwork;
+     else artwork=event.data?.artwork||null;
+     delete event.reuseArtwork;
+    }
+    if(event.type==='reply'){const pending=this.pending.get(event.id);if(pending){clearTimeout(pending.timeout);this.pending.delete(event.id);event.ok?pending.resolve(event.data):pending.reject(new Error(event.error));}}
     else{if(event.type==='ready'){clearTimeout(this.stable);this.stable=setTimeout(()=>{this.failures=0;},30000);this.stable.unref?.();void this.command('runtime.profile',{profile:this.profile}).catch(()=>{});}this.onEvent(event);}
    }catch{this.onEvent({type:'error',service:'native',error:'Unreadable native response'});}}
   });

@@ -1,0 +1,62 @@
+.settings-page{background:#101116;color-scheme:dark}
+.settings-page .settings-shell{background:#16171e;box-shadow:0 0 0 1px #ffffff10}
+.settings-sidebar{position:relative;z-index:2;background:linear-gradient(180deg,#191b25,#101116 70%);border-right:1px solid #ffffff0b}
+.settings-sidebar .settings-brand{padding-bottom:13px}
+.settings-brand .notch-mark,.settings-information .notch-mark{
+  background:radial-gradient(ellipse 68% 55% at 50% 60%,#8072f9 2%,#478ed4aa 41%,transparent 90%),linear-gradient(145deg,#3e4363,#151421);
+  box-shadow:inset 0 1px 0 #ffffff25,inset 0 0 0 1px #ffffff10
+}
+.settings-sidebar .settings-brand b{font-size:14px;font-weight:640}
+.settings-sidebar .settings-brand small{color:#b2b3c4}
+.settings-sidebar nav{min-height:0;overflow-y:auto;scrollbar-width:thin}
+.settings-sidebar nav>button{color:#c5c7d6;min-height:37px}
+.settings-sidebar nav>button.selected{background:#949aff20;color:#fafaff}
+.settings-sidebar nav>button.selected svg{color:#c7c9ff}
+.settings-sidebar nav>button.selected:before{background:#b2b8ff}
+.settings-sidebar .settings-version{color:#a6a7ba;font-size:10.5px;display:flex;gap:8px;justify-content:space-between;align-items:center}
+.settings-sidebar .settings-version>span{color:#b7bbd2}
+.settings-shell .setting-group{scroll-margin-top:5px}
+.settings-shell .setting-group>h3{font-size:12px;color:#c5c7d9;font-weight:560}
+.settings-shell .setting-group>div{background:#ffffff0b;box-shadow:inset 0 0 0 1px #ffffff09}
+.settings-shell .setting-row{border-color:#ffffff10}
+.settings-shell .setting-label>strong{font-size:13px;font-weight:550}
+.settings-shell .setting-label>p,.settings-shell .settings-information p{color:#b6b6c6}
+.settings-shell .setting-icon{color:#c1cbfc;background:#8797ff12}
+.settings-shell .setting-control .segments{background:#0a0a114f}
+.settings-shell .segments button:not(.selected){color:#bfc1ce}
+.settings-shell .setting-control>.segments>button.selected{background:#747b993e;color:white;box-shadow:0 1px 3px #0003,inset 0 1px 0 #ffffff0c}
+.settings-shell .setting-control select{color:#e2e3ee;border-color:#ffffff18;background-color:#282a34}
+.settings-shell .settings-main>header{padding-top:21px;padding-bottom:14px}
+.settings-content{scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:#ffffff23 transparent}
+.settings-shell :focus-visible{outline:2px solid #bdc6ff;outline-offset:-2px}
+.settings-find{
+  position:relative;display:flex;align-items:center;gap:6px;min-height:32px;padding:0 8px;border-radius:9px;margin:0 0 13px;
+  background:#05060b42;color:#aeaebe;box-shadow:inset 0 0 0 1px #ffffff11;z-index:3
+}
+.settings-find:focus-within{box-shadow:inset 0 0 0 1px #a8b4ff96}
+.settings-find input{color:#fff;min-width:0;flex:1;font-size:12px;background:none;border:0;outline:none!important;padding:0}
+.settings-find input::placeholder{color:#acacbd}
+.settings-find input::-webkit-search-cancel-button{display:none}
+.settings-find kbd{font:500 10px/15px "Segoe UI",sans-serif;color:#b9bacb;white-space:nowrap}
+.settings-find>button{display:grid;place-items:center;width:20px;height:22px;color:#c3c6e0}
+.settings-results{
+  position:absolute;left:0;top:calc(100% + 5px);width:255px;max-height:min(340px,53vh);overflow:auto;
+  padding:5px;border-radius:12px;background:#242630;border:1px solid #ffffff1a;box-shadow:0 15px 45px #0008
+}
+.settings-results button{
+  background:none;display:flex;align-items:center;justify-content:space-between;border-radius:9px;
+  width:100%;padding:8px;color:#efeff6;text-align:left
+}
+.settings-results button[aria-selected=true]{background:#9ba2ff24}
+.settings-results button:hover{background:#ffffff10}
+.settings-results button b{display:block;font-size:12px;font-weight:570}
+.settings-results button small,.settings-results p{font-size:11px;color:#b5b8cd}
+.settings-results p{padding:10px}
+.settings-results button svg{color:#babbd0}
+@media(max-width:810px){
+  .settings-page .settings-sidebar{width:182px;flex-basis:182px}
+  .settings-shell .setting-row{gap:9px;padding:12px}
+  .settings-shell .setting-control>.segments>button{padding-inline:8px}
+  .settings-find kbd{display:none}
+}
+@media(max-height:555px){.settings-sidebar .settings-version{display:none}.settings-sidebar nav>button{min-height:32px}}

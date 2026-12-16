@@ -10,6 +10,7 @@ import {clamp01,formatTime,frameRate,lineEnd,lineIndexAt,playbackMs,useFrameLoop
 import {useArtworkPalette,type Palette} from './palette';
 import {sourceName} from './sources';
 import {Visualizer} from './Visualizer';
+import {PlaybackTrace} from './PlaybackTrace';
 import {LyricView,PlainLyrics,type Cursor} from './LyricStyles';
 import './media.css';
 
@@ -48,12 +49,15 @@ function MediaSeek({media,run,full}:{media:Media|null;run:RoomRun;full:boolean})
   const value=drag??position;const fill=duration?clamp01(value/duration)*100:0;
   const commit=(v:number)=>{setDrag(null);if(media?.canSeek)void run('media.seek',{position:v});};
   return <div className={`mr-seek ${full?'is-full':''}`}>
+    <div className="mr-scrub">
+    <PlaybackTrace fraction={fill/100} playing={!!media?.playing&&drag===null}/>
     <input type="range" aria-label="Seek playback" min={0} max={duration||1} step={.1} value={Math.min(value,duration||1)} disabled={!media?.canSeek}
       style={{'--fill':`${fill}%`} as Vars}
       onChange={e=>setDrag(Number(e.target.value))}
       onPointerUp={e=>commit(Number(e.currentTarget.value))}
       onPointerCancel={()=>setDrag(null)} onBlur={()=>setDrag(null)}
       onKeyUp={e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(e.key))commit(Number(e.currentTarget.value));}}/>
+    </div>
     <div className="mr-times"><span>{media?formatTime(value):'—:—'}</span><span>{duration?formatTime(duration):'—:—'}</span></div>
   </div>;
 }
@@ -141,10 +145,10 @@ function Status({state,lyrics,run}:{state:RoomState;lyrics:LyricsState|null|unde
   let title='Your listening room',detail='Play a track in your music app to begin.',retry=false;
   if(media){
     const status=lyrics?.status;
-    if(lyrics===undefined){title='Lyrics';detail='The lyrics service is not connected in this build.';}
+    if(lyrics===undefined){title='Lyrics unavailable';detail='';}
     else if(!lyrics||status==='idle'||status==='loading'){title='Finding lyrics…';detail=`Looking up “${media.title}”.`;}
-    else if(status==='instrumental'){title='Instrumental';detail='No words in this one. Enjoy the music.';}
-    else if(status==='none'){title='No lyrics found';detail='LRCLIB has no lyrics that match this recording.';retry=true;}
+    else if(status==='instrumental'){title='Instrumental';detail='';}
+    else if(status==='none'){title='No lyrics for this track';detail='';retry=true;}
     else if(status==='offline'||status==='error'){
       title=status==='offline'?'Lyrics are offline':'Lyrics unavailable';
       const at=lyrics.retryAt?new Date(lyrics.retryAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'}):'';
@@ -153,7 +157,7 @@ function Status({state,lyrics,run}:{state:RoomState;lyrics:LyricsState|null|unde
   }
   return <div className="mr-empty" role="status">
     <Music2 size={28} strokeWidth={2}/>
-    <h3>{title}</h3><p>{detail}</p>
+    <h3>{title}</h3>{detail&&<p>{detail}</p>}
     {retry&&<button type="button" className="mr-link" onClick={()=>void run('lyrics.refresh').catch(()=>{})}><RefreshCw size={11}/>Try again</button>}
   </div>;
 }
@@ -196,8 +200,8 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false,view='
     const el=root.current;
     const levels=liveLevels(levelsRef.current);
     let target=0;if(media?.playing&&levels?.length){for(let i=0;i<Math.min(6,levels.length);i++)target+=levels[i]||0;target/=Math.min(6,levels.length);}
-    beat.current+=(target-beat.current)*(1-Math.exp(-dt/(target>beat.current?45:200)));
-    if(!lines.length){el?.style.setProperty('--beat',beat.current.toFixed(3));setCursor(c=>c.line===-1&&c.word===-1?c:{line:-1,word:-1});return;}
+    beat.current+=(target-beat.current)*(1-Math.exp(-dt/(target>beat.current?18:72)));
+    if(!lines.length){el?.style.setProperty('--beat',beat.current.toFixed(3));return;}
     const t=playbackMs(media)+offset;
     const li=lineIndexAt(lines,t);const line=lines[li];const wi=wordIndexAt(line,t);
     if(el){
@@ -208,7 +212,8 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false,view='
     }
     setCursor(c=>c.line===li&&c.word===wi?c:{line:li,word:wi});
   },[media,lines,offset]);
-  useFrameLoop(!!media?.playing&&view!=='player',fps,tick);
+  useFrameLoop(!!media?.playing&&view!=='player'&&lines.length>0,fps,tick);
+  useEffect(()=>{if(!lines.length)setCursor(c=>c.line===-1&&c.word===-1?c:{line:-1,word:-1});},[lines.length]);
   useEffect(()=>{tick(0,16);},[tick]);
 
   // Fullscreen: Esc exits (after closing a menu), chrome hides while idle during playback.
@@ -235,7 +240,7 @@ export function ListeningRoom({state:appState,run:anyRun,fullscreen=false,view='
   const focus=fullscreen&&prefs.lyricLayout==='focus';
   const style={'--mr-accent':media?.artwork?palette.accent:'#a99aef','--c0':palette.colors[0],'--c1':palette.colors[1],'--c2':palette.colors[2],'--mr-shade':palette.shade} as Vars;
 
-  const stage=<div className="mr-stage">
+  const stage=<div className={`mr-stage ${!hasSynced&&!hasPlain&&showVis?'mr-scene':''}`}>
     {hasSynced?<div className={`mr-lyrics mr-style-${prefs.lyricStyle}`} data-style={prefs.lyricStyle}><LyricView style={prefs.lyricStyle} lines={lines} cursor={cursor} seek={seek} reduced={reduced}/></div>
       :hasPlain?<div className="mr-lyrics is-plain"><PlainLyrics lines={lyrics!.lines}/><span className="mr-plain-note">Not time-synced</span></div>
       :<>{media&&vis('mr-stage-vis')}<Status state={state} lyrics={lyrics} run={run}/></>}

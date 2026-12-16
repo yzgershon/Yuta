@@ -237,22 +237,23 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
       const container=element.closest('.widget-content,.panel-body');
       return {rect:rect(element),container:rect(container),page:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth+1||container.scrollWidth>container.clientWidth+1};
     });
-    // The renderer reports layout through an asynchronous native IPC. Sample
-    // both sides until they agree; a persistent mismatch still fails below.
+    // A resize can publish the old layout to both sides before ResizeObserver
+    // switches between the side and bottom toolbars. Wait for a fitting frame.
     let measured,bounds,delta;
+    const inside=(a,b)=>a.x>=b.x-1&&a.y>=b.y-1&&a.x+a.width<=b.x+b.width+1&&a.y+a.height<=b.y+b.height+1;
+    const fits=sample=>!sample.overflow&&inside(sample.rect,sample.container)&&inside(sample.rect,{x:0,y:0,...sample.page});
     const deadline=Date.now()+3500;
     do{
       measured=await read();bounds={...native.bounds};
       delta=Math.max(...['x','y','width','height'].map(key=>Math.abs(measured.rect[key]-bounds[key])));
-      if(bounds.visible&&native.owner===windows.get(page)&&delta<=.6)break;
+      if(bounds.visible&&native.owner===windows.get(page)&&delta<=.6&&fits(measured))break;
       await page.waitForTimeout(30);
     }while(Date.now()<deadline);
-    const {rect,container}=measured;
-    const inside=(a,b)=>a.x>=b.x-1&&a.y>=b.y-1&&a.x+a.width<=b.x+b.width+1&&a.y+a.height<=b.y+b.height+1;
+    const {rect}=measured;
     report.geometry.push({name, ...measured, nativeBounds: bounds, delta});
     check(bounds.visible && native.owner === windows.get(page), `${name}: native view belongs to the visible host`);
     check(delta <= .6, `${name}: CSS bounds reach native host without double scaling`, delta);
-    check(!measured.overflow && inside(rect, container) && inside(rect, {x: 0, y: 0, ...measured.page}), `${name}: phone viewport fits without cropping`, measured);
+    check(fits(measured), `${name}: phone viewport fits without cropping`, measured);
     check(rect.width >= 40 && rect.height >= 40, `${name}: live viewport remains usable`, rect);
     if (capture) await screenshot(page, name);
   }
@@ -344,6 +345,21 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
 
     // A menu over the native child must conceal it; native windows otherwise paint above HTML.
     await tools.click();
+    const overlaps = await island.getByRole('dialog', {name:'Tools',exact:true}).evaluate(menu => {
+      const a=menu.getBoundingClientRect(), b=document.querySelector('.mirror-native').getBoundingClientRect();
+      return a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+    });
+    if (!overlaps) {
+      await island.waitForFunction(() => document.querySelector('.mirror-screen')?.dataset.screen === 'shown');
+      check(native.bounds.visible, 'A left-side Tools menu beside the phone keeps its screen visible');
+      // Cover the phone in the fixture to exercise occlusion independently of toolbar order.
+      await island.getByRole('dialog', {name:'Tools',exact:true}).evaluate(menu => {
+        const a=menu.getBoundingClientRect(), b=document.querySelector('.mirror-native').getBoundingClientRect();
+        const scale=a.width/menu.offsetWidth;
+        menu.style.translate=((b.left+b.width/2-a.left-a.width/2)/scale)+'px '+((b.top+b.height/2-a.top-a.height/2)/scale)+'px';
+        window.dispatchEvent(new Event('resize'));
+      });
+    }
     await island.waitForFunction(() => document.querySelector('.mirror-screen')?.dataset.screen === 'covered');
     check(native.bounds.visible === false, 'Tools overlay hides the native phone child');
     await island.keyboard.press('Escape');
@@ -390,9 +406,8 @@ const hidden = {x: 0, y: 0, width: 0, height: 0, visible: false};
     await geometry(island, 'live-restored-notch', false);
 
     const activeSession = session, stopCount = stopped;
-    await tools.click();
-    await island.getByRole('dialog', {name: 'Tools', exact: true}).getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
-    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'Tools widget action selects Phone mirror rather than the underlying Home tab');
+    await island.getByRole('button', {name: 'Open phone widget', exact: true}).press('Enter');
+    check(calls('widget.open').at(-1)?.args.view === 'mirror', 'The standalone phone widget action selects the mirrored phone');
     await island.waitForFunction(() => !document.querySelector('.mirror-panel'));
     await phase(widget, 'live');
     await geometry(widget, 'live-detached');

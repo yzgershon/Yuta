@@ -29,7 +29,7 @@ History is bounded to 200 entries and a 48 MB content budget, with individual te
 | Weather | Open-Meteo geocoding and forecast APIs | Configured city/postal query, then coordinates for the forecast. No automatic geolocation. |
 | Speed test | Cloudflare speed endpoint | Approximately 11 MB of test download/upload traffic, initiated by the speed-test control. |
 | Launch a website | Your default browser | The destination explicitly stored or selected by you. |
-| Darch, after connecting | `https://darch-sepia.vercel.app/` | Account-authorized planner reads/edits, Focus commands, and Darch's other tools. Chrome handles sign-in; the remote workspace uses a revocable HttpOnly session cookie in the WebView profile. |
+| Darch, after connecting | `https://darch-rho.vercel.app/` | Account-authorized planner reads/edits, Focus commands, and Darch's other tools. Chrome handles sign-in; the remote workspace uses a revocable HttpOnly session cookie in the WebView profile. |
 
 Normal network request metadata, such as your IP address, is visible to those service providers. WebView2 and Windows have their own runtime/update behavior outside Yuta's application-level integrations.
 

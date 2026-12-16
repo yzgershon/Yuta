@@ -1,0 +1,96 @@
+/* A full-width second row for the text keeps message previews readable even
+   when their title, service name, reply action and dismiss control coexist. */
+.notification-interactive{
+  --service:#a4caff;
+  background:radial-gradient(ellipse 85% 140% at -10% -45%,color-mix(in srgb,var(--service) 19%,transparent),transparent);
+}
+.notification-interactive[data-provider=whatsapp]{--service:#69e5aa}
+.notification-interactive[data-provider=gmail]{--service:#ffae96}
+html[data-design=refined] .notification-interactive .notification-preview{padding:9px 18px;gap:9px}
+html[data-design=refined] .notification-interactive .notification-copy small{
+  color:var(--service);font-size:10.75px;font-weight:540;line-height:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis
+}
+html[data-design=refined] .notification-interactive .notification-copy strong{
+  line-height:18px;font-size:14px;font-weight:640;letter-spacing:-.2px
+}
+.notification-interactive .notice-pill{
+  background:color-mix(in srgb,var(--service) 15%,#0c0d12);border-radius:20px;padding:6px 11px;
+  color:color-mix(in srgb,var(--service) 70%,white);transition:background .16s;
+}
+.notification-interactive .notice-pill:hover:not(:disabled){background:color-mix(in srgb,var(--service) 25%,#0c0d12)}
+.notification-interactive .notice-code{font-size:14px;letter-spacing:.6px;gap:7px}
+.notification-interactive .notice-summary:focus-visible{outline-offset:3px;border-radius:8px}
+html[data-design=refined] .has-message .notification-preview{
+  position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:start;gap:5px 8px;
+}
+.island-position .has-message .notification-preview .notice-summary{
+  min-width:0;width:100%;max-width:100%;align-items:center;flex-direction:row;gap:9px;grid-column:1/-1;grid-row:1
+}
+.island-position .has-message .notification-preview .notification-copy{
+  flex:1;min-width:0;display:block;text-align:left
+}
+.island-position .has-message .notification-copy :is(small,strong){padding-right:34px}
+.island-position .has-message .notification-preview:has(>.notice-pill) .notification-copy :is(small,strong){padding-right:133px}
+.island-position .has-message .notice-snippet{
+  color:#e1e1eb;font-size:12px;line-height:16px;white-space:normal;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;text-overflow:ellipsis;
+  margin:5px 0 0;
+}
+.island-position .has-message .notice-summary .notification-icon{align-self:flex-start}
+.island-position .has-message .notification-preview>.notice-pill{grid-column:2;grid-row:1;margin-top:3px;z-index:1}
+.island-position .has-message .notification-preview>.icon-button{
+  position:static;grid-column:3;grid-row:1;margin-top:4px;align-self:start;z-index:1;
+  width:25px;height:25px;color:#ffffffad
+}
+.island-position .has-message.is-composing .notice-snippet{-webkit-line-clamp:2}
+.island-position .has-message.is-composing .notice-summary{cursor:default}
+.side-layout .has-message:not(.is-composing) .notice-snippet{-webkit-line-clamp:4}
+.side-layout .notification-interactive:not(.has-message,.is-composing) .notification-preview{flex-direction:row}
+.side-layout .notification-interactive:not(.has-message,.is-composing) .notice-summary{flex-direction:row;max-width:100%}
+.side-layout .notification-interactive:not(.has-message,.is-composing) .notification-copy{flex:1;min-width:0;text-align:left}
+.side-layout .notification-interactive:not(.has-message,.is-composing) .notification-preview>.icon-button{position:static}
+.side-layout .has-message:not(.is-composing) .notification-preview:has(>.notice-pill) .notification-copy :is(small,strong){padding-right:112px}
+.side-layout .has-message:not(.is-composing) .notification-preview>.notice-pill{font-size:10px;padding-inline:7px}
+.notification-interactive .notice-draft textarea{padding:10px 12px;background:#ffffff0a;line-height:17px}
+.notification-interactive .notice-draft textarea:focus-visible{outline:1px solid var(--service)}
+.notification-interactive .notice-draft footer{padding-inline:3px}
+.system-hud{--tone:#67d9ff;--end:#ae8eff}
+.system-hud[data-hud=brightness]{--tone:#fff19d;--end:#ffa143}
+.system-hud[data-hud=mute]{--tone:#ffc181;--end:#ff678d}
+html[data-design=refined] .system-hud{
+  padding:9px 23px;gap:13px;
+  background:radial-gradient(ellipse 75% 135% at 6% 0%,color-mix(in srgb,var(--tone) 11%,transparent),transparent)
+}
+html[data-design=refined] .system-hud>svg{color:var(--tone);width:20px;height:20px}
+html[data-design=refined] .system-hud strong{font-size:12px;font-weight:560;line-height:16px}
+html[data-design=refined] .system-hud strong span{color:var(--tone);font-variant-numeric:tabular-nums}
+html[data-design=refined] .system-hud .hud-meter{height:4px;background:#ffffff1a}
+html[data-design=refined] .system-hud .hud-meter i{background:linear-gradient(90deg,var(--tone),var(--end))}
+html[data-design=refined] .compact-media{gap:9px}
+html[data-design=refined] .closed-body:has(.compact-media){padding-inline:15px}
+html[data-design=refined][data-dock=side] .closed-body:has(.compact-media){padding:12px 5px}
+html[data-design=refined] .compact-media .compact-title{font-size:12.5px;letter-spacing:-.15px}
+/* One opacity envelope per surface. A second fade on the parent used to
+   multiply the music opacity down to near-black during a collapse. */
+.island .panel-layer{animation:none}
+/* The incoming closed button occupies the whole clip. Never let its static
+   position push the outgoing panel below the clipped area. */
+.island-position:not(.bar-composition) .panel-layer{top:0}
+.island .panel-layer[aria-hidden=true]{opacity:0;pointer-events:none;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+  .island .panel-fade{opacity:1;transition:opacity .16s .048s ease-out}
+  .island .panel-fade[aria-hidden=true]{transition:opacity .115s cubic-bezier(.35,0,.7,1)}
+  @starting-style{.island .panel-fade{opacity:0}}
+}
+html[data-design=refined][data-dock=notch] .is-closed .closed-body:has(.compact-media){animation:none}
+html[data-design=refined][data-dock=notch] .closed-body .compact-media{max-width:var(--track-inner,214px)}
+@media(prefers-reduced-motion:no-preference){
+  html[data-design=refined][data-dock=notch] .is-closed .closed-body .compact-media{
+    animation:resolve-content .18s .035s ease-out both
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  html[data-motion-off=false][data-scene=music] .track-stack,html[data-motion-off=false][data-scene=music] .track-controls,
+  html[data-motion-off=false][data-scene=music] .track-notice .seek{animation:track-settle .25s .14s ease-out both}
+  @keyframes track-settle{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+}

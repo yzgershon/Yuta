@@ -1,5 +1,5 @@
 // Artwork palette reads local data or the private in-memory image protocol.
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type CSSProperties} from 'react';
 
 export interface Palette {
   /** Three representative colours, most prominent first. */
@@ -8,6 +8,7 @@ export interface Palette {
   accent:string;
   /** A very dark tint of the cover for shading. */
   shade:string;
+  light?:[string,string,string];
   fallback:boolean;
 }
 export const fallbackPalette:Palette={colors:['#a99aef','#6d9eea','#7579dd'],accent:'#a99aef',shade:'rgb(6,7,17)',fallback:true};
@@ -55,11 +56,42 @@ export function paletteFromPixels(data:Uint8ClampedArray):Palette{
   const vivid=[...picks].sort((a,b)=>b.s-a.s)[0];
   const accent=vivid.s<.12?'#e4e4e7':hex(fromHsl(vivid.h,Math.max(.55,Math.min(.9,vivid.s)),Math.max(.58,Math.min(.7,vivid.l))));
   const shade=hex(fromHsl(base.h,Math.min(.5,base.s),.07));
-  return {colors:[hex(picks[0].rgb),hex(picks[1].rgb),hex(picks[2].rgb)],accent,shade,fallback:false};
+  // Pick luminous colours from the cover itself, including small, bright
+  // details on otherwise very dark artwork. Ignore near-neutral pixels.
+  const hues=new Float32Array(36);
+  for(const c of candidates){
+    const high=Math.max(...c.rgb),chroma=high-Math.min(...c.rgb);
+    if(high<48||chroma<15)continue;
+    hues[Math.round(c.h/10)%36]+=c.n*chroma*(high/255)**1.4;
+  }
+  const primary=hues.indexOf(Math.max(...hues));
+  let offset=0,score=0;
+  for(let i=0;i<36;i++){
+    const distance=(i-primary+54)%36-18;
+    const weight=hues[i]*Math.min(10,Math.abs(distance))**1.5;
+    if(Math.abs(distance)>=4&&weight>score){offset=distance;score=weight;}
+  }
+  const center=primary*10+offset*5,spread=Math.max(28,Math.abs(offset)*5);
+  const light:Palette['light']=hues[primary]
+    ?[hex(fromHsl((center-spread+360)%360,1,.63)),hex(fromHsl((center+360)%360,1,.60)),hex(fromHsl((center+spread+360)%360,1,.63))]
+    :['#8c90fb','#c9ddff','#89afff'];
+  return {light,colors:[hex(picks[0].rgb),hex(picks[1].rgb),hex(picks[2].rgb)],accent,shade,fallback:false};
 }
 
 const cache=new Map<string,Palette>();
-export async function extractPalette(src:string):Promise<Palette>{
+const inflight=new Map<string,Promise<Palette>>();
+export function extractPalette(src:string):Promise<Palette>{
+  const request=inflight.get(src);
+  if(request)return request;
+  const pending=readArtwork(src).finally(()=>inflight.delete(src));
+  inflight.set(src,pending);
+  return pending;
+}
+export function songStyle(palette:Palette):CSSProperties{
+  const [a,b,c]=palette.light??['#9971ff','#6e96ff','#5addff'];
+  return {'--song-a':a,'--song-b':b,'--song-c':c,'--song-tint':palette.accent,'--song-shade':palette.shade} as CSSProperties;
+}
+async function readArtwork(src:string):Promise<Palette>{
   const hit=cache.get(src);if(hit)return hit;
   const image=new Image();image.decoding='async';if(src.startsWith('yuta-asset:'))image.crossOrigin='anonymous';image.src=src;
   await image.decode();
