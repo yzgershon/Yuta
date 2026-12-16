@@ -40,11 +40,10 @@ function PanelLayer({width,height,animate,children}:React.PropsWithChildren<{wid
  useLayoutEffect(()=>{
   if(panel.current)panel.current.inert=!present;
   if(present)return;
-  if(!animate){remove?.();return;}
   // transitionend can be suppressed if the compositor is suspended mid-fade.
   const fallback=setTimeout(()=>remove?.(),155);
   return ()=>clearTimeout(fallback);
- },[present,animate,remove]);
+ },[present,remove]);
  return <div ref={panel} className={'expanded-content panel-layer'+(animate?' panel-fade':'')}
   style={{width,height}} aria-hidden={present?undefined:true}
   onTransitionEnd={e=>{if(!present&&e.target===e.currentTarget&&e.propertyName==='opacity')remove?.();}}>
@@ -206,6 +205,10 @@ export function App({refined=true}:{refined?:boolean}={}){
  const corners=s.shape==='pill'?{borderTopLeftRadius:radius,borderTopRightRadius:radius,borderBottomLeftRadius:radius,borderBottomRightRadius:radius}:side?{borderTopLeftRadius:s.position==='left'?0:radius,borderBottomLeftRadius:s.position==='left'?0:radius,borderTopRightRadius:s.position==='right'?0:radius,borderBottomRightRadius:s.position==='right'?0:radius}:{borderTopLeftRadius:0,borderTopRightRadius:0,borderBottomLeftRadius:radius,borderBottomRightRadius:radius};
 
  const mode=displayOpen?'expanded':flattened?'flattened':flowActive||agentActive||hudActive||notificationActive||morphActive?'preview':'closed';
+ // Keep a presence boundary across close only when there is an actual fade.
+ // A synchronous remove from a child's layout effect can run before the
+ // boundary registers its exit, leaving a stale header until the next tick.
+ const fadePanel=refined&&!side&&!bar&&!reduced&&!mirrorOpen&&!['darch','capture','notifications','agents','clipboard','teleprompter'].includes(tab);
  const stripWidth=(side?8:foldedWidth)*scale,stripHeight=(side?120:4)*scale;
  const axis=side?viewportHeight:viewportWidth,span=side?stripHeight:stripWidth;
  const stripStart=Math.max(0,Math.min(axis-span,(state.layout?.anchor??axis/2)-span/2));
@@ -282,9 +285,8 @@ export function App({refined=true}:{refined?:boolean}={}){
  {visible&&!slim&&(displayOpen||s.themeClosed===true)&&<BackgroundEffect state={state} width={actualW} height={actualH}/>}
  {bar&&!flowActive&&!hudActive&&!notificationActive&&!morphActive&&!agentActive&&!slim&&<BarSurface state={state} select={select} run={run} clock={<Clock state={state} now={now}/>}/>}
  {agentActive&&answering?<AgentAnswer key={answering.id} onHeight={setAnswerHeight} request={currentAnswer||answering} stale={!currentAnswer} sessionTitle={state.agents?.sessions.find(s=>s.id===answering.sessionId)?.title} run={run} close={()=>{void run('agents.dismiss',{id:answering.id});setAnswering(null);setRequestPreviewUntil(0);}}/>:agentActive&&requestPeeking&&agentRequest?<AgentPreview request={agentRequest} sessionTitle={state.agents?.sessions.find(s=>s.id===agentRequest.sessionId)?.title} open={()=>{if(agentRequest.kind==='question'){setAnswerHeight(186);setAnswering(agentRequest);void run('agents.dismiss',{id:agentRequest.id});}else openAgents({sessionId:agentRequest.sessionId,requestId:agentRequest.id});}}/>:agentActive&&agentDone?<AgentCompletion session={agentDone} run={run} open={()=>openAgents({sessionId:agentDone.id})}/>:flowActive&&state.flow?<FlowSurface flow={state.flow} run={run}/>:hudActive&&state.hud?<SystemHud hud={state.hud}/>:notificationActive&&state.notification?<NotificationSurface key={state.notification.id} caller={caller} notification={state.notification} run={run}/>:morphActive&&state.morph?<MorphSurface key={state.morph.id} morph={state.morph} state={state} run={run} select={select}/>:displayOpen||bar&&!slim?null:<button className="closed-body" aria-label="Open Notch" onClick={e=>{if(e.detail&&!acceptsPointer(e))return;setOpen(true);setSlim(false);if(compactMedia&&!compactVoice)setTab('media');else if(!s.lastTab)setTab('home');}}>{!slim&&(compactMedia?<CompactMedia state={state} microphone={compactVoice}/>:<><span className="closed-indicator"><ClosedIndicator state={state}/></span><PrivacyDots state={state}/>{state.settings.shelfCount!==false&&state.shelf.length>0&&<span className="closed-usage"><I name="shelf" size={12}/>{state.shelf.length}</span>}{state.downloads?.enabled&&state.downloads.items.some(d=>d.status==='active')&&<I name="download" size={13}/>}{state.recording?.status==='recording'&&<span className="closed-recording"><i/><ClockTime seconds={(now.getTime()-state.recording.startedAt)/1000}/></span>}{s.batteryPercent&&state.stats?.battery!=null&&<small>{Math.round(state.stats.battery)}%</small>}{timerSeconds!==null?<strong className="closed-timer" title={darchSeconds!==null?'Darch Focus':'Focus timer'}><ClockTime seconds={timerSeconds}/></strong>:<Clock state={state} now={now}/>} {(state.media?.playing&&s.musicVisualizer||state.privacy?.microphone)&&<CompactSpectrum voice={!!state.privacy?.microphone} levels={state.audio?.levels}/>}</>)}</button>}
- {(displayOpen||visible&&mode!=='preview')&&<AnimatePresence initial={false}>
-  {displayOpen&&<PanelLayer key="panel" width={width} height={height}
-   animate={refined&&!side&&!bar&&!reduced&&!mirrorOpen&&!['darch','capture','notifications','agents','clipboard','teleprompter'].includes(tab)}>
+ {(displayOpen||fadePanel&&visible&&mode!=='preview')&&<AnimatePresence initial={false}>
+  {displayOpen&&<PanelLayer key="panel" width={width} height={height} animate={fadePanel}>
    <header className={`notch-header ${width<480?'header-narrow':''}`}>
  <div className="header-status">
   <IconButton name="settings" label="Settings" onClick={settingsButton}/>

@@ -163,6 +163,7 @@ function distinctInteriorHeights(frames, resting) {
             assert.ok(closed.every(f => !f.exiting || f.inert), label + ' never leaves a live button on the departing panel');
             assert.ok(closed.every(f => f.closedHit === undefined || f.closedHit <= resting + 1), label + ' immediately releases the lower edge');
             assert.equal(await page.locator('.panel-layer').count(), 0, label + ' unmounts the outgoing panel');
+            if (reduced) assert.ok(!closed.some(f => f.exiting), label + ' skips the exit layer entirely');
             if (!reduced && profile === 'balanced' && !avoiding) {
               // Record an interruption before a normal exit finishes. A second
               // expansion should reuse the panel without a stale inert state.
@@ -184,6 +185,15 @@ function distinctInteriorHeights(frames, resting) {
               const restored = await page.locator('.panel-layer').evaluateAll(items => items.map(el =>
                 !el.inert && !el.hasAttribute('aria-hidden') && getComputedStyle(el).opacity === '1'));
               assert.deepEqual(restored,[true],label + ' rapid reopen restores one operable panel');
+              // Non-fading surfaces must be gone in the same commit that
+              // shows the compact target, even without a subsequent update.
+              for (const value of ['notifications', 'darch']) {
+                await page.evaluate(value => window.__ui({type:'selectTab',value}), value);
+                await page.locator('.panel-layer:not(.panel-fade)').waitFor();
+                await page.evaluate(() => window.__ui({type:'forceCollapse'}));
+                await page.locator('.island.is-closed').waitFor();
+                assert.equal(await page.locator('.panel-layer').count(), 0, value + ' releases the header immediately');
+              }
             }
           }
           const openHeights = distinctInteriorHeights(opened, resting);
